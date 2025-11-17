@@ -1,0 +1,35 @@
+class ApiConfig {
+  // 基础URL - 根据环境切换
+  // static const String baseUrl = 'http://127.0.0.1:8000';
+    static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+  
+  // 认证相关API - 复用用户端接口
+  static const String merchantLogin = '/user/login/'; // 密码登录
+  static const String merchantPhoneLogin = '/user/login/'; // 手机验证码登录（复用登录接口）
+  static const String merchantRegister = '/user/register/'; // 商户注册
+  static const String sendSmsCode = '/user/auth/sms/send/'; // 发送验证码
+  static const String resetPassword = '/user/reset-password/'; // 重置密码
+  static const String merchantInfo = '/user/info/'; // 商户信息
+  
+  // 商户申请相关
+  static const String merchantApplication = '/platform_admin/merchant/application/';
+  
+  // 业务相关API
+  static const String orderList = '/platform_admin/orders/';
+  static const String shopInfo = '/platform_admin/shop/';
+  static const String statistics = '/platform_admin/statistics/';
+  
+  // 超时时间
+  static const int connectTimeout = 15000;
+  static const int receiveTimeout = 15000;
+  
+  // 验证码相关
+  static const int smsCodeLength = 4; // 验证码长度
+  static const int smsCodeExpireSeconds = 60; // 验证码过期时间（秒）
+  
+  // Token存储key
+  static const String tokenKey = 'merchant_token';
+  static const String merchantIdKey = 'merchant_id';
+  static const String merchantInfoKey = 'merchant_info';
+  static const String phoneKey = 'merchant_phone';
+}
