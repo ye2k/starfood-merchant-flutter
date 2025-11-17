@@ -49,6 +49,9 @@ class AuthService {
   // 手机验证码登录
   Future<Map<String, dynamic>> phoneLogin(String phone, String code) async {
     try {
+      print('📞 调用登录接口: ${ApiConfig.merchantPhoneLogin}');
+      print('📤 请求参数: country_code=+86, phone=$phone, opt_code=$code, identity=merchant');
+      
       final response = await _apiService.post(
         ApiConfig.merchantPhoneLogin,
         data: {
@@ -59,8 +62,12 @@ class AuthService {
         },
       );
       
+      print('📥 响应状态码: ${response.statusCode}');
+      print('📥 响应数据: ${response.data}');
+      
       if (response.statusCode == 200 && response.data['code'] == 200) {
         final data = response.data['data'];
+        print('✅ 登录成功，保存用户数据');
         await _saveUserData(data);
         await savePhone(phone);
         
@@ -69,12 +76,15 @@ class AuthService {
           'data': data,
         };
       } else {
+        print('❌ 登录失败: ${response.data['message']}');
         return {
           'success': false,
           'message': response.data['message'] ?? '登录失败',
         };
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      print('💥 登录接口异常: $e');
+      print('📚 堆栈跟踪: $stackTrace');
       return {
         'success': false,
         'message': '网络错误: ${e.toString()}',
@@ -205,8 +215,27 @@ class AuthService {
   
   // 保存用户数据
   Future<void> _saveUserData(Map<String, dynamic> data) async {
-    await saveToken(data['token']);
-    await saveMerchantId(data['merchant_id'].toString());
+    print('💾 保存用户数据: $data');
+    
+    // 后端返回的数据结构: {user: {...}, refresh: xxx, access: xxx, detail: xxx}
+    // 需要保存 access token
+    final token = data['access'] ?? data['token'];
+    final userId = data['user']?['public_id'] ?? data['merchant_id'];
+    
+    if (token != null) {
+      print('💾 保存Token: $token');
+      await saveToken(token);
+    } else {
+      print('⚠️ 警告: Token为空');
+    }
+    
+    if (userId != null) {
+      print('💾 保存用户ID: $userId');
+      await saveMerchantId(userId.toString());
+    } else {
+      print('⚠️ 警告: 用户ID为空');
+    }
+    
     await saveMerchantInfo(data);
   }
   

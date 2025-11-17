@@ -570,12 +570,12 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 ? null 
                 : _handlePhoneLoginWithAgreementCheck,
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF5B9FED),
+              backgroundColor: const Color(0xFFFF6B35),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(25),
               ),
               elevation: 0,
-              disabledBackgroundColor: const Color(0xFF5B9FED).withOpacity(0.3),
+              disabledBackgroundColor: const Color(0xFFFF6B35).withOpacity(0.3),
             ),
             child: _isLoading
                 ? const SizedBox(
@@ -722,12 +722,12 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 ? null 
                 : _handlePasswordLoginWithAgreementCheck,
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF5B9FED),
+              backgroundColor: const Color(0xFFFF6B35),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(25),
               ),
               elevation: 0,
-              disabledBackgroundColor: const Color(0xFF5B9FED).withOpacity(0.3),
+              disabledBackgroundColor: const Color(0xFFFF6B35).withOpacity(0.3),
             ),
             child: _isLoading
                 ? const SizedBox(

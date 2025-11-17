@@ -107,17 +107,27 @@ class _MerchantRegisterPageState extends State<MerchantRegisterPage> {
 
     try {
       // 验证验证码（使用手机号登录接口验证）
+      print('🚀 开始登录验证，手机号: $phone, 验证码: $code');
       final result = await _authService.phoneLogin(phone, code);
       
-      if (result['success']) {
+      print('📱 登录结果: $result');
+      print('✅ Success: ${result['success']}');
+      print('📝 Message: ${result['message']}');
+      print('📦 Data: ${result['data']}');
+      
+      if (result['success'] == true) {
         Fluttertoast.showToast(msg: '验证通过，开始完善店铺信息');
         // 跳转到店铺信息完善页面
         Get.toNamed(AppRoutes.shopInfoForm);
       } else {
-        Fluttertoast.showToast(msg: result['message'] ?? '验证失败');
+        String errorMsg = result['message'] ?? '验证失败，请重试';
+        print('❌ 登录失败: $errorMsg');
+        Fluttertoast.showToast(msg: errorMsg);
       }
-    } catch (e) {
-      Fluttertoast.showToast(msg: '验证失败：$e');
+    } catch (e, stackTrace) {
+      print('💥 登录异常: $e');
+      print('📚 堆栈跟踪: $stackTrace');
+      Fluttertoast.showToast(msg: '验证失败：${e.toString()}');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -228,7 +238,7 @@ class _MerchantRegisterPageState extends State<MerchantRegisterPage> {
                         decoration: BoxDecoration(
                           color: (_countdown > 0 || _isSending || !_isValidPhone(_phoneController.text))
                               ? Colors.grey[300]
-                              : const Color(0xFF4A90E2),
+                              : const Color(0xFFFF6B35),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Center(
@@ -265,7 +275,7 @@ class _MerchantRegisterPageState extends State<MerchantRegisterPage> {
                           ? _submitRegister 
                           : null,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4A90E2),
+                    backgroundColor: const Color(0xFFFF6B35),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(24),
                     ),
