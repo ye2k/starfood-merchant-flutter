@@ -4,9 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:starfood_merchant/services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../routes/app_routes.dart';
 import '../../config/api_config.dart';
+import './application_pending_page.dart';
+import './application_rejected_page.dart';
+import './shop_info_form_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -17,6 +21,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMixin {
   final AuthService _authService = AuthService();
+  final ApiService _apiService = ApiService();
   
   // Tab控制器
   late TabController _tabController;
@@ -342,7 +347,8 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       
       if (result['success']) {
         Fluttertoast.showToast(msg: '登录成功');
-        Get.offAllNamed(AppRoutes.main);
+        // 登录成功后检查申请状态
+        await _checkApplicationStatus();
       } else {
         Fluttertoast.showToast(msg: result['message'] ?? '登录失败');
       }
@@ -375,7 +381,8 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       
       if (result['success']) {
         Fluttertoast.showToast(msg: '登录成功');
-        Get.offAllNamed(AppRoutes.main);
+        // 登录成功后检查申请状态
+        await _checkApplicationStatus();
       } else {
         Fluttertoast.showToast(msg: result['message'] ?? '登录失败');
       }
@@ -778,6 +785,60 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
         ),
       ],
     );
+  }
+  
+  /// 检查申请状态并跳转到对应页面
+  Future<void> _checkApplicationStatus() async {
+    try {
+      final response = await _apiService.get(
+        '${ApiConfig.merchantApplications}/current_status/',
+      );
+
+      if (response.data['code'] != 200) {
+        // 如果查询失败，默认进入主页
+        Get.offAllNamed(AppRoutes.main);
+        return;
+      }
+
+      final data = response.data['data'];
+      final nextAction = data['next_action'];
+
+      // 根据 next_action 跳转到对应页面
+      switch (nextAction) {
+        case 'create_application':
+          // 无申请记录，进入入驻申请表单
+          Get.off(() => const ShopInfoFormPage());
+          break;
+
+        case 'show_pending':
+          // 审核中，显示等待页面
+          Get.off(() => ApplicationPendingPage(
+                application: data['application'],
+              ));
+          break;
+
+        case 'show_rejected':
+          // 审核不通过，显示拒绝页面
+          Get.off(() => ApplicationRejectedPage(
+                application: data['application'],
+                latestAudit: data['latest_audit'],
+              ));
+          break;
+
+        case 'go_to_dashboard':
+          // 审核通过，进入商家后台
+          Get.offAllNamed(AppRoutes.main);
+          break;
+
+        default:
+          // 未知状态，默认进入主页
+          Get.offAllNamed(AppRoutes.main);
+      }
+    } catch (e) {
+      print('检查申请状态失败: $e');
+      // 出错时默认进入主页
+      Get.offAllNamed(AppRoutes.main);
+    }
   }
   
   // 保留原有的方法用于兼容（虽然不再使用）

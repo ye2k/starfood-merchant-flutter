@@ -1,7 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import '../config/api_config.dart';
-import 'api_service.dart';
+import 'package:starfood_merchant/config/api_config.dart';
+import 'package:starfood_merchant/services/api_service.dart';
 
 class AuthService {
   static final AuthService _instance = AuthService._internal();

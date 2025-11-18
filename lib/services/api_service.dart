@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../config/api_config.dart';
+import 'package:starfood_merchant/config/api_config.dart';
 
 class ApiService {
   static final ApiService _instance = ApiService._internal();

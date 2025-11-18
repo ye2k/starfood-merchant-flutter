@@ -5,9 +5,20 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:starfood_merchant/services/api_service.dart';
+import 'package:starfood_merchant/config/api_config.dart';
 
 class ShopInfoFormPage extends StatefulWidget {
-  const ShopInfoFormPage({Key? key}) : super(key: key);
+  final bool isEdit; // 是否编辑模式
+  final int? applicationId; // 申请ID（编辑模式时必传）
+  final Map<String, dynamic>? initialData; // 初始数据（编辑模式时必传）
+
+  const ShopInfoFormPage({
+    Key? key,
+    this.isEdit = false,
+    this.applicationId,
+    this.initialData,
+  }) : super(key: key);
 
   @override
   State<ShopInfoFormPage> createState() => _ShopInfoFormPageState();
@@ -17,6 +28,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   int _currentStep = 0;
   final int _totalSteps = 7;
   bool _isSubmitting = false;
+  bool _isDialogOpen = false; // 防止重复打开对话框
   
   // 表单控制器
   final _formKey = GlobalKey<FormState>();
@@ -32,8 +44,10 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   
   // 选择项
   String? _selectedCuisine; // 经营菜系
-  String? _selectedCategory; // 餐厅分类
+  String? _selectedCategory; // 餐厅分类（单选）
+  List<String> _selectedAdditionalCategories = []; // 餐厅附加分类（多选）
   String? _selectedPrefabricatedType; // 预制菜类型
+  File? _nonPrefabricatedVideoProof; // 非预制菜证明视频
   
   // 米其林餐厅专属字段
   String? _selectedMichelinLevel; // 米其林星级
@@ -56,20 +70,52 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   // 第三步：身份证图片
   File? _idCardFrontImage;
   File? _idCardBackImage;
-  File? _idCardHandImage;
   bool _isApplicantMatchLicense = true; // 申请人是否与营业执照一致
   File? _authorizationLetterImage; // 授权书
   
   // 第四步：食品许可证图片
   File? _foodLicenseImage;
   final TextEditingController _foodLicenseNumberController = TextEditingController();
-  File? _healthCertificateImage; // 健康证
   
-  // 第五步：店铺实景图（改为多张）
-  List<File> _storeFrontImages = []; // 门牌照（3张）
-  List<File> _storeInteriorImages = []; // 店铺环境（3张）
-  List<File> _storeSurroundingImages = []; // 周边环境（3张）
+  // 第五步：店铺实景图
+  List<File> _storeFrontImages = []; // 门牌照（1-3张）
+  List<File> _storeInteriorMedia = []; // 店铺环境（照片+视频，最多3个）
+  List<File> _storeSurroundingMedia = []; // 周边环境（照片+视频，最多3个）
   
+  // 第六步：银行卡信息
+  String? _selectedBank; // 开户银行
+  final TextEditingController _bankCardNumberController = TextEditingController();
+  final TextEditingController _accountNameController = TextEditingController();
+  final TextEditingController _bankBranchController = TextEditingController();
+  
+  // 第七步：电子合同
+  bool _agreedToContract = false; // 是否同意合同
+  
+  // API服务实例
+  final ApiService _apiService = ApiService();
+  
+  // 存储上传后的文件URL（临时方案：实际应该在选择文件时立即上传）
+  final Map<String, String> _uploadedFileUrls = {};
+  
+  // 滚动控制器
+  final ScrollController _scrollController = ScrollController();
+  
+  // 需要滚动到的组件的 Key
+  final GlobalKey _authorizationLetterKey = GlobalKey();
+  final GlobalKey _nameChangeDescKey = GlobalKey();
+  final GlobalKey _relocationDescKey = GlobalKey();
+  final GlobalKey _historicalTracesKey = GlobalKey();
+  final GlobalKey _michelinLevelKey = GlobalKey();
+  
+  @override
+  void initState() {
+    super.initState();
+    // 如果是编辑模式，加载初始数据
+    if (widget.isEdit && widget.initialData != null) {
+      _loadInitialData(widget.initialData!);
+    }
+  }
+
   @override
   void dispose() {
     _shopNameController.dispose();
@@ -84,7 +130,99 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     _relocationDescController.dispose();
     _creditCodeController.dispose();
     _foodLicenseNumberController.dispose();
+    _bankCardNumberController.dispose();
+    _accountNameController.dispose();
+    _bankBranchController.dispose();
+    _scrollController.dispose();
     super.dispose();
+  }
+
+  /// 加载初始数据（编辑模式）
+  void _loadInitialData(Map<String, dynamic> data) {
+    setState(() {
+      // 第一步：基本信息
+      _shopNameController.text = data['restaurant_name'] ?? '';
+      _shopAddressController.text = data['detailed_address'] ?? '';
+      _contactNameController.text = data['contact_person'] ?? '';
+      _contactPhoneController.text = data['contact_phone'] ?? '';
+      _shopPhoneController.text = data['shop_phone'] ?? '';
+      _avgPriceController.text = data['average_price']?.toString() ?? '';
+      _shopAreaController.text = data['area']?.toString() ?? '';
+      
+      // 反向映射餐厅类型
+      _selectedCategory = _reverseMapRestaurantType(data['restaurant_type']);
+      _selectedCuisine = data['cuisine_type'];
+      _selectedPrefabricatedType = _reverseMapPrefabricatedType(data['prefabricated_type']);
+      
+      // 米其林星级
+      _selectedMichelinLevel = data['michelin_star_level'];
+      
+      // 当地传承美食字段
+      _operatingYearsController.text = data['local_food_years'] ?? '';
+      _hasChangedName = data['has_changed_name'] ?? false;
+      _nameChangeDescController.text = data['name_change_description'] ?? '';
+      _hasRelocated = data['has_relocated'] ?? false;
+      _relocationDescController.text = data['relocation_description'] ?? '';
+      
+      // 第二步：营业执照
+      _creditCodeController.text = data['business_license_number'] ?? '';
+      
+      // 第三步：身份信息
+      _isApplicantMatchLicense = data['is_applicant_legal_person'] ?? true;
+      
+      // 第四步：食品许可证
+      _foodLicenseNumberController.text = data['food_license_number'] ?? '';
+      
+      // 第六步：银行信息
+      _accountNameController.text = data['bank_account_name'] ?? '';
+      _selectedBank = data['bank_name'];
+      _bankCardNumberController.text = data['bank_account_number'] ?? '';
+      _bankBranchController.text = data['bank_branch'] ?? '';
+      
+      // 第七步：电子合同
+      _agreedToContract = data['contract_agreed'] ?? false;
+    });
+  }
+  
+  /// 反向映射餐厅类型（后端值 → 前端中文）
+  String? _reverseMapRestaurantType(String? backendValue) {
+    const map = {
+      'normalrestaurant': '普通餐厅',
+      'michelinrestaurants': '米其林餐厅',
+      'banquetrestaurant': '宴席酒楼',
+      'localfoodrestaurant': '当地传承美食',
+      'outdoorsrestaurant': '户外特色餐饮',
+      'nightsnackrestaurant': '夜宵美食',
+      'fastfoodrestaurant': '快餐简餐',
+    };
+    return map[backendValue];
+  }
+  
+  /// 反向映射预制菜类型（后端值 → 前端中文）
+  String? _reverseMapPrefabricatedType(String? backendValue) {
+    const map = {
+      // 'prefabricated': '预制菜',
+      // 'mixed': '混合预制菜',
+      'non_prefabricated': '非预制菜',
+      'not_display': '不显示',
+    };
+    return map[backendValue];
+  }
+
+  /// 滚动到指定的组件位置
+  void _scrollToKey(GlobalKey key) {
+    // 延迟执行，确保组件已经渲染
+    Future.delayed(const Duration(milliseconds: 300), () {
+      final context = key.currentContext;
+      if (context != null) {
+        Scrollable.ensureVisible(
+          context,
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeInOut,
+          alignment: 0.2, // 组件显示在屏幕的20%位置（靠上）
+        );
+      }
+    });
   }
   
   @override
@@ -108,7 +246,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         ),
         centerTitle: true,
       ),
-      body: Column(
+      body: Column( 
         children: [
           // 步骤指示器
           Container(
@@ -119,6 +257,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           // 内容区域
           Expanded(
             child: SingleChildScrollView(
+              controller: _scrollController,
               padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
               child: Container(
                 decoration: BoxDecoration(
@@ -337,29 +476,80 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           isRequired: true,
         ),
         
-        // 餐厅分类
+        // 餐厅分类（单选）
         _buildDropdownField(
           label: '餐厅分类',
           value: _selectedCategory,
           hintText: '请选择餐厅分类',
-          items: ['米其林餐厅', '酒宴', '当地传承美食', '户外', '深夜美食', '普通餐厅', '快餐厅'],
+          items: ['餐厅', '米其林', '简餐'],
           onChanged: (value) {
-            setState(() => _selectedCategory = value);
+            setState(() {
+              _selectedCategory = value;
+              // 如果选择"米其林"，滚动到米其林星级位置
+              if (value == '米其林') {
+                _scrollToKey(_michelinLevelKey);
+              }
+            });
           },
           isRequired: true,
         ),
+        
+        SizedBox(height: 20.h),
+        
+        // 餐厅附加分类（多选）
+        _buildMultiSelectField(
+          label: '餐厅附加分类（可多选）',
+          selectedItems: _selectedAdditionalCategories,
+          items: ['传承美食', '户外', '深夜美食', '酒宴'],
+          onChanged: (value) {
+            setState(() {
+              if (_selectedAdditionalCategories.contains(value)) {
+                _selectedAdditionalCategories.remove(value);
+              } else {
+                _selectedAdditionalCategories.add(value);
+                // 如果添加了"传承美食"，滚动到历史痕迹照片位置
+                if (value == '传承美食') {
+                  _scrollToKey(_historicalTracesKey);
+                }
+              }
+            });
+          },
+          isRequired: false,
+        ),
+        
+        SizedBox(height: 20.h),
         
         // 预制菜类型
         _buildDropdownField(
           label: '预制菜类型',
           value: _selectedPrefabricatedType,
           hintText: '请选择预制菜使用情况',
-          items: ['预制菜', '混合预制菜', '非预制菜', '不显示'],
+          items: ['不显示', '非预制菜'],
           onChanged: (value) {
-            setState(() => _selectedPrefabricatedType = value);
+            setState(() {
+              _selectedPrefabricatedType = value;
+              // 切换选项时清除视频
+              if (value != '非预制菜') {
+                _nonPrefabricatedVideoProof = null;
+              }
+            });
           },
           isRequired: true,
         ),
+        
+        // 如果选择"非预制菜"，显示视频上传
+        if (_selectedPrefabricatedType == '非预制菜') ...[
+          SizedBox(height: 12.h),
+          _buildVideoUploadCard(
+            title: '非预制菜证明视频',
+            description: '请上传制作过程视频，证明未使用预制菜',
+            video: _nonPrefabricatedVideoProof,
+            onTap: () => _pickVideo((file) {
+              setState(() => _nonPrefabricatedVideoProof = file);
+            }),
+            isRequired: true,
+          ),
+        ],
         
         // 人均价格
         _buildInputField(
@@ -388,22 +578,25 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         ),
         
         // 根据餐厅分类显示不同的额外字段
-        if (_selectedCategory == '米其林餐厅') ...[
+        if (_selectedCategory == '米其林') ...[
           SizedBox(height: 8.h),
           // 米其林星级选择
-          _buildDropdownField(
-            label: '米其林星级',
-            value: _selectedMichelinLevel,
-            hintText: '请选择米其林星级',
-            items: ['米其林一星', '米其林二星', '米其林三星', '必比登推荐', '米其林指南入选餐厅', '绿星'],
-            onChanged: (value) {
-              setState(() => _selectedMichelinLevel = value);
-            },
-            isRequired: true,
+          Container(
+            key: _michelinLevelKey,
+            child: _buildDropdownField(
+              label: '米其林星级',
+              value: _selectedMichelinLevel,
+              hintText: '请选择米其林星级',
+              items: ['米其林一星', '米其林二星', '米其林三星', '必比登推荐', '米其林指南入选餐厅', '绿星'],
+              onChanged: (value) {
+                setState(() => _selectedMichelinLevel = value);
+              },
+              isRequired: true,
+            ),
           ),
         ],
         
-        if (_selectedCategory == '当地传承美食') ...[
+        if (_selectedAdditionalCategories.contains('传承美食')) ...[
           SizedBox(height: 8.h),
           
           // 经营年限
@@ -430,6 +623,9 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                 _hasChangedName = value == '是';
                 if (!_hasChangedName) {
                   _nameChangeDescController.clear();
+                } else {
+                  // 选择"是"时，滚动到更换店名简述位置
+                  _scrollToKey(_nameChangeDescKey);
                 }
               });
             },
@@ -438,13 +634,16 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           
           // 如果更换过店名，显示简述输入框
           if (_hasChangedName) ...[
-            _buildInputField(
-              label: '更换店名简述',
-              controller: _nameChangeDescController,
-              hintText: '请简述更换店名的原因和时间',
-              helperText: '例如：2010年从"老王餐厅"改为现名',
-              maxLines: 3,
-              isRequired: true,
+            Container(
+              key: _nameChangeDescKey,
+              child: _buildInputField(
+                label: '更换店名简述',
+                controller: _nameChangeDescController,
+                hintText: '请简述更换店名的原因和时间',
+                helperText: '例如：2010年从"老王餐厅"改为现名',
+                maxLines: 3,
+                isRequired: true,
+              ),
             ),
           ],
           
@@ -459,6 +658,9 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                 _hasRelocated = value == '是';
                 if (!_hasRelocated) {
                   _relocationDescController.clear();
+                } else {
+                  // 选择"是"时，滚动到搬迁位置简述位置
+                  _scrollToKey(_relocationDescKey);
                 }
               });
             },
@@ -467,36 +669,43 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           
           // 如果搬迁过位置，显示简述输入框
           if (_hasRelocated) ...[
-            _buildInputField(
-              label: '搬迁位置简述',
-              controller: _relocationDescController,
-              hintText: '请简述搬迁的原因、时间和新旧地址',
-              helperText: '例如：2015年从老城区搬迁至新区，原址拆迁',
-              maxLines: 3,
-              isRequired: true,
+            Container(
+              key: _relocationDescKey,
+              child: _buildInputField(
+                label: '搬迁位置简述',
+                controller: _relocationDescController,
+                hintText: '请简述搬迁的原因、时间和新旧地址',
+                helperText: '例如：2015年从老城区搬迁至新区，原址拆迁',
+                maxLines: 3,
+                isRequired: true,
+              ),
             ),
           ],
           
           // 历史痕迹照片（最多9张）
-          _buildMultipleImagesUpload(
-            title: '历史痕迹照片',
-            description: '上传能体现餐厅历史传承的照片，如老照片、奖状、报道等（1-9张）',
-            images: _historicalTraceImages,
-            maxCount: 9,
-            minCount: 1,
-            onAdd: () async {
+          Container(
+            key: _historicalTracesKey,
+            child: _buildScrollableImagesUpload(
+              title: '历史痕迹照片',
+              description: '上传能体现餐厅历史传承的照片，如老照片、奖状、报道等（至少1张，最多9张）',
+              images: _historicalTraceImages,
+              maxCount: 9,
+              onAddImage: () async {
               if (_historicalTraceImages.length >= 9) {
-                Fluttertoast.showToast(msg: '最多只能上传9张照片');
+                Fluttertoast.showToast(msg: '历史痕迹照片最多上传9张');
                 return;
               }
               await _pickImage((file) {
-                setState(() => _historicalTraceImages.add(file));
+                if (file != null) {
+                  setState(() => _historicalTraceImages.add(file));
+                }
               });
             },
-            onRemove: (index) {
-              setState(() => _historicalTraceImages.removeAt(index));
-            },
-            isRequired: true,
+              onRemove: (index) {
+                setState(() => _historicalTraceImages.removeAt(index));
+              },
+              isRequired: true,
+            ),
           ),
         ],
       ],
@@ -566,19 +775,6 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         
         SizedBox(height: 20.h),
         
-        // 手持身份证照片
-        _buildImageUploadCard(
-          title: '手持身份证照片',
-          description: '请手持身份证正面与本人合照',
-          image: _idCardHandImage,
-          onTap: () => _pickImage((file) {
-            setState(() => _idCardHandImage = file);
-          }),
-          isRequired: true,
-        ),
-        
-        SizedBox(height: 8.h),
-        
         // 申请人是否与营业执照一致
         _buildDropdownField(
           label: '申请人是否与营业执照法人一致',
@@ -590,6 +786,9 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
               _isApplicantMatchLicense = value == '是';
               if (_isApplicantMatchLicense) {
                 _authorizationLetterImage = null;
+              } else {
+                // 选择"否"时，滚动到授权委托书位置
+                _scrollToKey(_authorizationLetterKey);
               }
             });
           },
@@ -598,14 +797,17 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         
         // 如果不一致，需要上传授权书
         if (!_isApplicantMatchLicense) ...[
-          _buildImageUploadCard(
-            title: '授权委托书',
-            description: '由营业执照法人签署的授权委托书，需加盖公章',
-            image: _authorizationLetterImage,
-            onTap: () => _pickImage((file) {
-              setState(() => _authorizationLetterImage = file);
-            }),
-            isRequired: true,
+          Container(
+            key: _authorizationLetterKey,
+            child: _buildImageUploadCard(
+              title: '授权委托书',
+              description: '由营业执照法人签署的授权委托书，需加盖公章',
+              image: _authorizationLetterImage,
+              onTap: () => _pickImage((file) {
+                setState(() => _authorizationLetterImage = file);
+              }),
+              isRequired: true,
+            ),
           ),
         ],
       ],
@@ -617,7 +819,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildStepTitle('食品经营许可证', '请上传有效期内的食品经营许可证和健康证'),
+        _buildStepTitle('食品经营许可证', '请上传有效期内的食品经营许可证'),
         
         // 食品许可证照片
         _buildImageUploadCard(
@@ -638,17 +840,6 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           hintText: '请输入食品经营许可证编号',
           isRequired: true,
         ),
-        
-        // 健康证
-        _buildImageUploadCard(
-          title: '健康证',
-          description: '请上传负责人或经营者的有效健康证明',
-          image: _healthCertificateImage,
-          onTap: () => _pickImage((file) {
-            setState(() => _healthCertificateImage = file);
-          }),
-          isRequired: true,
-        ),
       ],
     );
   }
@@ -658,22 +849,23 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildStepTitle('店铺实景图', '请上传店铺真实照片，有助于提高审核通过率'),
+        _buildStepTitle('店铺实景图', '请上传店铺真实照片或视频，有助于提高审核通过率'),
         
-        // 门牌照（3张）
-        _buildMultipleImagesUpload(
+        // 门牌照（1-3张）
+        _buildImageOnlyUpload(
           title: '门牌照',
-          description: '店铺外观照片，需清晰显示店名招牌（3张）',
+          description: '店铺外观照片，需清晰显示店名招牌（至少1张，最多3张）',
           images: _storeFrontImages,
           maxCount: 3,
-          minCount: 3,
-          onAdd: () async {
+          onAddImage: () async {
             if (_storeFrontImages.length >= 3) {
               Fluttertoast.showToast(msg: '门牌照最多上传3张');
               return;
             }
             await _pickImage((file) {
-              setState(() => _storeFrontImages.add(file));
+              if (file != null) {
+                setState(() => _storeFrontImages.add(file));
+              }
             });
           },
           onRemove: (index) {
@@ -684,48 +876,72 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         
         SizedBox(height: 20.h),
         
-        // 店铺环境（3张照片或视频）
-        _buildMultipleImagesUpload(
+        // 店铺环境（照片+视频，最多3个）
+        _buildMixedMediaUpload(
           title: '店铺环境',
-          description: '店铺内部整体环境照片或视频（3张）',
-          images: _storeInteriorImages,
+          description: '店铺内部整体环境，可上传照片和视频（至少1个，最多3个）',
+          mediaFiles: _storeInteriorMedia,
           maxCount: 3,
-          minCount: 3,
-          onAdd: () async {
-            if (_storeInteriorImages.length >= 3) {
-              Fluttertoast.showToast(msg: '店铺环境最多上传3张');
+          onAddImage: () async {
+            if (_storeInteriorMedia.length >= 3) {
+              Fluttertoast.showToast(msg: '最多上传3个文件');
               return;
             }
             await _pickImage((file) {
-              setState(() => _storeInteriorImages.add(file));
+              if (file != null) {
+                setState(() => _storeInteriorMedia.add(file));
+              }
+            });
+          },
+          onAddVideo: () async {
+            if (_storeInteriorMedia.length >= 3) {
+              Fluttertoast.showToast(msg: '最多上传3个文件');
+              return;
+            }
+            await _pickVideo((file) {
+              if (file != null) {
+                setState(() => _storeInteriorMedia.add(file));
+              }
             });
           },
           onRemove: (index) {
-            setState(() => _storeInteriorImages.removeAt(index));
+            setState(() => _storeInteriorMedia.removeAt(index));
           },
           isRequired: true,
         ),
         
         SizedBox(height: 20.h),
         
-        // 周边环境（3张照片或视频）
-        _buildMultipleImagesUpload(
+        // 周边环境（照片+视频，最多3个）
+        _buildMixedMediaUpload(
           title: '周边环境',
-          description: '店铺周边街道、建筑等环境照片或视频（3张）',
-          images: _storeSurroundingImages,
+          description: '店铺周边街道、建筑等环境，可上传照片和视频（至少1个，最多3个）',
+          mediaFiles: _storeSurroundingMedia,
           maxCount: 3,
-          minCount: 3,
-          onAdd: () async {
-            if (_storeSurroundingImages.length >= 3) {
-              Fluttertoast.showToast(msg: '周边环境最多上传3张');
+          onAddImage: () async {
+            if (_storeSurroundingMedia.length >= 3) {
+              Fluttertoast.showToast(msg: '最多上传3个文件');
               return;
             }
             await _pickImage((file) {
-              setState(() => _storeSurroundingImages.add(file));
+              if (file != null) {
+                setState(() => _storeSurroundingMedia.add(file));
+              }
+            });
+          },
+          onAddVideo: () async {
+            if (_storeSurroundingMedia.length >= 3) {
+              Fluttertoast.showToast(msg: '最多上传3个文件');
+              return;
+            }
+            await _pickVideo((file) {
+              if (file != null) {
+                setState(() => _storeSurroundingMedia.add(file));
+              }
             });
           },
           onRemove: (index) {
-            setState(() => _storeSurroundingImages.removeAt(index));
+            setState(() => _storeSurroundingMedia.removeAt(index));
           },
           isRequired: true,
         ),
@@ -733,12 +949,353 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     );
   }
   
+  // 第六步：银行卡信息
   Widget _buildStep6BankInfo() {
-    return _buildPlaceholderStep('第六步：结算银行卡信息', '开户名、银行卡号、开户行等信息');
+    final List<String> banks = [
+      '中国工商银行',
+      '中国建设银行',
+      '招商银行',
+      '交通银行',
+      '中国农业银行',
+      '中国银行',
+      '中国邮政储蓄银行',
+      '兴业银行',
+      '中信银行',
+      '中国光大银行',
+      '华夏银行',
+      '中国民生银行',
+      '广发银行',
+      '平安银行',
+      '浦发银行',
+      '北京银行',
+      '上海银行',
+    ];
+    
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildStepTitle('结算银行卡信息', '请填写用于结算收款的银行卡信息'),
+        
+        // 开户名
+        _buildInputField(
+          label: '开户名',
+          controller: _accountNameController,
+          hintText: '请输入银行卡开户名',
+          isRequired: true,
+        ),
+        
+        SizedBox(height: 20.h),
+        
+        // 开户银行
+        _buildDropdownField(
+          label: '开户银行',
+          value: _selectedBank,
+          hintText: '请选择开户银行',
+          items: banks,
+          onChanged: (value) {
+            setState(() => _selectedBank = value);
+          },
+          isRequired: true,
+        ),
+        
+        SizedBox(height: 20.h),
+        
+        // 银行卡号
+        _buildInputField(
+          label: '银行卡号',
+          controller: _bankCardNumberController,
+          hintText: '请输入银行卡号',
+          keyboardType: TextInputType.number,
+          isRequired: true,
+        ),
+        
+        SizedBox(height: 20.h),
+        
+        // 开户行支行
+        _buildInputField(
+          label: '开户行支行',
+          controller: _bankBranchController,
+          hintText: '例如：XX市XX区XX支行',
+          isRequired: true,
+        ),
+        
+        SizedBox(height: 16.h),
+        
+        // 提示信息
+        Container(
+          padding: EdgeInsets.all(12.w),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFF6B35).withOpacity(0.1),
+            borderRadius: BorderRadius.circular(8.r),
+            border: Border.all(
+              color: const Color(0xFFFF6B35).withOpacity(0.3),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                color: const Color(0xFFFF6B35),
+                size: 20.sp,
+              ),
+              SizedBox(width: 8.w),
+              Expanded(
+                child: Text(
+                  '请确保银行卡信息准确无误，该卡将用于平台订单结算收款。',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: const Color(0xFFFF6B35),
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
   
+  // 第七步：电子合同
   Widget _buildStep7Contract() {
-    return _buildPlaceholderStep('第七步：签署电子合同', '餐饮商家合作协议、费率说明、平台规则');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildStepTitle('签署电子合同', '请仔细阅读并同意以下合作协议'),
+        
+        // 合同内容区域
+        Container(
+          height: 400.h,
+          padding: EdgeInsets.all(16.w),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12.r),
+            border: Border.all(
+              color: Colors.grey[300]!,
+              width: 1,
+            ),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 合同标题
+                Center(
+                  child: Text(
+                    '星食商家入驻合作协议',
+                    style: TextStyle(
+                      fontSize: 18.sp,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 20.h),
+                
+                // 合同内容
+                _buildContractSection(
+                  '一、协议双方',
+                  '甲方：星食平台（以下简称"平台"）\n'
+                  '乙方：商家（入驻商户）\n\n'
+                  '根据《中华人民共和国合同法》及相关法律法规，甲乙双方本着平等、自愿、诚实信用的原则，就商家入驻平台事宜达成如下协议：',
+                ),
+                
+                _buildContractSection(
+                  '二、服务内容',
+                  '1. 平台为商家提供线上店铺展示、订单管理、配送服务等功能；\n'
+                  '2. 商家需按照平台规范提供真实、准确的商品信息；\n'
+                  '3. 商家需确保食品安全，具备合法经营资质；\n'
+                  '4. 平台有权对商家经营行为进行监督管理。',
+                ),
+                
+                _buildContractSection(
+                  '三、费用与结算',
+                  '1. 平台服务费：按订单金额的5%-8%收取（具体费率以实际签约为准）；\n'
+                  '2. 结算周期：每月1日结算上月订单款项；\n'
+                  '3. 结算方式：款项将打入商家提供的银行账户；\n'
+                  '4. 商家需自行承担相关税费。',
+                ),
+                
+                _buildContractSection(
+                  '四、商家权利与义务',
+                  '权利：\n'
+                  '1. 享有平台提供的各项服务功能；\n'
+                  '2. 自主设置商品价格和营业时间；\n'
+                  '3. 查询订单数据和收益明细。\n\n'
+                  '义务：\n'
+                  '1. 遵守平台规则，诚信经营；\n'
+                  '2. 保证食品安全和质量；\n'
+                  '3. 及时处理订单，保证配送时效；\n'
+                  '4. 妥善处理用户投诉和售后问题。',
+                ),
+                
+                _buildContractSection(
+                  '五、违约责任',
+                  '1. 商家提供虚假信息的，平台有权终止合作；\n'
+                  '2. 商家违反食品安全法规的，需承担相应法律责任；\n'
+                  '3. 商家恶意刷单、虚假交易的，平台有权扣除违规所得并处罚款；\n'
+                  '4. 任何一方违约，需向对方支付违约金。',
+                ),
+                
+                _buildContractSection(
+                  '六、协议终止',
+                  '1. 双方协商一致可终止协议；\n'
+                  '2. 商家可提前30天书面通知平台终止合作；\n'
+                  '3. 平台发现商家严重违规可立即终止合作；\n'
+                  '4. 协议终止后，双方需完成所有订单结算。',
+                ),
+                
+                _buildContractSection(
+                  '七、其他约定',
+                  '1. 本协议未尽事宜，双方可另行协商；\n'
+                  '2. 本协议自双方签署之日起生效；\n'
+                  '3. 本协议一式两份，双方各执一份；\n'
+                  '4. 如有争议，双方应友好协商解决，协商不成可向平台所在地法院起诉。',
+                ),
+                
+                SizedBox(height: 20.h),
+                
+                // 签署时间
+                Text(
+                  '签署时间：${DateTime.now().year}年${DateTime.now().month}月${DateTime.now().day}日',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        
+        SizedBox(height: 20.h),
+        
+        // 同意勾选
+        InkWell(
+          onTap: () {
+            setState(() => _agreedToContract = !_agreedToContract);
+          },
+          child: Container(
+            padding: EdgeInsets.all(16.w),
+            decoration: BoxDecoration(
+              color: _agreedToContract 
+                  ? const Color(0xFFFF6B35).withOpacity(0.1)
+                  : Colors.grey[50],
+              borderRadius: BorderRadius.circular(8.r),
+              border: Border.all(
+                color: _agreedToContract 
+                    ? const Color(0xFFFF6B35) 
+                    : Colors.grey[300]!,
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  _agreedToContract 
+                      ? Icons.check_box 
+                      : Icons.check_box_outline_blank,
+                  color: _agreedToContract 
+                      ? const Color(0xFFFF6B35) 
+                      : Colors.grey[400],
+                  size: 24.sp,
+                ),
+                SizedBox(width: 12.w),
+                Expanded(
+                  child: RichText(
+                    text: TextSpan(
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.black87,
+                        height: 1.5,
+                      ),
+                      children: [
+                        TextSpan(text: '我已阅读并同意'),
+                        TextSpan(
+                          text: '《星食商家入驻合作协议》',
+                          style: TextStyle(
+                            color: const Color(0xFFFF6B35),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        TextSpan(text: '的所有条款'),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        
+        SizedBox(height: 16.h),
+        
+        // 提示信息
+        Container(
+          padding: EdgeInsets.all(12.w),
+          decoration: BoxDecoration(
+            color: Colors.blue[50],
+            borderRadius: BorderRadius.circular(8.r),
+            border: Border.all(
+              color: Colors.blue[200]!,
+              width: 1,
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.info_outline,
+                color: Colors.blue[700],
+                size: 20.sp,
+              ),
+              SizedBox(width: 8.w),
+              Expanded(
+                child: Text(
+                  '签署电子合同即表示您同意遵守平台规则，享有相应权利并承担相应义务。请仔细阅读合同条款。',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.blue[700],
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+  
+  // 合同章节组件
+  Widget _buildContractSection(String title, String content) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 16.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 15.sp,
+              fontWeight: FontWeight.bold,
+              color: Colors.black87,
+            ),
+          ),
+          SizedBox(height: 8.h),
+          Text(
+            content,
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: Colors.black87,
+              height: 1.6,
+            ),
+          ),
+        ],
+      ),
+    );
   }
   
   // 占位步骤组件
@@ -802,6 +1359,30 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
       }
     } catch (e) {
       Fluttertoast.showToast(msg: '选择图片失败：$e');
+    }
+  }
+  
+  // 选择视频
+  Future<void> _pickVideo(Function(File?) onVideoSelected) async {
+    try {
+      final XFile? video = await _picker.pickVideo(
+        source: ImageSource.gallery,
+        maxDuration: const Duration(minutes: 3), // 最长3分钟
+      );
+      
+      if (video != null) {
+        final file = File(video.path);
+        // 检查文件大小（限制100MB）
+        final fileSize = await file.length();
+        if (fileSize > 100 * 1024 * 1024) {
+          Fluttertoast.showToast(msg: '视频文件过大，请选择小于100MB的视频');
+          return;
+        }
+        onVideoSelected(file);
+        Fluttertoast.showToast(msg: '视频选择成功');
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: '选择视频失败：$e');
     }
   }
   
@@ -918,15 +1499,164 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     );
   }
 
-  // 多张图片上传组件
-  Widget _buildMultipleImagesUpload({
+  // 横向滚动的多图片上传组件（用于历史痕迹照片等）
+  Widget _buildScrollableImagesUpload({
     required String title,
-    String? description,
+    required String description,
     required List<File> images,
     required int maxCount,
-    required int minCount,
-    required VoidCallback onAdd,
-    required void Function(int) onRemove,
+    required VoidCallback onAddImage,
+    required Function(int) onRemove,
+    bool isRequired = false,
+  }) {
+    // 每个图片的宽度（正方形）
+    final double imageSize = 100.w;
+    
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 标题
+        RichText(
+          text: TextSpan(
+            style: TextStyle(
+              fontSize: 15.sp,
+              color: Colors.black87,
+              fontWeight: FontWeight.w600,
+            ),
+            children: [
+              TextSpan(text: title),
+              if (isRequired)
+                TextSpan(
+                  text: ' *',
+                  style: TextStyle(color: const Color(0xFFFF6B35)),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: 6.h),
+        Text(
+          description,
+          style: TextStyle(
+            fontSize: 12.sp,
+            color: Colors.grey[500],
+          ),
+        ),
+        SizedBox(height: 12.h),
+        
+        // 横向滚动列表
+        SizedBox(
+          height: imageSize,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: images.length < maxCount ? images.length + 1 : images.length,
+            itemBuilder: (context, index) {
+              if (index < images.length) {
+                // 已上传的图片
+                return Container(
+                  width: imageSize,
+                  height: imageSize,
+                  margin: EdgeInsets.only(right: 8.w),
+                  child: Stack(
+                    children: [
+                      // 图片
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8.r),
+                        child: Container(
+                          width: imageSize,
+                          height: imageSize,
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: const Color(0xFFFF6B35).withOpacity(0.5),
+                              width: 2,
+                            ),
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6.r),
+                            child: Image.file(
+                              images[index],
+                              fit: BoxFit.cover,
+                              width: imageSize,
+                              height: imageSize,
+                            ),
+                          ),
+                        ),
+                      ),
+                      // 删除按钮
+                      Positioned(
+                        top: 4.h,
+                        right: 4.w,
+                        child: GestureDetector(
+                          onTap: () => onRemove(index),
+                          child: Container(
+                            padding: EdgeInsets.all(4.w),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.6),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.close,
+                              color: Colors.white,
+                              size: 16.sp,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              } else {
+                // 添加按钮（当未达到上限时显示）
+                return GestureDetector(
+                  onTap: onAddImage,
+                  child: Container(
+                    width: imageSize,
+                    height: imageSize,
+                    margin: EdgeInsets.only(right: 8.w),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: const Color(0xFFFF6B35),
+                        width: 1.5,
+                      ),
+                      borderRadius: BorderRadius.circular(8.r),
+                      color: const Color(0xFFFF6B35).withOpacity(0.05),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.add_photo_alternate,
+                          color: const Color(0xFFFF6B35),
+                          size: 32.sp,
+                        ),
+                        SizedBox(height: 6.h),
+                        Text(
+                          '${images.length}/$maxCount',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: const Color(0xFFFF6B35),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
+        ),
+        SizedBox(height: 16.h),
+      ],
+    );
+  }
+  
+  // 视频上传卡片
+  Widget _buildVideoUploadCard({
+    required String title,
+    String? description,
+    required File? video,
+    required VoidCallback onTap,
     bool isRequired = false,
   }) {
     return Column(
@@ -960,95 +1690,594 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           ),
         ],
         SizedBox(height: 10.h),
-        // 图片网格
-        Wrap(
-          spacing: 10.w,
-          runSpacing: 10.h,
-          children: [
-            // 已上传的图片
-            ...List.generate(images.length, (index) {
-              return Stack(
-                children: [
-                  Container(
-                    width: 100.w,
-                    height: 100.w,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: const Color(0xFFFF6B35).withOpacity(0.5),
-                        width: 2,
-                      ),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.file(
-                        images[index],
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                  // 删除按钮
-                  Positioned(
-                    top: -5.h,
-                    right: -5.w,
-                    child: GestureDetector(
-                      onTap: () => onRemove(index),
-                      child: Container(
-                        padding: EdgeInsets.all(4.w),
-                        decoration: BoxDecoration(
-                          color: Colors.red,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.close,
-                          color: Colors.white,
-                          size: 16.sp,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            }),
-            // 添加按钮
-            if (images.length < maxCount)
-              GestureDetector(
-                onTap: onAdd,
-                child: Container(
-                  width: 100.w,
-                  height: 100.w,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[50],
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.grey[200]!,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Column(
+        GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: double.infinity,
+            height: 180.h,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.grey[300]!),
+            ),
+            child: video == null
+                ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        Icons.add_photo_alternate,
-                        size: 32.sp,
+                        Icons.video_library,
+                        size: 48.sp,
                         color: Colors.grey[400],
                       ),
-                      SizedBox(height: 4.h),
+                      SizedBox(height: 8.h),
                       Text(
-                        '${images.length}/$maxCount',
+                        '点击上传视频',
                         style: TextStyle(
-                          fontSize: 11.sp,
+                          fontSize: 14.sp,
                           color: Colors.grey[500],
+                        ),
+                      ),
+                      // SizedBox(height: 4.h),
+                      // Text(
+                      //   '时长30秒-3分钟，大小不超过100MB',
+                      //   style: TextStyle(
+                      //     fontSize: 11.sp,
+                      //     color: Colors.grey[400],
+                      //   ),
+                      // ),
+                    ],
+                  )
+                : Stack(
+                    children: [
+                      // 视频缩略图占位
+                      Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.play_circle_outline,
+                              size: 64.sp,
+                              color: const Color(0xFFFF6B35),
+                            ),
+                            SizedBox(height: 8.h),
+                            Text(
+                              '视频已选择',
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                color: Colors.black87,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            SizedBox(height: 4.h),
+                            Text(
+                              video.path.split('/').last,
+                              style: TextStyle(
+                                fontSize: 11.sp,
+                                color: Colors.grey[600],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ),
+                      ),
+                      // 重新选择按钮
+                      Positioned(
+                        top: 8.h,
+                        right: 8.w,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.6),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.edit,
+                                color: Colors.white,
+                                size: 16.sp,
+                              ),
+                              SizedBox(width: 4.w),
+                              Text(
+                                '重新选择',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12.sp,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ),
-                ),
-              ),
-          ],
+          ),
         ),
-        SizedBox(height: 16.h),
       ],
+    );
+  }
+  
+  // 纯图片上传（横向平分布局）
+  Widget _buildImageOnlyUpload({
+    required String title,
+    required String description,
+    required List<File> images,
+    required int maxCount,
+    required VoidCallback onAddImage,
+    required Function(int) onRemove,
+    bool isRequired = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 标题
+        RichText(
+          text: TextSpan(
+            style: TextStyle(
+              fontSize: 15.sp,
+              color: Colors.black87,
+              fontWeight: FontWeight.w600,
+            ),
+            children: [
+              TextSpan(text: title),
+              if (isRequired)
+                TextSpan(
+                  text: ' *',
+                  style: TextStyle(color: const Color(0xFFFF6B35)),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: 6.h),
+        Text(
+          description,
+          style: TextStyle(
+            fontSize: 12.sp,
+            color: Colors.grey[500],
+          ),
+        ),
+        SizedBox(height: 12.h),
+        
+        // 横向平分布局
+        Row(
+          children: List.generate(maxCount, (index) {
+            if (index < images.length) {
+              // 已上传的图片
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: index < maxCount - 1 ? 8.w : 0),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8.r),
+                          child: Container(
+                            width: double.infinity,
+                            height: double.infinity,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: const Color(0xFFFF6B35).withOpacity(0.5),
+                                width: 2,
+                              ),
+                              borderRadius: BorderRadius.circular(8.r),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6.r),
+                              child: Image.file(
+                                images[index],
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                                height: double.infinity,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 4.h,
+                          right: 4.w,
+                          child: GestureDetector(
+                            onTap: () => onRemove(index),
+                            child: Container(
+                              padding: EdgeInsets.all(4.w),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.6),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.close,
+                                color: Colors.white,
+                                size: 16.sp,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            } else if (index == images.length) {
+              // 添加按钮
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: index > 0 ? 8.w : 0,
+                    right: index < maxCount - 1 ? 8.w : 0,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: GestureDetector(
+                      onTap: onAddImage,
+                      child: Container(
+                        width: double.infinity,
+                        height: double.infinity,
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: const Color(0xFFFF6B35),
+                            width: 1.5,
+                          ),
+                          borderRadius: BorderRadius.circular(8.r),
+                          color: const Color(0xFFFF6B35).withOpacity(0.05),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_photo_alternate,
+                              color: const Color(0xFFFF6B35),
+                              size: 32.sp,
+                            ),
+                            SizedBox(height: 6.h),
+                            Text(
+                              '${images.length}/$maxCount',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: const Color(0xFFFF6B35),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            } else {
+              // 空占位
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(left: 8.w),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: SizedBox(),
+                  ),
+                ),
+              );
+            }
+          }),
+        ),
+      ],
+    );
+  }
+  
+  // 混合媒体上传（照片+视频，总数限制）
+  Widget _buildMixedMediaUpload({
+    required String title,
+    required String description,
+    required List<File> mediaFiles,
+    required int maxCount,
+    required VoidCallback onAddImage,
+    required VoidCallback onAddVideo,
+    required Function(int) onRemove,
+    bool isRequired = false,
+  }) {
+    // 判断文件是否为视频
+    bool isVideo(File file) {
+      final ext = file.path.toLowerCase();
+      return ext.endsWith('.mp4') || ext.endsWith('.mov') || 
+             ext.endsWith('.avi') || ext.endsWith('.mkv');
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 标题
+        RichText(
+          text: TextSpan(
+            style: TextStyle(
+              fontSize: 15.sp,
+              color: Colors.black87,
+              fontWeight: FontWeight.w600,
+            ),
+            children: [
+              TextSpan(text: title),
+              if (isRequired)
+                TextSpan(
+                  text: ' *',
+                  style: TextStyle(color: const Color(0xFFFF6B35)),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: 6.h),
+        Text(
+          description,
+          style: TextStyle(
+            fontSize: 12.sp,
+            color: Colors.grey[500],
+          ),
+        ),
+        SizedBox(height: 12.h),
+        
+        // 横向平分布局
+        Row(
+          children: List.generate(maxCount, (index) {
+            if (index < mediaFiles.length) {
+              // 已上传的文件
+              final file = mediaFiles[index];
+              final isVideoFile = isVideo(file);
+              
+              return Expanded(
+                child: Container(
+                  margin: EdgeInsets.only(right: index < maxCount - 1 ? 8.w : 0),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Stack(
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8.r),
+                            border: Border.all(
+                              color: isVideoFile 
+                                  ? const Color(0xFFFF6B35) 
+                                  : Colors.grey[300]!,
+                              width: isVideoFile ? 2 : 1,
+                            ),
+                            color: isVideoFile 
+                                ? const Color(0xFFFF6B35).withOpacity(0.1) 
+                                : Colors.grey[100],
+                            image: !isVideoFile
+                                ? DecorationImage(
+                                    image: FileImage(file),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                          ),
+                          child: isVideoFile
+                              ? Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.videocam,
+                                        color: const Color(0xFFFF6B35),
+                                        size: 32.sp,
+                                      ),
+                                      SizedBox(height: 4.h),
+                                      Text(
+                                        '视频',
+                                        style: TextStyle(
+                                          fontSize: 12.sp,
+                                          color: const Color(0xFFFF6B35),
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : null,
+                        ),
+                        Positioned(
+                          right: 4.w,
+                          top: 4.h,
+                          child: GestureDetector(
+                            onTap: () => onRemove(index),
+                            child: Container(
+                              padding: EdgeInsets.all(4.w),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.6),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.close,
+                                color: Colors.white,
+                                size: 16.sp,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            } else if (index == mediaFiles.length) {
+              // 添加按钮
+              return Expanded(
+                child: Container(
+                  margin: EdgeInsets.only(
+                    left: index > 0 ? 8.w : 0,
+                    right: index < maxCount - 1 ? 8.w : 0,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: GestureDetector(
+                      onTap: () => _showMediaPickerDialog(
+                        context: context,
+                        onPickImage: onAddImage,
+                        onPickVideo: onAddVideo,
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: const Color(0xFFFF6B35),
+                            width: 1.5,
+                          ),
+                          borderRadius: BorderRadius.circular(8.r),
+                          color: const Color(0xFFFF6B35).withOpacity(0.05),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_a_photo,
+                              color: const Color(0xFFFF6B35),
+                              size: 32.sp,
+                            ),
+                            SizedBox(height: 6.h),
+                            Text(
+                              '${mediaFiles.length}/$maxCount',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: const Color(0xFFFF6B35),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            } else {
+              // 空占位
+              return Expanded(
+                child: Container(
+                  margin: EdgeInsets.only(left: 8.w),
+                ),
+              );
+            }
+          }),
+        ),
+      ],
+    );
+  }
+  
+  // 显示照片/视频选择对话框
+  void _showMediaPickerDialog({
+    required BuildContext context,
+    required VoidCallback onPickImage,
+    required VoidCallback onPickVideo,
+  }) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext context) {
+        return Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 拖拽指示器
+                Container(
+                  margin: EdgeInsets.only(top: 8.h),
+                  width: 40.w,
+                  height: 4.h,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2.r),
+                  ),
+                ),
+                
+                // 标题
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 16.h),
+                  child: Text(
+                    '选择上传类型',
+                    style: TextStyle(
+                      fontSize: 17.sp,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
+                
+                Divider(height: 1, color: Colors.grey[200]),
+                
+                // 选项
+                ListTile(
+                  leading: Container(
+                    padding: EdgeInsets.all(8.w),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF6B35).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8.r),
+                    ),
+                    child: Icon(
+                      Icons.photo_library,
+                      color: const Color(0xFFFF6B35),
+                      size: 24.sp,
+                    ),
+                  ),
+                  title: Text(
+                    '选择照片',
+                    style: TextStyle(
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '从相册中选择照片',
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    onPickImage();
+                  },
+                ),
+                
+                Divider(height: 1, indent: 72.w, color: Colors.grey[200]),
+                
+                ListTile(
+                  leading: Container(
+                    padding: EdgeInsets.all(8.w),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF6B35).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8.r),
+                    ),
+                    child: Icon(
+                      Icons.videocam,
+                      color: const Color(0xFFFF6B35),
+                      size: 24.sp,
+                    ),
+                  ),
+                  title: Text(
+                    '选择视频',
+                    style: TextStyle(
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '从相册中选择视频',
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    onPickVideo();
+                  },
+                ),
+                
+                SizedBox(height: 8.h),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
   
@@ -1126,7 +2355,103 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     );
   }
 
-  // 显示自定义下拉菜单（中间对话框）
+  // 多选字段组件（弹窗形式）
+  Widget _buildMultiSelectField({
+    required String label,
+    required List<String> selectedItems,
+    required List<String> items,
+    required ValueChanged<String> onChanged,
+    bool isRequired = false,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RichText(
+          text: TextSpan(
+            style: TextStyle(
+              fontSize: 15.sp,
+              color: Colors.black87,
+              fontWeight: FontWeight.w600,
+            ),
+            children: [
+              TextSpan(text: label),
+              if (isRequired)
+                TextSpan(
+                  text: ' *',
+                  style: TextStyle(color: const Color(0xFFFF6B35)),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: 10.h),
+        GestureDetector(
+          onTap: () => _showMultiSelectDropdown(
+            context: context,
+            title: label,
+            items: items,
+            selectedItems: selectedItems,
+            onChanged: onChanged,
+          ),
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+            decoration: BoxDecoration(
+              color: Colors.grey[50],
+              border: Border.all(
+                color: selectedItems.isNotEmpty ? const Color(0xFFFF6B35).withOpacity(0.3) : Colors.grey[200]!,
+                width: selectedItems.isNotEmpty ? 1.5 : 1.5,
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: selectedItems.isEmpty
+                      ? Text(
+                          '请选择$label',
+                          style: TextStyle(
+                            fontSize: 15.sp,
+                            color: Colors.grey[400],
+                            fontWeight: FontWeight.normal,
+                          ),
+                        )
+                      : Wrap(
+                          spacing: 6.w,
+                          runSpacing: 6.h,
+                          children: selectedItems.map((item) {
+                            return Container(
+                              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFF6B35).withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                item,
+                                style: TextStyle(
+                                  fontSize: 13.sp,
+                                  color: const Color(0xFFFF6B35),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                ),
+                SizedBox(width: 8.w),
+                Icon(
+                  Icons.arrow_drop_down_rounded,
+                  color: selectedItems.isNotEmpty ? const Color(0xFFFF6B35) : Colors.grey[500],
+                  size: 24.sp,
+                ),
+              ],
+            ),
+          ),
+        ),
+        SizedBox(height: 16.h),
+      ],
+    );
+  }
+
+  // 显示简洁下拉选择器（底部面板）
   void _showCustomDropdown({
     required BuildContext context,
     required String title,
@@ -1134,129 +2459,441 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     required String? selectedValue,
     required ValueChanged<String?> onChanged,
   }) {
-    showDialog(
+    // 防止重复打开
+    if (_isDialogOpen) return;
+    _isDialogOpen = true;
+    
+    showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      isDismissible: true,
       builder: (BuildContext context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16.r),
-          ),
-          backgroundColor: Colors.white,
-          child: Container(
-            width: 320.w,
-            height: 480.h,
-            child: Column(
-              children: [
-                // 顶部标题栏
-                Container(
-                  padding: EdgeInsets.symmetric(vertical: 16.h, horizontal: 20.w),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: Colors.grey[200]!, width: 1),
-                    ),
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(16.r),
-                      topRight: Radius.circular(16.r),
+        String searchQuery = '';
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setModalState) {
+            // 过滤选项
+            final filteredItems = searchQuery.isEmpty
+                ? items
+                : items.where((item) => 
+                    item.toLowerCase().contains(searchQuery.toLowerCase())
+                  ).toList();
+            
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.7,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+              ),
+              child: Column(
+                children: [
+                  // 顶部拖拽条
+                  Container(
+                    margin: EdgeInsets.only(top: 8.h),
+                    width: 40.w,
+                    height: 4.h,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2.r),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
+                  
+                  // 标题栏
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 12.h),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.arrow_drop_down_circle,
+                          color: const Color(0xFFFF6B35),
+                          size: 24.sp,
+                        ),
+                        SizedBox(width: 10.w),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '${items.length}项',
                           style: TextStyle(
-                            fontSize: 17.sp,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
+                            fontSize: 13.sp,
+                            color: Colors.grey[500],
                           ),
                         ),
-                      ),
-                      GestureDetector(
-                        onTap: () => Navigator.pop(context),
-                        child: Container(
-                          padding: EdgeInsets.all(4.w),
-                          decoration: BoxDecoration(
-                            color: Colors.grey[100],
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.close,
-                            size: 20.sp,
-                            color: Colors.grey[600],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                // 选项列表（可滚动）
-                Expanded(
-                  child: ListView.separated(
-                    itemCount: items.length,
-                    padding: EdgeInsets.symmetric(vertical: 8.h),
-                    separatorBuilder: (context, index) => Divider(
-                      height: 1.h,
-                      thickness: 1,
-                      color: Colors.grey[200],
-                      indent: 20.w,
-                      endIndent: 20.w,
+                      ],
                     ),
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      final isSelected = item == selectedValue;
-                      return InkWell(
-                        onTap: () {
-                          onChanged(item);
-                          Navigator.pop(context);
+                  ),
+                  
+                  Divider(height: 1, color: Colors.grey[200]),
+                  
+                  // 搜索框（选项多于5个时显示）
+                  if (items.length > 5)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 8.h),
+                      child: TextField(
+                        onChanged: (value) {
+                          setModalState(() {
+                            searchQuery = value;
+                          });
                         },
-                        child: Container(
-                          padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 14.h),
-                          decoration: BoxDecoration(
-                            color: isSelected ? const Color(0xFFFF6B35).withOpacity(0.08) : null,
+                        decoration: InputDecoration(
+                          hintText: '搜索...',
+                          hintStyle: TextStyle(fontSize: 14.sp, color: Colors.grey[400]),
+                          prefixIcon: Icon(Icons.search, size: 20.sp, color: Colors.grey[400]),
+                          filled: true,
+                          fillColor: Colors.grey[100],
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10.r),
+                            borderSide: BorderSide.none,
                           ),
-                          child: Row(
-                            children: [
-                              // 左侧指示条
-                              Container(
-                                width: 3.w,
-                                height: 18.h,
-                                decoration: BoxDecoration(
-                                  color: isSelected ? const Color(0xFFFF6B35) : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
-                              SizedBox(width: 12.w),
-                              // 文字
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: TextStyle(
-                                    fontSize: 15.sp,
-                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                                    color: isSelected ? const Color(0xFFFF6B35) : Colors.black87,
+                          contentPadding: EdgeInsets.symmetric(vertical: 10.h),
+                        ),
+                        style: TextStyle(fontSize: 14.sp),
+                      ),
+                    ),
+                  
+                  // 选项列表
+                  Expanded(
+                    child: filteredItems.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.search_off, size: 48.sp, color: Colors.grey[300]),
+                                SizedBox(height: 8.h),
+                                Text('无匹配项', style: TextStyle(color: Colors.grey[400])),
+                              ],
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                            itemCount: filteredItems.length,
+                            separatorBuilder: (_, __) => SizedBox(height: 8.h),
+                            itemBuilder: (context, index) {
+                              final item = filteredItems[index];
+                              final isSelected = item == selectedValue;
+                              
+                              return InkWell(
+                                onTap: () {
+                                  onChanged(item);
+                                  Navigator.pop(context);
+                                },
+                                borderRadius: BorderRadius.circular(10.r),
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+                                  decoration: BoxDecoration(
+                                    color: isSelected 
+                                        ? const Color(0xFFFF6B35).withOpacity(0.1)
+                                        : Colors.grey[50],
+                                    borderRadius: BorderRadius.circular(10.r),
+                                    border: Border.all(
+                                      color: isSelected 
+                                          ? const Color(0xFFFF6B35) 
+                                          : Colors.grey[200]!,
+                                      width: isSelected ? 1.5 : 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      // 左侧指示条
+                                      Container(
+                                        width: 3.w,
+                                        height: 20.h,
+                                        decoration: BoxDecoration(
+                                          color: isSelected 
+                                              ? const Color(0xFFFF6B35) 
+                                              : Colors.transparent,
+                                          borderRadius: BorderRadius.circular(2.r),
+                                        ),
+                                      ),
+                                      SizedBox(width: 10.w),
+                                      Expanded(
+                                        child: Text(
+                                          item,
+                                          style: TextStyle(
+                                            fontSize: 15.sp,
+                                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                            color: isSelected 
+                                                ? const Color(0xFFFF6B35) 
+                                                : Colors.black87,
+                                          ),
+                                        ),
+                                      ),
+                                      if (isSelected)
+                                        Icon(
+                                          Icons.check_circle,
+                                          color: const Color(0xFFFF6B35),
+                                          size: 20.sp,
+                                        ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                              // 选中图标
-                              if (isSelected)
-                                Icon(
-                                  Icons.check_circle,
-                                  color: const Color(0xFFFF6B35),
-                                  size: 20.sp,
-                                ),
-                            ],
+                              );
+                            },
                           ),
-                        ),
-                      );
-                    },
                   ),
-                ),
-              ],
-            ),
-          ),
+                ],
+              ),
+            );
+          },
         );
       },
-    );
+    ).whenComplete(() {
+      _isDialogOpen = false;
+    });
+  }
+
+  // 显示多选下拉选择器（底部面板）
+  void _showMultiSelectDropdown({
+    required BuildContext context,
+    required String title,
+    required List<String> items,
+    required List<String> selectedItems,
+    required ValueChanged<String> onChanged,
+  }) {
+    // 防止重复打开
+    if (_isDialogOpen) return;
+    _isDialogOpen = true;
+    
+    // 创建临时选中列表
+    List<String> tempSelectedItems = List.from(selectedItems);
+    
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      isDismissible: true,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter setModalState) {
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.65,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+              ),
+              child: Column(
+                children: [
+                  // 顶部拖拽条
+                  Container(
+                    margin: EdgeInsets.only(top: 8.h),
+                    width: 40.w,
+                    height: 4.h,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2.r),
+                    ),
+                  ),
+                  
+                  // 标题栏
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 12.h),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.checklist_rounded,
+                          color: const Color(0xFFFF6B35),
+                          size: 24.sp,
+                        ),
+                        SizedBox(width: 10.w),
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF6B35).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            '已选 ${tempSelectedItems.length}/${items.length}',
+                            style: TextStyle(
+                              fontSize: 12.sp,
+                              color: const Color(0xFFFF6B35),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  
+                  Divider(height: 1, color: Colors.grey[200]),
+                  
+                  // 选项列表
+                  Expanded(
+                    child: ListView.separated(
+                      padding: EdgeInsets.symmetric(vertical: 8.h),
+                      itemCount: items.length,
+                      separatorBuilder: (context, index) => Divider(
+                        height: 1,
+                        indent: 20.w,
+                        endIndent: 20.w,
+                        color: Colors.grey[100],
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        final isSelected = tempSelectedItems.contains(item);
+                        
+                        return InkWell(
+                          onTap: () {
+                            setModalState(() {
+                              if (isSelected) {
+                                tempSelectedItems.remove(item);
+                              } else {
+                                tempSelectedItems.add(item);
+                              }
+                            });
+                          },
+                          child: Container(
+                            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 14.h),
+                            child: Row(
+                              children: [
+                                // 复选框
+                                Container(
+                                  width: 22.w,
+                                  height: 22.w,
+                                  decoration: BoxDecoration(
+                                    color: isSelected 
+                                        ? const Color(0xFFFF6B35) 
+                                        : Colors.transparent,
+                                    border: Border.all(
+                                      color: isSelected 
+                                          ? const Color(0xFFFF6B35) 
+                                          : Colors.grey[300]!,
+                                      width: 2,
+                                    ),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: isSelected
+                                      ? Icon(
+                                          Icons.check,
+                                          color: Colors.white,
+                                          size: 16.sp,
+                                        )
+                                      : null,
+                                ),
+                                SizedBox(width: 12.w),
+                                Expanded(
+                                  child: Text(
+                                    item,
+                                    style: TextStyle(
+                                      fontSize: 15.sp,
+                                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                      color: isSelected 
+                                          ? Colors.black87
+                                          : Colors.black87,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  
+                  // 底部按钮区域
+                  Container(
+                    padding: EdgeInsets.fromLTRB(20.w, 12.h, 20.w, 20.h),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        top: BorderSide(
+                          color: Colors.grey[200]!,
+                          width: 1,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        // 清空按钮
+                        Expanded(
+                          flex: 1,
+                          child: OutlinedButton(
+                            onPressed: () {
+                              setModalState(() {
+                                tempSelectedItems.clear();
+                              });
+                            },
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: Colors.grey[300]!),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              padding: EdgeInsets.symmetric(vertical: 12.h),
+                            ),
+                            child: Text(
+                              '清空',
+                              style: TextStyle(
+                                fontSize: 15.sp,
+                                color: Colors.grey[600],
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        // 确认按钮
+                        Expanded(
+                          flex: 2,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              // 应用选择
+                              for (var item in items) {
+                                final shouldBeSelected = tempSelectedItems.contains(item);
+                                final isCurrentlySelected = selectedItems.contains(item);
+                                
+                                if (shouldBeSelected != isCurrentlySelected) {
+                                  onChanged(item);
+                                }
+                              }
+                              Navigator.pop(context);
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFFF6B35),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              padding: EdgeInsets.symmetric(vertical: 12.h),
+                              elevation: 0,
+                            ),
+                            child: Text(
+                              '确认选择',
+                              style: TextStyle(
+                                fontSize: 15.sp,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    ).whenComplete(() {
+      _isDialogOpen = false;
+    });
   }
   
   // 选择卡片组件（替代开关）
@@ -1577,6 +3214,11 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           Fluttertoast.showToast(msg: '请选择预制菜类型');
           return false;
         }
+        // 如果选择"非预制菜"，必须上传证明视频
+        if (_selectedPrefabricatedType == '非预制菜' && _nonPrefabricatedVideoProof == null) {
+          Fluttertoast.showToast(msg: '请上传非预制菜证明视频');
+          return false;
+        }
         if (_avgPriceController.text.trim().isEmpty) {
           Fluttertoast.showToast(msg: '请输入人均价格');
           return false;
@@ -1643,10 +3285,6 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           Fluttertoast.showToast(msg: '请上传身份证反面照片');
           return false;
         }
-        if (_idCardHandImage == null) {
-          Fluttertoast.showToast(msg: '请上传手持身份证照片');
-          return false;
-        }
         // 如果申请人与营业执照法人不一致，需要上传授权书
         if (!_isApplicantMatchLicense && _authorizationLetterImage == null) {
           Fluttertoast.showToast(msg: '请上传授权委托书');
@@ -1663,23 +3301,53 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           Fluttertoast.showToast(msg: '请输入许可证编号');
           return false;
         }
-        if (_healthCertificateImage == null) {
-          Fluttertoast.showToast(msg: '请上传健康证');
-          return false;
-        }
         break;
       case 4:
         // 验证店铺实景图
-        if (_storeFrontImages.length < 3) {
-          Fluttertoast.showToast(msg: '请上传3张门牌照');
+        if (_storeFrontImages.isEmpty) {
+          Fluttertoast.showToast(msg: '请至少上传1张门牌照');
           return false;
         }
-        if (_storeInteriorImages.length < 3) {
-          Fluttertoast.showToast(msg: '请上传3张店铺环境照片');
+        // 店铺环境：至少1个，最多3个
+        if (_storeInteriorMedia.isEmpty) {
+          Fluttertoast.showToast(msg: '请上传店铺环境照片或视频（至少1个）');
           return false;
         }
-        if (_storeSurroundingImages.length < 3) {
-          Fluttertoast.showToast(msg: '请上传3张周边环境照片');
+        // 周边环境：至少1个，最多3个
+        if (_storeSurroundingMedia.isEmpty) {
+          Fluttertoast.showToast(msg: '请上传周边环境照片或视频（至少1个）');
+          return false;
+        }
+        break;
+      case 5:
+        // 验证银行卡信息
+        if (_accountNameController.text.trim().isEmpty) {
+          Fluttertoast.showToast(msg: '请输入开户名');
+          return false;
+        }
+        if (_selectedBank == null) {
+          Fluttertoast.showToast(msg: '请选择开户银行');
+          return false;
+        }
+        if (_bankCardNumberController.text.trim().isEmpty) {
+          Fluttertoast.showToast(msg: '请输入银行卡号');
+          return false;
+        }
+        // 银行卡号格式验证（基本验证：16-19位数字）
+        final cardNumber = _bankCardNumberController.text.trim();
+        if (!RegExp(r'^\d{16,19}$').hasMatch(cardNumber)) {
+          Fluttertoast.showToast(msg: '请输入正确的银行卡号（16-19位数字）');
+          return false;
+        }
+        if (_bankBranchController.text.trim().isEmpty) {
+          Fluttertoast.showToast(msg: '请输入开户行支行');
+          return false;
+        }
+        break;
+      case 6:
+        // 验证电子合同
+        if (!_agreedToContract) {
+          Fluttertoast.showToast(msg: '请阅读并同意《星食商家入驻合作协议》');
           return false;
         }
         break;
@@ -1691,24 +3359,281 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   }
   
   // 提交审核
-  void _submitForReview() {
+  Future<void> _submitForReview() async {
     setState(() {
       _isSubmitting = true;
     });
     
-    // 模拟提交
-    Future.delayed(const Duration(seconds: 2), () {
+    try {
+      // 1. 先上传所有文件（实际应该在选择文件时就上传）
+      await _uploadAllFiles();
+      
+      // 2. 准备提交数据
+      final requestData = _prepareSubmitData();
+      
+      // 3. 调用API提交申请（根据是否编辑模式选择不同的请求方式）
+      final response = widget.isEdit && widget.applicationId != null
+          // 编辑模式：调用PUT更新申请
+          ? await _apiService.put(
+              '${ApiConfig.merchantApplications}/${widget.applicationId}',
+              data: requestData,
+            )
+          // 创建模式：调用POST创建新申请
+          : await _apiService.post(
+              ApiConfig.merchantApplications,
+              data: requestData,
+            );
+      
+      // 4. 处理响应
+      if (response.data['code'] == 200) {
+        setState(() {
+          _isSubmitting = false;
+        });
+        
+        // 显示提交成功对话框
+        _showSubmitSuccessDialog(
+          message: response.data['message'] ?? 
+                   (widget.isEdit ? '申请已重新提交，预计审核时间：1-3工作日' : '申请提交成功，预计审核时间：1-3工作日'),
+        );
+        
+        Fluttertoast.showToast(
+          msg: response.data['message'] ?? (widget.isEdit ? '重新提交成功' : '提交成功'),
+          toastLength: Toast.LENGTH_LONG,
+        );
+      } else {
+        throw Exception(response.data['message'] ?? '提交失败');
+      }
+      
+    } catch (e) {
       setState(() {
         _isSubmitting = false;
       });
       
-      // 显示提交成功对话框
-      _showSubmitSuccessDialog();
-    });
+      print('提交申请失败：$e');
+      Fluttertoast.showToast(
+        msg: '提交失败：${e.toString()}',
+        toastLength: Toast.LENGTH_LONG,
+      );
+    }
+  }
+  
+  // 上传所有文件
+  Future<void> _uploadAllFiles() async {
+    // TODO: 实际应该在用户选择文件时立即上传
+    // 这里是提交时批量上传的临时方案
+    
+    try {
+      // 上传营业执照
+      if (_businessLicenseImage != null) {
+        _uploadedFileUrls['business_license'] = await _uploadSingleFile(_businessLicenseImage!);
+      }
+      
+      // 上传身份证
+      if (_idCardFrontImage != null) {
+        _uploadedFileUrls['id_card_front'] = await _uploadSingleFile(_idCardFrontImage!);
+      }
+      if (_idCardBackImage != null) {
+        _uploadedFileUrls['id_card_back'] = await _uploadSingleFile(_idCardBackImage!);
+      }
+      
+      // 上传授权书
+      if (_authorizationLetterImage != null) {
+        _uploadedFileUrls['authorization_letter'] = await _uploadSingleFile(_authorizationLetterImage!);
+      }
+      
+      // 上传食品许可证
+      if (_foodLicenseImage != null) {
+        _uploadedFileUrls['food_license'] = await _uploadSingleFile(_foodLicenseImage!);
+      }
+      
+      // 上传门牌照
+      for (int i = 0; i < _storeFrontImages.length; i++) {
+        _uploadedFileUrls['storefront_$i'] = await _uploadSingleFile(_storeFrontImages[i]);
+      }
+      
+      // 上传店铺环境媒体
+      for (int i = 0; i < _storeInteriorMedia.length; i++) {
+        _uploadedFileUrls['interior_$i'] = await _uploadSingleFile(_storeInteriorMedia[i]);
+      }
+      
+      // 上传周边环境媒体
+      for (int i = 0; i < _storeSurroundingMedia.length; i++) {
+        _uploadedFileUrls['surrounding_$i'] = await _uploadSingleFile(_storeSurroundingMedia[i]);
+      }
+      
+      // 上传非预制菜证明视频
+      if (_nonPrefabricatedVideoProof != null) {
+        _uploadedFileUrls['non_prefab_video'] = await _uploadSingleFile(_nonPrefabricatedVideoProof!);
+      }
+      
+      // 上传历史痕迹照片
+      for (int i = 0; i < _historicalTraceImages.length; i++) {
+        _uploadedFileUrls['historical_$i'] = await _uploadSingleFile(_historicalTraceImages[i]);
+      }
+      
+    } catch (e) {
+      print('文件上传失败：$e');
+      throw Exception('文件上传失败：${e.toString()}');
+    }
+  }
+  
+  // 上传单个文件
+  Future<String> _uploadSingleFile(File file) async {
+    try {
+      // TODO: 临时禁用文件上传，直接返回模拟URL
+      // 原因：后端upload路由配置有问题，先测试表单验证
+      print('⚠️ 文件上传暂时禁用，使用模拟URL：${file.path}');
+      
+      // 生成模拟URL（用于测试）
+      final filename = file.path.split('/').last;
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      return 'https://cdn.example.com/uploads/merchant/images/202411/${timestamp}_$filename';
+      
+      /* 实际上传代码（暂时注释）
+      final response = await _apiService.uploadFile(
+        ApiConfig.uploadFile,
+        file.path,
+      );
+      
+      if (response.data['code'] == 200) {
+        return response.data['data']['url'] as String;
+      } else {
+        throw Exception(response.data['message'] ?? '上传失败');
+      }
+      */
+    } catch (e) {
+      // 临时方案：如果上传失败，返回本地路径（仅用于测试）
+      print('文件上传失败，使用模拟路径：${file.path}');
+      final filename = file.path.split('/').last;
+      return 'https://cdn.example.com/temp/$filename';
+    }
+  }
+  
+  // 中文到英文的映射
+  String _mapRestaurantType(String? chineseType) {
+    const typeMap = {
+      '米其林餐厅': 'michelinrestaurants',
+      '宴会餐厅': 'banquetrestaurant',
+      '当地传承美食': 'localfoodrestaurant',
+      '户外餐厅': 'outdoorsrestaurant',
+      '夜宵餐厅': 'nightsnackrestaurant',
+      '普通餐厅': 'normalrestaurant',
+      '快餐餐厅': 'fastfoodrestaurant',
+    };
+    return typeMap[chineseType] ?? 'normalrestaurant';
+  }
+  
+  String _mapPrefabricatedType(String? chineseType) {
+    const typeMap = {
+      // '预制菜': 'prefabricated',
+      // '混合预制菜': 'mixed',
+      '非预制菜': 'non_prefabricated',
+      '不显示': 'not_display',
+    };
+    return typeMap[chineseType] ?? '';
+  }
+  
+  // 准备提交数据
+  Map<String, dynamic> _prepareSubmitData() {
+    return {
+      // ==================== 第一步：基本信息 ====================
+      'restaurant_name': _shopNameController.text.trim(),
+      'restaurant_type': _mapRestaurantType(_selectedCategory),
+      
+      // 地址信息（需要从 _shopAddressController 解析）
+      'province': '广东省', // TODO: 从地址选择器获取
+      'city': '深圳市',
+      'district': '南山区',
+      'detailed_address': _shopAddressController.text.trim(),
+      
+      // 联系信息
+      'contact_person': _contactNameController.text.trim(),
+      'contact_phone': _contactPhoneController.text.trim(),
+      'shop_phone': _shopPhoneController.text.trim(),
+      
+      // 餐厅基本信息
+      'cuisine_type': _selectedCuisine ?? '',
+      'prefabricated_type': _mapPrefabricatedType(_selectedPrefabricatedType),
+      'non_prefabricated_proof_video': _uploadedFileUrls['non_prefab_video'] ?? '',
+      'average_price': double.tryParse(_avgPriceController.text) ?? 0.0,
+      'area': double.tryParse(_shopAreaController.text) ?? 0.0,
+      
+      // 特殊餐厅类型字段
+      'michelin_star_level': _selectedMichelinLevel ?? '',
+      'local_food_years': int.tryParse(_operatingYearsController.text) ?? 0,
+      'has_changed_name': _hasChangedName,
+      'name_change_description': _nameChangeDescController.text.trim(),
+      'has_relocated': _hasRelocated,
+      'relocation_description': _relocationDescController.text.trim(),
+      'historical_trace_images': _historicalTraceImages.asMap().entries
+          .map((e) => _uploadedFileUrls['historical_${e.key}'] ?? '')
+          .where((url) => url.isNotEmpty)
+          .toList(),
+      
+      // ==================== 第二步：营业执照 ====================
+      'business_license_number': _creditCodeController.text.trim(),
+      'business_license_image': _uploadedFileUrls['business_license'] ?? '',
+      
+      // ==================== 第三步：身份信息 ====================
+      'legal_person_name': _contactNameController.text.trim(), // TODO: 添加独立的法人姓名字段
+      'legal_person_id_number': '440300199001011234', // TODO: 添加身份证号字段
+      'legal_person_id_front': _uploadedFileUrls['id_card_front'] ?? '',
+      'legal_person_id_back': _uploadedFileUrls['id_card_back'] ?? '',
+      'legal_person_id_hand': _uploadedFileUrls['id_card_hand'] ?? '',
+      'is_applicant_legal_person': _isApplicantMatchLicense,
+      'authorization_letter': _uploadedFileUrls['authorization_letter'] ?? '',
+      
+      // ==================== 第四步：食品经营许可证 ====================
+      'food_license_number': _foodLicenseNumberController.text.trim(),
+      'food_license_image': _uploadedFileUrls['food_license'] ?? '',
+      
+      // ==================== 第五步：店铺实景图 ====================
+      'storefront_images': _storeFrontImages.asMap().entries
+          .map((e) => _uploadedFileUrls['storefront_${e.key}'] ?? '')
+          .where((url) => url.isNotEmpty)
+          .toList(),
+      
+      'interior_media': _storeInteriorMedia.asMap().entries.map((e) {
+        final file = e.value;
+        final url = _uploadedFileUrls['interior_${e.key}'] ?? '';
+        return {
+          'url': url,
+          'type': _isVideoFile(file) ? 'video' : 'image',
+        };
+      }).toList(),
+      
+      'surrounding_media': _storeSurroundingMedia.asMap().entries.map((e) {
+        final file = e.value;
+        final url = _uploadedFileUrls['surrounding_${e.key}'] ?? '';
+        return {
+          'url': url,
+          'type': _isVideoFile(file) ? 'video' : 'image',
+        };
+      }).toList(),
+      
+      // ==================== 第六步：银行卡信息 ====================
+      'bank_account_name': _accountNameController.text.trim(),
+      'bank_name': _selectedBank ?? '',
+      'bank_account_number': _bankCardNumberController.text.trim(),
+      'bank_branch': _bankBranchController.text.trim(),
+      
+      // ==================== 第七步：电子合同 ====================
+      'contract_agreed': _agreedToContract,
+      
+      // ==================== 其他信息 ====================
+      'restaurant_description': '',
+      'application_notes': '',
+    };
+  }
+  
+  // 判断是否为视频文件
+  bool _isVideoFile(File file) {
+    final extension = file.path.split('.').last.toLowerCase();
+    return ['mp4', 'mov', 'avi', 'mkv', 'flv'].contains(extension);
   }
   
   // 提交成功对话框
-  void _showSubmitSuccessDialog() {
+  void _showSubmitSuccessDialog({String? message}) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -1726,7 +3651,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             ),
             SizedBox(height: 16.h),
             Text(
-              '提交成功！',
+              widget.isEdit ? '重新提交成功！' : '提交成功！',
               style: TextStyle(
                 fontSize: 20.sp,
                 fontWeight: FontWeight.bold,
@@ -1735,7 +3660,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             ),
             SizedBox(height: 8.h),
             Text(
-              '您的店铺信息已提交审核\n预计审核时间：1-3工作日\n有问题会通知您补件',
+              message ?? '您的店铺信息已提交审核\n预计审核时间：1-3工作日\n有问题会通知您补件',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14.sp,
