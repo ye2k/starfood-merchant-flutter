@@ -12,12 +12,14 @@ class ShopInfoFormPage extends StatefulWidget {
   final bool isEdit; // 是否编辑模式
   final int? applicationId; // 申请ID（编辑模式时必传）
   final Map<String, dynamic>? initialData; // 初始数据（编辑模式时必传）
+  final List<String>? editableFields; // 可编辑字段列表（编辑模式时可选，如果为null或空则全部可编辑）
 
   const ShopInfoFormPage({
     Key? key,
     this.isEdit = false,
     this.applicationId,
     this.initialData,
+    this.editableFields,
   }) : super(key: key);
 
   @override
@@ -100,6 +102,9 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   // 滚动控制器
   final ScrollController _scrollController = ScrollController();
   
+  // 🆕 动态获取的可编辑字段列表
+  List<String>? _dynamicEditableFields;
+  
   // 需要滚动到的组件的 Key
   final GlobalKey _authorizationLetterKey = GlobalKey();
   final GlobalKey _nameChangeDescKey = GlobalKey();
@@ -110,9 +115,105 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   @override
   void initState() {
     super.initState();
-    // 如果是编辑模式，加载初始数据
-    if (widget.isEdit && widget.initialData != null) {
-      _loadInitialData(widget.initialData!);
+    
+    // 🐛 调试输出
+    print('==================== 页面初始化 ====================');
+    print('isEdit: ${widget.isEdit}');
+    print('applicationId: ${widget.applicationId}');
+    print('initialData: ${widget.initialData}');
+    print('editableFields: ${widget.editableFields}');
+    print('===================================================');
+    
+    // 如果是编辑模式
+    if (widget.isEdit) {
+      // 如果没有传入数据或可编辑字段信息，自动调用接口获取
+      if (widget.initialData == null || widget.editableFields == null) {
+        print('⚠️ 数据不完整，自动调用接口获取...');
+        _fetchApplicationData();
+      } else {
+        // 数据已传入，直接加载
+        _loadInitialData(widget.initialData!);
+      }
+    }
+  }
+  
+  /// 🆕 从后端获取申请详情和可编辑字段信息
+  Future<void> _fetchApplicationData() async {
+    if (widget.applicationId == null) {
+      print('❌ 错误：applicationId 为空');
+      Fluttertoast.showToast(msg: '缺少申请ID');
+      return;
+    }
+    
+    try {
+      print('🔄 正在获取申请详情...');
+      final apiService = ApiService();
+      
+      final response = await apiService.get(
+        '/platform/merchant-applications/${widget.applicationId}/',
+      );
+      
+      print('📦 接口返回状态码: ${response.statusCode}');
+      print('📦 接口返回数据: ${response.data}');
+      
+      // 🆕 从 response.data 中提取数据
+      final responseData = response.data;
+      
+      if (responseData['code'] == 200) {
+        final data = responseData['data'];
+        
+        // 🔍 提取可编辑字段信息
+        print('📋 申请状态: ${data['status']}');
+        print('📋 完整数据: $data');
+        
+        // 检查是否有 editable_info
+        if (data['editable_info'] != null) {
+          print('✅ 找到 editable_info: ${data['editable_info']}');
+          
+          final editableInfo = data['editable_info'];
+          print('✏️ 可编辑: ${editableInfo['editable']}');
+          print('📝 可编辑字段: ${editableInfo['fields']}');
+          
+          // 🆕 更新可编辑字段列表（使用setState）
+          List<String> editableFields = [];
+          if (editableInfo['editable'] == true && editableInfo['fields'] != null) {
+            editableFields = List<String>.from(editableInfo['fields']);
+          }
+          
+          print('🎯 最终可编辑字段列表: $editableFields');
+          
+          // 🆕 使用setState更新状态
+          setState(() {
+            _dynamicEditableFields = editableFields;
+          });
+          
+          print('✅ 已更新状态：_dynamicEditableFields = $_dynamicEditableFields');
+          
+          // ⚠️ 显示提示信息
+          if (editableInfo['rejection_info'] != null) {
+            final rejectionInfo = editableInfo['rejection_info'];
+            print('⚠️ 驳回原因: ${rejectionInfo['audit_notes']}');
+            print('💡 提示: ${rejectionInfo['hint']}');
+            
+            // 显示提示
+            Fluttertoast.showToast(
+              msg: rejectionInfo['hint'] ?? '请修改被驳回的字段',
+              toastLength: Toast.LENGTH_LONG,
+            );
+          }
+        } else {
+          print('❌ 未找到 editable_info 字段');
+        }
+        
+        // 加载数据到表单
+        _loadInitialData(data);
+      } else {
+        print('❌ 接口返回错误: ${responseData['message']}');
+        Fluttertoast.showToast(msg: responseData['message'] ?? '获取数据失败');
+      }
+    } catch (e) {
+      print('❌ 获取数据异常: $e');
+      Fluttertoast.showToast(msg: '获取数据失败：$e');
     }
   }
 
@@ -137,22 +238,90 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     super.dispose();
   }
 
+  /// 判断字段是否可编辑
+  /// 优先使用动态获取的可编辑字段列表，否则使用传入的参数
+  /// 如果 editableFields 为空或null，表示全部可编辑
+  /// 否则只有在列表中的字段可编辑
+  bool _isFieldEditable(String fieldName) {
+    if (!widget.isEdit) {
+      // 新建模式，全部可编辑
+      return true;
+    }
+    
+    // 🆕 优先使用动态获取的可编辑字段列表
+    List<String>? editableFields = _dynamicEditableFields ?? widget.editableFields;
+    
+    if (editableFields == null || editableFields.isEmpty) {
+      // 编辑模式但没有指定可编辑字段列表，全部可编辑
+      print('🔓 字段 $fieldName: 全部可编辑（editableFields 为空）');
+      return true;
+    }
+    
+    // 检查字段是否在可编辑列表中
+    bool isEditable = editableFields.contains(fieldName);
+    print('🔍 字段 $fieldName: ${isEditable ? "可编辑" : "禁用"} (列表: $editableFields)');
+    return isEditable;
+  }
+
   /// 加载初始数据（编辑模式）
   void _loadInitialData(Map<String, dynamic> data) {
     setState(() {
       // 第一步：基本信息
       _shopNameController.text = data['restaurant_name'] ?? '';
-      _shopAddressController.text = data['detailed_address'] ?? '';
+      _shopAddressController.text = data['full_address'] ?? data['detailed_address'] ?? ''; // 🆕 兼容两种字段名
       _contactNameController.text = data['contact_person'] ?? '';
       _contactPhoneController.text = data['contact_phone'] ?? '';
       _shopPhoneController.text = data['shop_phone'] ?? '';
       _avgPriceController.text = data['average_price']?.toString() ?? '';
       _shopAreaController.text = data['area']?.toString() ?? '';
       
+      // 🐛 调试输出加载的数据
+      print('📝 加载数据 - 餐厅名称: ${_shopNameController.text}');
+      print('📝 加载数据 - 店铺地址: ${_shopAddressController.text}');
+      print('📝 加载数据 - 联系人: ${_contactNameController.text}');
+      
+      // 🐛 调试：查看后端返回的类型数据
+      print('📋 restaurant_types: ${data['restaurant_types']}');
+      print('📋 additional_categories: ${data['additional_categories']}');
+      print('📋 cuisine_type: ${data['cuisine_type']}');
+      
       // 反向映射餐厅类型
-      _selectedCategory = _reverseMapRestaurantType(data['restaurant_type']);
+      // 从 restaurant_types 数组中解析主类型和附加类型
+      final restaurantTypes = data['restaurant_types'] as List<dynamic>?;
+      if (restaurantTypes != null && restaurantTypes.isNotEmpty) {
+        print('📝 解析 restaurant_types 数组: $restaurantTypes');
+        // 第一个为主类型
+        _selectedCategory = _reverseMapRestaurantType(restaurantTypes[0] as String?);
+        print('📝 主类型: $_selectedCategory (${restaurantTypes[0]})');
+        // 剩余的为附加类型
+        if (restaurantTypes.length > 1) {
+          _selectedAdditionalCategories = restaurantTypes
+              .skip(1)
+              .map((type) => _reverseMapTypeToCategory(type as String))
+              .where((category) => category != null)
+              .cast<String>()
+              .toList();
+          print('📝 附加类型: $_selectedAdditionalCategories');
+        }
+      } else {
+        print('⚠️ restaurant_types 为空，尝试兼容旧数据');
+        // 兼容旧数据：如果没有 restaurant_types，尝试读取 restaurant_type
+        _selectedCategory = _reverseMapRestaurantType(data['restaurant_type']);
+      }
+      
+      // 如果有 additional_categories 字段，直接使用（UI展示用）
+      if (data['additional_categories'] != null) {
+        _selectedAdditionalCategories = List<String>.from(data['additional_categories']);
+        print('📝 直接使用 additional_categories: $_selectedAdditionalCategories');
+      }
+      
       _selectedCuisine = data['cuisine_type'];
       _selectedPrefabricatedType = _reverseMapPrefabricatedType(data['prefabricated_type']);
+      
+      print('📝 最终加载 - 经营菜系: $_selectedCuisine');
+      print('📝 最终加载 - 餐厅分类: $_selectedCategory');
+      print('📝 最终加载 - 附加分类: $_selectedAdditionalCategories');
+      print('📝 最终加载 - 预制菜类型: $_selectedPrefabricatedType');
       
       // 米其林星级
       _selectedMichelinLevel = data['michelin_star_level'];
@@ -187,15 +356,26 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   /// 反向映射餐厅类型（后端值 → 前端中文）
   String? _reverseMapRestaurantType(String? backendValue) {
     const map = {
-      'normalrestaurant': '普通餐厅',
-      'michelinrestaurants': '米其林餐厅',
+      'normalrestaurant': '餐厅',
+      'michelinrestaurants': '米其林',
+      'fastfoodrestaurant': '简餐',
       'banquetrestaurant': '宴席酒楼',
       'localfoodrestaurant': '当地传承美食',
       'outdoorsrestaurant': '户外特色餐饮',
       'nightsnackrestaurant': '夜宵美食',
-      'fastfoodrestaurant': '快餐简餐',
     };
     return map[backendValue];
+  }
+  
+  /// 反向映射餐厅类型到附加分类标签（model名称 → 中文标签）
+  String? _reverseMapTypeToCategory(String modelName) {
+    const map = {
+      'localfoodrestaurant': '传承美食',
+      'outdoorsrestaurant': '户外',
+      'nightsnackrestaurant': '深夜美食',
+      'banquetrestaurant': '酒宴',
+    };
+    return map[modelName];
   }
   
   /// 反向映射预制菜类型（后端值 → 前端中文）
@@ -420,7 +600,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '店铺名称',
           controller: _shopNameController,
           hintText: '请输入店铺名称',
-          // helperText: '',
+          fieldName: 'restaurant_name',
           isRequired: true,
         ),
         
@@ -430,6 +610,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           controller: _shopAddressController,
           hintText: '请输入店铺详细地址',
           helperText: '精确到楼栋、街道门牌',
+          fieldName: 'detailed_address',
           isRequired: true,
         ),
         
@@ -438,6 +619,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '联系人姓名',
           controller: _contactNameController,
           hintText: '请输入联系人姓名',
+          fieldName: 'contact_person',
           isRequired: true,
         ),
         
@@ -446,6 +628,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '联系人手机号',
           controller: _contactPhoneController,
           hintText: '请输入联系人手机号',
+          fieldName: 'contact_phone',
           keyboardType: TextInputType.phone,
           inputFormatters: [
             FilteringTextInputFormatter.digitsOnly,
@@ -459,6 +642,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '店铺电话',
           controller: _shopPhoneController,
           hintText: '请输入店铺电话（可选）',
+          fieldName: 'shop_phone',
           keyboardType: TextInputType.phone,
         ),
         
@@ -469,6 +653,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '经营菜系',
           value: _selectedCuisine,
           hintText: '请选择经营菜系',
+          fieldName: 'cuisine_type', // 🆕 添加字段名
           items: ['川菜', '粤菜', '湘菜', '鲁菜', '苏菜', '浙菜', '闽菜', '徽菜', '东北菜', '西北菜', '清真菜', '西餐', '日料', '韩餐', '东南亚菜', '烧烤', '火锅', '快餐', '小吃', '其他'],
           onChanged: (value) {
             setState(() => _selectedCuisine = value);
@@ -481,6 +666,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '餐厅分类',
           value: _selectedCategory,
           hintText: '请选择餐厅分类',
+          fieldName: 'restaurant_types', // 🆕 添加字段名
           items: ['餐厅', '米其林', '简餐'],
           onChanged: (value) {
             setState(() {
@@ -501,6 +687,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '餐厅附加分类（可多选）',
           selectedItems: _selectedAdditionalCategories,
           items: ['传承美食', '户外', '深夜美食', '酒宴'],
+          fieldName: 'additional_categories', // 🆕 添加字段名
           onChanged: (value) {
             setState(() {
               if (_selectedAdditionalCategories.contains(value)) {
@@ -524,6 +711,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '预制菜类型',
           value: _selectedPrefabricatedType,
           hintText: '请选择预制菜使用情况',
+          fieldName: 'prefabricated_type', // 🆕 添加字段名
           items: ['不显示', '非预制菜'],
           onChanged: (value) {
             setState(() {
@@ -557,6 +745,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           controller: _avgPriceController,
           hintText: '请输入人均消费价格',
           helperText: '单位：元',
+          fieldName: 'average_price', // 🆕 添加字段名
           keyboardType: TextInputType.number,
           inputFormatters: [
             FilteringTextInputFormatter.digitsOnly,
@@ -570,6 +759,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           controller: _shopAreaController,
           hintText: '请输入店铺占地面积',
           helperText: '单位：平方米',
+          fieldName: 'area', // 🆕 添加字段名
           keyboardType: TextInputType.number,
           inputFormatters: [
             FilteringTextInputFormatter.digitsOnly,
@@ -722,6 +912,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         // 营业执照照片
         _buildImageUploadCard(
           title: '营业执照照片',
+          fieldName: 'business_license_image', // 🆕 添加字段名
           image: _businessLicenseImage,
           onTap: () => _pickImage((file) {
             setState(() => _businessLicenseImage = file);
@@ -736,6 +927,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '社会统一信用代码',
           controller: _creditCodeController,
           hintText: '请输入18位统一社会信用代码',
+          fieldName: 'business_license_number', 
           helperText: '营业执照上的18位代码',
           maxLength: 18,
           isRequired: true,
@@ -754,6 +946,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         // 身份证正面
         _buildImageUploadCard(
           title: '身份证正面',
+          fieldName: 'id_card_front', // 🆕 添加字段名
           image: _idCardFrontImage,
           onTap: () => _pickImage((file) {
             setState(() => _idCardFrontImage = file);
@@ -766,6 +959,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         // 身份证反面
         _buildImageUploadCard(
           title: '身份证反面',
+          fieldName: 'id_card_back', // 🆕 添加字段名
           image: _idCardBackImage,
           onTap: () => _pickImage((file) {
             setState(() => _idCardBackImage = file);
@@ -802,6 +996,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             child: _buildImageUploadCard(
               title: '授权委托书',
               description: '由营业执照法人签署的授权委托书，需加盖公章',
+              fieldName: 'authorization_letter', // 🆕 添加字段名
               image: _authorizationLetterImage,
               onTap: () => _pickImage((file) {
                 setState(() => _authorizationLetterImage = file);
@@ -824,6 +1019,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         // 食品许可证照片
         _buildImageUploadCard(
           title: '食品经营许可证照片',
+          fieldName: 'food_license_image', // 🆕 添加字段名
           image: _foodLicenseImage,
           onTap: () => _pickImage((file) {
             setState(() => _foodLicenseImage = file);
@@ -838,6 +1034,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '许可证编号',
           controller: _foodLicenseNumberController,
           hintText: '请输入食品经营许可证编号',
+          fieldName: 'food_license_number', // 🆕 添加字段名
           isRequired: true,
         ),
       ],
@@ -981,6 +1178,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '开户名',
           controller: _accountNameController,
           hintText: '请输入银行卡开户名',
+          fieldName: 'bank_account_name',
           isRequired: true,
         ),
         
@@ -1005,6 +1203,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '银行卡号',
           controller: _bankCardNumberController,
           hintText: '请输入银行卡号',
+          fieldName: 'bank_account_number',
           keyboardType: TextInputType.number,
           isRequired: true,
         ),
@@ -1016,6 +1215,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '开户行支行',
           controller: _bankBranchController,
           hintText: '例如：XX市XX区XX支行',
+          fieldName: 'bank_branch',
           isRequired: true,
         ),
         
@@ -1390,10 +1590,15 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   Widget _buildImageUploadCard({
     required String title,
     String? description,
+    String? fieldName, // 🆕 字段名称，用于判断是否可编辑
     required File? image,
     required VoidCallback onTap,
     bool isRequired = false,
   }) {
+    // 🆕 判断字段是否可编辑
+    final bool isEditable = fieldName == null || _isFieldEditable(fieldName);
+    final bool isDisabled = !isEditable;
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1411,6 +1616,18 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                   text: ' *',
                   style: TextStyle(color: const Color(0xFFFF6B35)),
                 ),
+              // 🆕 已通过标记
+              if (isDisabled)
+                WidgetSpan(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 8.w),
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 16.sp,
+                      color: Colors.green,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -1426,17 +1643,19 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         ],
         SizedBox(height: 10.h),
         GestureDetector(
-          onTap: onTap,
+          onTap: isEditable ? onTap : null, // 🆕 禁用时不响应点击
           child: Container(
             width: double.infinity,
             height: 180.h,
             decoration: BoxDecoration(
               border: Border.all(
-                color: image == null ? Colors.grey[200]! : const Color(0xFFFF6B35).withOpacity(0.5),
-                width: image == null ? 1.5 : 2,
+                color: isDisabled 
+                  ? Colors.green.shade200 
+                  : (image == null ? Colors.grey[200]! : const Color(0xFFFF6B35).withOpacity(0.5)),
+                width: isDisabled ? 1 : (image == null ? 1.5 : 2),
               ),
               borderRadius: BorderRadius.circular(12),
-              color: image == null ? Colors.grey[50] : null,
+              color: isDisabled ? Color(0xFFF5F5F5) : (image == null ? Colors.grey[50] : null), // 🆕 禁用时灰色背景
               boxShadow: image != null ? [
                 BoxShadow(
                   color: const Color(0xFFFF6B35).withOpacity(0.1),
@@ -1495,6 +1714,26 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                   ),
           ),
         ),
+        // 🆕 显示状态提示
+        SizedBox(height: 8.h),
+        if (isDisabled)
+          Text(
+            '✓ 已审核通过',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.green,
+              fontWeight: FontWeight.w500,
+            ),
+          )
+        else if (isEditable && widget.isEdit && fieldName != null)
+          Text(
+            '⚠️ 请重新上传',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.orange,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
       ],
     );
   }
@@ -2286,10 +2525,15 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     required String label,
     required String? value,
     required String hintText,
+    String? fieldName, // 🆕 字段名称，用于判断是否可编辑
     required List<String> items,
     required ValueChanged<String?> onChanged,
     bool isRequired = false,
   }) {
+    // 🆕 判断字段是否可编辑
+    final bool isEditable = fieldName == null || _isFieldEditable(fieldName);
+    final bool isDisabled = !isEditable;
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2307,25 +2551,39 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                   text: ' *',
                   style: TextStyle(color: const Color(0xFFFF6B35)),
                 ),
+              // 🆕 已通过标记
+              if (isDisabled)
+                WidgetSpan(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 8.w),
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 16.sp,
+                      color: Colors.green,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
         SizedBox(height: 10.h),
         GestureDetector(
-          onTap: () => _showCustomDropdown(
+          onTap: isEditable ? () => _showCustomDropdown(
             context: context,
             title: label,
             items: items,
             selectedValue: value,
             onChanged: onChanged,
-          ),
+          ) : null, // 🆕 禁用时不响应点击
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
             decoration: BoxDecoration(
-              color: Colors.grey[50],
+              color: isDisabled ? Color(0xFFF5F5F5) : Colors.grey[50], // 🆕 禁用时灰色背景
               border: Border.all(
-                color: value != null ? const Color(0xFFFF6B35).withOpacity(0.3) : Colors.grey[200]!,
-                width: value != null ? 1.5 : 1.5,
+                color: isDisabled 
+                  ? Colors.green.shade200 
+                  : (value != null ? const Color(0xFFFF6B35).withOpacity(0.3) : Colors.grey[200]!),
+                width: isDisabled ? 1 : (value != null ? 1.5 : 1.5),
               ),
               borderRadius: BorderRadius.circular(12),
             ),
@@ -2336,20 +2594,45 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                     value ?? hintText,
                     style: TextStyle(
                       fontSize: 15.sp,
-                      color: value != null ? Colors.black87 : Colors.grey[400],
+                      color: isDisabled ? Colors.grey[600] : (value != null ? Colors.black87 : Colors.grey[400]), // 🆕 禁用时灰色文字
                       fontWeight: value != null ? FontWeight.w500 : FontWeight.normal,
                     ),
                   ),
                 ),
                 Icon(
-                  Icons.arrow_drop_down_rounded,
-                  color: value != null ? const Color(0xFFFF6B35) : Colors.grey[500],
+                  isDisabled ? Icons.check_circle : Icons.arrow_drop_down_rounded, // 🆕 禁用时显示对勾
+                  color: isDisabled ? Colors.green : (value != null ? const Color(0xFFFF6B35) : Colors.grey[500]),
                   size: 24.sp,
                 ),
               ],
             ),
           ),
         ),
+        // 🆕 显示状态提示
+        if (isDisabled)
+          Padding(
+            padding: EdgeInsets.only(top: 4.h),
+            child: Text(
+              '✓ 已审核通过',
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.green,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          )
+        else if (isEditable && widget.isEdit && fieldName != null)
+          Padding(
+            padding: EdgeInsets.only(top: 4.h),
+            child: Text(
+              '⚠️ 请修改此项',
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.orange,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
         SizedBox(height: 16.h),
       ],
     );
@@ -2360,9 +2643,14 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     required String label,
     required List<String> selectedItems,
     required List<String> items,
+    String? fieldName, // 🆕 字段名称，用于判断是否可编辑
     required ValueChanged<String> onChanged,
     bool isRequired = false,
   }) {
+    // 🆕 判断字段是否可编辑
+    final bool isEditable = fieldName == null || _isFieldEditable(fieldName);
+    final bool isDisabled = !isEditable;
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2380,25 +2668,39 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                   text: ' *',
                   style: TextStyle(color: const Color(0xFFFF6B35)),
                 ),
+              // 🆕 已通过标记
+              if (isDisabled)
+                WidgetSpan(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 8.w),
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 16.sp,
+                      color: Colors.green,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
         SizedBox(height: 10.h),
         GestureDetector(
-          onTap: () => _showMultiSelectDropdown(
+          onTap: isEditable ? () => _showMultiSelectDropdown(
             context: context,
             title: label,
             items: items,
             selectedItems: selectedItems,
             onChanged: onChanged,
-          ),
+          ) : null, // 🆕 禁用时不响应点击
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
             decoration: BoxDecoration(
-              color: Colors.grey[50],
+              color: isDisabled ? Color(0xFFF5F5F5) : Colors.grey[50], // 🆕 禁用时灰色背景
               border: Border.all(
-                color: selectedItems.isNotEmpty ? const Color(0xFFFF6B35).withOpacity(0.3) : Colors.grey[200]!,
-                width: selectedItems.isNotEmpty ? 1.5 : 1.5,
+                color: isDisabled 
+                  ? Colors.green.shade200 
+                  : (selectedItems.isNotEmpty ? const Color(0xFFFF6B35).withOpacity(0.3) : Colors.grey[200]!),
+                width: isDisabled ? 1 : (selectedItems.isNotEmpty ? 1.5 : 1.5),
               ),
               borderRadius: BorderRadius.circular(12),
             ),
@@ -2438,14 +2740,39 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                 ),
                 SizedBox(width: 8.w),
                 Icon(
-                  Icons.arrow_drop_down_rounded,
-                  color: selectedItems.isNotEmpty ? const Color(0xFFFF6B35) : Colors.grey[500],
+                  isDisabled ? Icons.check_circle : Icons.arrow_drop_down_rounded, // 🆕 禁用时显示对勾
+                  color: isDisabled ? Colors.green : (selectedItems.isNotEmpty ? const Color(0xFFFF6B35) : Colors.grey[500]),
                   size: 24.sp,
                 ),
               ],
             ),
           ),
         ),
+        // 🆕 显示状态提示
+        if (isDisabled)
+          Padding(
+            padding: EdgeInsets.only(top: 4.h),
+            child: Text(
+              '✓ 已审核通过',
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.green,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          )
+        else if (isEditable && widget.isEdit && fieldName != null)
+          Padding(
+            padding: EdgeInsets.only(top: 4.h),
+            child: Text(
+              '⚠️ 请修改此项',
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.orange,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
         SizedBox(height: 16.h),
       ],
     );
@@ -2998,6 +3325,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     required TextEditingController controller,
     required String hintText,
     String? helperText,
+    String? fieldName, // 🆕 字段名称，用于判断是否可编辑
     bool isRequired = false,
     bool readOnly = false,
     VoidCallback? onTap,
@@ -3007,6 +3335,10 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     int? maxLength,
     int? maxLines,
   }) {
+    // 🆕 判断字段是否可编辑
+    final bool isEditable = fieldName == null || _isFieldEditable(fieldName);
+    final bool isDisabled = !isEditable;
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -3024,18 +3356,34 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                   text: ' *',
                   style: TextStyle(color: const Color(0xFFFF6B35)),
                 ),
+              // 🆕 已通过标记
+              if (isDisabled)
+                WidgetSpan(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 8.w),
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 16.sp,
+                      color: Colors.green,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
         SizedBox(height: 10.h),
         Container(
           decoration: BoxDecoration(
-            color: Colors.grey[50],
-            border: Border.all(color: Colors.grey[200]!),
+            color: isDisabled ? Color(0xFFF5F5F5) : Colors.grey[50], // 🆕 禁用时灰色背景
+            border: Border.all(
+              color: isDisabled ? Colors.green.shade200 : (isEditable && widget.isEdit ? Colors.orange.shade200 : Colors.grey[200]!), // 🆕 不同状态不同边框
+              width: isDisabled ? 1 : (isEditable && widget.isEdit ? 2 : 1),
+            ),
             borderRadius: BorderRadius.circular(12),
           ),
           child: TextField(
             controller: controller,
+            enabled: isEditable, // 🆕 控制是否可编辑
             readOnly: readOnly,
             onTap: onTap,
             keyboardType: keyboardType,
@@ -3044,7 +3392,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             maxLines: maxLines ?? 1,
             style: TextStyle(
               fontSize: 16.sp,
-              color: Colors.black87,
+              color: isDisabled ? Colors.grey[600] : Colors.black87, // 🆕 禁用时灰色文字
             ),
             decoration: InputDecoration(
               hintText: hintText,
@@ -3054,8 +3402,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
               ),
               border: InputBorder.none,
               contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-              suffixIcon: suffixIcon,
-              counterText: maxLength != null ? '' : null, // 隐藏字符计数器
+              suffixIcon: suffixIcon ?? (isDisabled ? Icon(Icons.check_circle, color: Colors.green) : null), // 🆕 禁用时显示对勾
+              counterText: maxLength != null ? '' : null,
             ),
           ),
         ),
@@ -3066,6 +3414,28 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             style: TextStyle(
               fontSize: 12.sp,
               color: Colors.grey[500],
+            ),
+          ),
+        ],
+        // 🆕 显示状态提示
+        if (isDisabled) ...[
+          SizedBox(height: 4.h),
+          Text(
+            '✓ 已审核通过',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.green,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ] else if (isEditable && widget.isEdit && fieldName != null) ...[
+          SizedBox(height: 4.h),
+          Text(
+            '⚠️ 请修改此项',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.orange,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ],
@@ -3375,7 +3745,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
       final response = widget.isEdit && widget.applicationId != null
           // 编辑模式：调用PUT更新申请
           ? await _apiService.put(
-              '${ApiConfig.merchantApplications}/${widget.applicationId}',
+              '${ApiConfig.merchantApplications}${widget.applicationId}/',
               data: requestData,
             )
           // 创建模式：调用POST创建新申请
@@ -3509,16 +3879,12 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     }
   }
   
-  // 中文到英文的映射
+  // 中文到英文的映射（主类型：一级分类）
   String _mapRestaurantType(String? chineseType) {
     const typeMap = {
-      '米其林餐厅': 'michelinrestaurants',
-      '宴会餐厅': 'banquetrestaurant',
-      '当地传承美食': 'localfoodrestaurant',
-      '户外餐厅': 'outdoorsrestaurant',
-      '夜宵餐厅': 'nightsnackrestaurant',
-      '普通餐厅': 'normalrestaurant',
-      '快餐餐厅': 'fastfoodrestaurant',
+      '餐厅': 'normalrestaurant',
+      '米其林': 'michelinrestaurants',
+      '简餐': 'fastfoodrestaurant',
     };
     return typeMap[chineseType] ?? 'normalrestaurant';
   }
@@ -3533,12 +3899,33 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     return typeMap[chineseType] ?? '';
   }
   
+  // 映射附加分类（中文）到附加餐厅类型（model名称）
+  List<String> _mapAdditionalCategoriesToTypes(List<String> categories) {
+    const categoryToTypeMap = {
+      '传承美食': 'localfoodrestaurant',
+      '户外': 'outdoorsrestaurant',
+      '深夜美食': 'nightsnackrestaurant',
+      '酒宴': 'banquetrestaurant',
+    };
+    
+    return categories
+        .map((category) => categoryToTypeMap[category])
+        .where((type) => type != null)
+        .cast<String>()
+        .toList();
+  }
+  
   // 准备提交数据
   Map<String, dynamic> _prepareSubmitData() {
     return {
       // ==================== 第一步：基本信息 ====================
       'restaurant_name': _shopNameController.text.trim(),
-      'restaurant_type': _mapRestaurantType(_selectedCategory),
+      // 餐厅类型：合并主类型和附加类型为一个数组，主类型在第一位
+      'restaurant_types': [
+        _mapRestaurantType(_selectedCategory), // 主类型
+        ..._mapAdditionalCategoriesToTypes(_selectedAdditionalCategories), // 附加类型
+      ],
+      'additional_categories': _selectedAdditionalCategories, // UI展示用的中文标签
       
       // 地址信息（需要从 _shopAddressController 解析）
       'province': '广东省', // TODO: 从地址选择器获取

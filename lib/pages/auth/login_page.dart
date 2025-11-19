@@ -436,13 +436,21 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(height: 40.h),
-                    
+                    SizedBox(height: 10.h),
+ Container(
+                // color: Colors.green,
+                alignment: Alignment.center,
+                child: Image.asset(
+                  "assets/images/logo.png",
+                  fit: BoxFit.contain,
+                  height: 80.h, // 控制图片高度，调小logo
+                ),
+              ),
                     // 欢迎文案
                     Text(
                       '你好，',
                       style: TextStyle(
-                        fontSize: 28.sp,
+                        fontSize: 20.sp,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                         height: 1.2,
@@ -451,7 +459,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                     Text(
                       '欢迎来到美食星球商家端',
                       style: TextStyle(
-                        fontSize: 28.sp,
+                        fontSize: 20.sp,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                         height: 1.2,
