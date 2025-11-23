@@ -31,6 +31,7 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
     4,
     (index) => FocusNode(),
   );
+  final List<String> _previousValues = List.generate(4, (index) => '');
   
   bool _isLoading = false;
   int _countdown = 60;
@@ -216,12 +217,12 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
                 child: ElevatedButton(
                   onPressed: _isLoading ? null : _verifyCode,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF5B9FED),
+                    backgroundColor: const Color(0xFFFF6B35),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(25),
                     ),
                     elevation: 0,
-                    disabledBackgroundColor: const Color(0xFF5B9FED).withOpacity(0.3),
+                    disabledBackgroundColor: const Color(0xFFFF6B35).withOpacity(0.3),
                   ),
                   child: _isLoading
                       ? const SizedBox(
@@ -264,41 +265,79 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
           width: 2,
         ),
       ),
-      child: TextField(
-        controller: _controllers[index],
-        focusNode: _focusNodes[index],
-        keyboardType: TextInputType.number,
-        textAlign: TextAlign.center,
-        maxLength: 1,
-        style: TextStyle(
-          fontSize: 24.sp,
-          fontWeight: FontWeight.bold,
-          color: Colors.black87,
-        ),
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-        ],
-        decoration: const InputDecoration(
-          border: InputBorder.none,
-          counterText: '',
-        ),
-        onChanged: (value) {
-          if (value.isNotEmpty) {
-            // 自动跳转到下一个输入框
-            if (index < 3) {
-              _focusNodes[index + 1].requestFocus();
-            } else {
-              // 最后一个输入框，自动验证
-              _focusNodes[index].unfocus();
-              _verifyCode();
-            }
-          } else {
-            // 删除时跳转到上一个输入框
-            if (index > 0) {
-              _focusNodes[index - 1].requestFocus();
+      child: RawKeyboardListener(
+        focusNode: FocusNode(),
+        onKey: (RawKeyEvent event) {
+          // 监听删除键按下事件
+          if (event is RawKeyDownEvent) {
+            if (event.logicalKey == LogicalKeyboardKey.backspace) {
+              // 如果当前框是空的且不是第一个框，删除上一个框
+              if (_controllers[index].text.isEmpty && index > 0) {
+                setState(() {
+                  _controllers[index - 1].clear();
+                  _previousValues[index - 1] = '';
+                });
+                // 移动焦点到上一个框
+                _focusNodes[index - 1].requestFocus();
+                // 设置光标位置到上一个框的末尾
+                _controllers[index - 1].selection = TextSelection.fromPosition(
+                  TextPosition(offset: _controllers[index - 1].text.length),
+                );
+              }
             }
           }
         },
+        child: TextField(
+          controller: _controllers[index],
+          focusNode: _focusNodes[index],
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          maxLength: 1,
+          style: TextStyle(
+            fontSize: 24.sp,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+          ],
+          decoration: const InputDecoration(
+            border: InputBorder.none,
+            counterText: '',
+          ),
+          onChanged: (value) {
+            if (value.isNotEmpty) {
+              // 有输入内容
+              setState(() {
+                _previousValues[index] = value;
+              });
+              // 自动跳转到下一个输入框
+              if (index < 3) {
+                _focusNodes[index + 1].requestFocus();
+              } else {
+                // 最后一个输入框，自动验证
+                _focusNodes[index].unfocus();
+                _verifyCode();
+              }
+            } else {
+              // 当前框变为空（删除操作）
+              setState(() {
+                if (_previousValues[index].isNotEmpty) {
+                  // 当前框之前有内容，现在被删除了
+                  _previousValues[index] = '';
+                }
+              });
+            }
+          },
+          onTap: () {
+            // 点击时确保光标位置正确
+            setState(() {
+              _controllers[index].selection = TextSelection.fromPosition(
+                TextPosition(offset: _controllers[index].text.length),
+              );
+            });
+          },
+        ),
       ),
     );
   }

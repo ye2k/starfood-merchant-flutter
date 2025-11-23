@@ -180,7 +180,7 @@ class ApplicationRejectedPage extends StatelessWidget {
                       Icon(Icons.edit_note, color: Colors.amber.shade700, size: 20),
                       SizedBox(width: 8),
                       Text(
-                        '审核备注',
+                        '审核备注1',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,

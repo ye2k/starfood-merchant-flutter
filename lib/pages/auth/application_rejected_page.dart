@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:starfood_merchant/pages/auth/shop_info_form_page.dart';
+import 'package:starfood_merchant/config/api_config.dart';
+import 'package:http/http.dart' as http;
+import 'package:fluttertoast/fluttertoast.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// 审核不通过页面
 /// 显示拒绝原因，并提供修改入口
@@ -103,6 +107,35 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
         title: const Text('审核不通过'),
         centerTitle: true,
         elevation: 0,
+        actions: [
+          // 🆕 根据是否使用过重置提交显示不同按钮
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: _canUseResetSubmit()
+                ? TextButton.icon(
+                    onPressed: _showResetSubmitDialog,
+                    icon: const Icon(Icons.refresh, color: Colors.white, size: 20),
+                    label: const Text(
+                      '重置提交',
+                      style: TextStyle(color: Colors.black, fontSize: 14, fontWeight: FontWeight.w500),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    ),
+                  )
+                : TextButton.icon(
+                    onPressed: _contactCustomerService,
+                    icon: const Icon(Icons.support_agent, color: Colors.white, size: 20),
+                    label: const Text(
+                      '联系客服',
+                      style: TextStyle(color: Colors.black, fontSize: 14, fontWeight: FontWeight.w500),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    ),
+                  ),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
         child: Column(
@@ -400,7 +433,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
               Icon(Icons.note_alt_outlined, color: Colors.orange.shade700),
               const SizedBox(width: 8),
               Text(
-                '审核备注',
+                '审核备注1',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -460,37 +493,10 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               child: const Text(
-                '修改申请',
+                '修改申请1',
                 style: TextStyle(fontSize: 16),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 联系客服
-  void _contactCustomerService() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('联系客服'),
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('客服电话：400-123-4567'),
-            SizedBox(height: 8),
-            Text('工作时间：9:00-18:00'),
-            SizedBox(height: 8),
-            Text('如有疑问，请拨打客服电话咨询'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('确定'),
           ),
         ],
       ),
@@ -509,5 +515,521 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
         ),
       ),
     );
+  }
+
+  /// 检查是否可以使用重置提交
+  /// 整个申请周期只能使用一次，不管第几次驳回
+  bool _canUseResetSubmit() {
+    final resetCount = widget.application['reset_submit_count'] ?? 0;
+    print('🔍 [DEBUG] reset_submit_count: $resetCount, 可以使用: ${resetCount < 1}');
+    return resetCount < 1;
+  }
+
+  /// 显示重置提交确认对话框
+  void _showResetSubmitDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Colors.white, Colors.orange.shade50.withOpacity(0.3)],
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 图标
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Colors.orange.shade400, Colors.orange.shade600],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.orange.shade300.withOpacity(0.5),
+                      blurRadius: 20,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.rocket_launch_rounded,
+                  color: Colors.white,
+                  size: 40,
+                ),
+              ),
+              const SizedBox(height: 20),
+              
+              // 标题
+              const Text(
+                '一键重置提交',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2D3142),
+                ),
+              ),
+              const SizedBox(height: 8),
+              
+              // 副标题
+              Text(
+                '保留信息，重新编辑',
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+              const SizedBox(height: 24),
+              
+              // 特权说明
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.orange.shade100, width: 1.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.orange.shade100.withOpacity(0.3),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    _buildFeatureItem(
+                      Icons.flash_on_rounded,
+                      '快速重置',
+                      '保留所有已填信息',
+                      Colors.orange.shade600,
+                    ),
+                    const SizedBox(height: 12),
+                    _buildFeatureItem(
+                      Icons.edit_rounded,
+                      '全部可编辑',
+                      '所有字段都可以修改',
+                      Colors.blue.shade600,
+                    ),
+                    const SizedBox(height: 12),
+                    _buildFeatureItem(
+                      Icons.send_rounded,
+                      '修改后提交',
+                      '修改完成后再提交审核',
+                      Colors.green.shade600,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              
+              // 警告提示
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Colors.orange.shade50, Colors.orange.shade100.withOpacity(0.5)],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.orange.shade300, width: 1),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline_rounded, 
+                      color: Colors.orange.shade700, size: 22),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '此功能仅限使用一次\n使用后进入编辑页面，可修改所有信息',
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.5,
+                          color: Colors.orange.shade800,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              
+              // 按钮
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: Text(
+                        '我再想想',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: Colors.grey.shade600,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Colors.orange.shade400, Colors.orange.shade600],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.orange.shade400.withOpacity(0.4),
+                            blurRadius: 12,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          _resetSubmit();
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          shadowColor: Colors.transparent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.check_circle_rounded, size: 20),
+                            SizedBox(width: 8),
+                            Text(
+                              '立即使用',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 特性列表项
+  Widget _buildFeatureItem(IconData icon, String title, String subtitle, Color color) {
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: color.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2D3142),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey.shade600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+
+  /// 联系客服
+  void _contactCustomerService() {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Colors.white, Colors.blue.shade50.withOpacity(0.3)],
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 客服图标
+              Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Colors.blue.shade400, Colors.blue.shade600],
+                  ),
+                ),
+                child: const Icon(
+                  Icons.support_agent,
+                  color: Colors.white,
+                  size: 40,
+                ),
+              ),
+              const SizedBox(height: 20),
+              
+              // 标题
+              const Text(
+                '联系客服',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2D3142),
+                ),
+              ),
+              const SizedBox(height: 12),
+              
+              // 提示信息
+              Text(
+                '您已使用过重置提交功能\n如需帮助，请联系客服',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.6,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+              const SizedBox(height: 20),
+              
+              // 客服信息卡片
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.blue.shade200),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.phone, color: Colors.blue.shade700, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          '客服电话：400-123-4567',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.blue.shade800,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(Icons.access_time, color: Colors.blue.shade700, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          '服务时间：9:00 - 18:00',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.blue.shade800,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              
+              // 按钮
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          side: BorderSide(color: Colors.grey.shade300),
+                        ),
+                      ),
+                      child: Text(
+                        '关闭',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: Colors.grey.shade700,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Colors.blue.shade400, Colors.blue.shade600],
+                        ),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: ElevatedButton(
+                        onPressed: () {
+                          // TODO: 实现拨打客服电话或跳转到客服页面
+                          Navigator.of(context).pop();
+                          Fluttertoast.showToast(msg: '即将为您接通客服');
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          shadowColor: Colors.transparent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          '联系客服',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 执行重置提交
+  Future<void> _resetSubmit() async {
+    try {
+      // 显示加载提示
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+
+      // 获取token
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString(ApiConfig.tokenKey) ?? '';
+      
+      if (token.isEmpty) {
+        Navigator.of(context).pop(); // 关闭加载
+        Fluttertoast.showToast(msg: '请先登录');
+        return;
+      }
+      
+      print('🔍 [DEBUG] Token获取成功，长度: ${token.length}');
+
+      final applicationId = widget.application['id'];
+      final url = Uri.parse(
+        '${ApiConfig.baseUrl}/platform/merchant-applications/$applicationId/reset_submit/'
+      );
+
+      final response = await http.post(
+        url,
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      Navigator.of(context).pop(); // 关闭加载
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(response.bodyBytes));
+        
+        if (data['code'] == 200) {
+          // 重置成功，直接进入编辑页面
+          Fluttertoast.showToast(
+            msg: '重置成功！现在可以修改信息了',
+            toastLength: Toast.LENGTH_LONG,
+          );
+          
+          // 跳转到编辑页面，所有字段都可以编辑
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ShopInfoFormPage(
+                isEdit: true,
+                applicationId: widget.application['id'],
+                initialData: widget.application,
+                editableFields: null, // null 表示全部字段都可以编辑
+              ),
+            ),
+          );
+        } else {
+          Fluttertoast.showToast(msg: data['message'] ?? '提交失败');
+        }
+      } else {
+        Fluttertoast.showToast(msg: '网络请求失败');
+      }
+    } catch (e) {
+      Navigator.of(context).pop(); // 确保关闭加载
+      Fluttertoast.showToast(msg: '提交失败：${e.toString()}');
+    }
   }
 }

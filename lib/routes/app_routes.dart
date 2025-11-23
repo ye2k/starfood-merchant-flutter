@@ -3,6 +3,9 @@ import '../pages/auth/splash_page.dart';
 import '../pages/auth/login_page.dart';
 import '../pages/auth/register_page.dart';
 import '../pages/auth/forgot_password_page.dart';
+import '../pages/auth/reset_password_page.dart';
+import '../pages/auth/phone_appeal_page.dart';
+import '../pages/auth/appeal_success_page.dart';
 import '../pages/auth/verify_code_page.dart';
 import '../pages/auth/merchant_register_page.dart';
 import '../pages/auth/shop_info_form_page.dart';
@@ -11,6 +14,8 @@ import '../pages/order/order_list_page.dart';
 import '../pages/shop/shop_info_page.dart';
 import '../pages/data/data_page.dart';
 import '../pages/settings/settings_page.dart';
+import '../pages/dish/dish_list_page.dart';
+import '../pages/dish/dish_add_page.dart';
 
 class AppRoutes {
   // 路由名称
@@ -18,6 +23,9 @@ class AppRoutes {
   static const String login = '/login';
   static const String register = '/register';
   static const String forgotPassword = '/forgot-password';
+  static const String resetPassword = '/reset-password';
+  static const String phoneAppeal = '/phone-appeal';
+  static const String appealSuccess = '/appeal-success';
   static const String verifyCode = '/verify-code';
   static const String merchantRegister = '/merchant-register';
   static const String shopInfoForm = '/shop-info-form';
@@ -26,6 +34,8 @@ class AppRoutes {
   static const String shopInfo = '/shop/info';
   static const String data = '/data';
   static const String settings = '/settings';
+  static const String dishList = '/dish/list';
+  static const String dishAdd = '/dish/add';
 
   // 路由页面
   static final routes = [
@@ -44,6 +54,18 @@ class AppRoutes {
     GetPage(
       name: forgotPassword,
       page: () => const ForgotPasswordPage(),
+    ),
+    GetPage(
+      name: resetPassword,
+      page: () => const ResetPasswordPage(),
+    ),
+    GetPage(
+      name: phoneAppeal,
+      page: () => const PhoneAppealPage(),
+    ),
+    GetPage(
+      name: appealSuccess,
+      page: () => const AppealSuccessPage(),
     ),
     GetPage(
       name: verifyCode,
@@ -76,6 +98,14 @@ class AppRoutes {
     GetPage(
       name: settings,
       page: () => const SettingsPage(),
+    ),
+    GetPage(
+      name: dishList,
+      page: () => const DishListPage(),
+    ),
+    GetPage(
+      name: dishAdd,
+      page: () => const DishAddPage(),
     ),
   ];
 }

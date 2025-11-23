@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:get/get.dart';
+import '../../routes/app_routes.dart';
 
 class HomeTabPage extends StatefulWidget {
   const HomeTabPage({super.key});
@@ -195,10 +197,26 @@ class _HomeTabPageState extends State<HomeTabPage> {
   
   Widget _buildQuickActions() {
     final actions = [
-      {'icon': Icons.add_box, 'label': '发布活动'},
-      {'icon': Icons.menu_book, 'label': '菜单管理'},
-      {'icon': Icons.local_offer, 'label': '优惠券'},
-      {'icon': Icons.assessment, 'label': '经营报告'},
+      {
+        'icon': Icons.restaurant_menu,
+        'label': '菜品管理',
+        'onTap': () => Get.toNamed(AppRoutes.dishList),
+      },
+      {
+        'icon': Icons.add_box,
+        'label': '发布活动',
+        'onTap': () {},
+      },
+      {
+        'icon': Icons.local_offer,
+        'label': '优惠券',
+        'onTap': () {},
+      },
+      {
+        'icon': Icons.assessment,
+        'label': '经营报告',
+        'onTap': () {},
+      },
     ];
     
     return Container(
@@ -230,9 +248,7 @@ class _HomeTabPageState extends State<HomeTabPage> {
             itemBuilder: (context, index) {
               final action = actions[index];
               return GestureDetector(
-                onTap: () {
-                  // TODO: 实现功能
-                },
+                onTap: action['onTap'] as VoidCallback,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

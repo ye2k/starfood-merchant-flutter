@@ -83,6 +83,130 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
     }
   }
   
+  // 🆕 检查手机号是否为商家
+  Future<bool> _checkMerchantPhone(String phone) async {
+    try {
+      final response = await _apiService.post(
+        ApiConfig.checkMerchantPhone,
+        data: {'phone': phone},
+      );
+      
+      if (response.data['code'] == 200) {
+        return response.data['data']['exists'] == true;
+      }
+      return false;
+    } catch (e) {
+      print('检查商家手机号失败: $e');
+      return false;
+    }
+  }
+  
+  // 🆕 显示开店提示对话框
+  Future<bool> _showOpenShopDialog() async {
+    final result = await Get.dialog<bool>(
+      Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Container(
+          padding: EdgeInsets.all(24.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 图标
+              Container(
+                width: 56.w,
+                height: 56.w,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF6B35).withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.store,
+                  color: const Color(0xFFFF6B35),
+                  size: 32.sp,
+                ),
+              ),
+              SizedBox(height: 20.h),
+              
+              // 标题
+              Text(
+                '该手机号未注册商家',
+                style: TextStyle(
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+              ),
+              SizedBox(height: 12.h),
+              
+              // 内容
+              Text(
+                '检测到您的手机号还未注册商家信息\n\n是否立即申请开店？',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.grey[600],
+                  height: 1.5,
+                ),
+              ),
+              SizedBox(height: 24.h),
+              
+              // 按钮
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Get.back(result: false),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: Colors.grey[300]!),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: EdgeInsets.symmetric(vertical: 14.h),
+                      ),
+                      child: Text(
+                        '暂不开店',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Get.back(result: true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF6B35),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: EdgeInsets.symmetric(vertical: 14.h),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        '立即申请',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      barrierDismissible: true,
+    );
+    return result ?? false;
+  }
+  
   // 显示协议确认对话框
   Future<bool> _showAgreementDialog() async {
     final agreed = await Get.dialog<bool>(
@@ -236,10 +360,24 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       });
     }
     
-    // 发送验证码
+    // 🆕 先检查手机号是否为商家
     setState(() => _isLoading = true);
     
     try {
+      final isMerchant = await _checkMerchantPhone(phone);
+      
+      if (!isMerchant) {
+        setState(() => _isLoading = false);
+        // 不是商家，显示开店提示
+        final shouldOpenShop = await _showOpenShopDialog();
+        if (shouldOpenShop) {
+          // 跳转到开店申请页面
+          Get.toNamed(AppRoutes.shopInfoForm);
+        }
+        return;
+      }
+      
+      // 是商家，继续发送验证码
       final result = await _authService.sendSmsCode(phone, 'login');
       
       if (result['success']) {
@@ -254,7 +392,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
         Fluttertoast.showToast(msg: result['message'] ?? '发送失败');
       }
     } catch (e) {
-      Fluttertoast.showToast(msg: '发送失败：$e');
+      Fluttertoast.showToast(msg: '操作失败：$e');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -569,9 +707,19 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
         // 提示文字 - 右对齐
         Align(
           alignment: Alignment.centerRight,
-          child: Text(
-            '手机号不可用',
-            style: TextStyle(fontSize: 12.sp, color: Colors.grey[400]),
+          child: TextButton(
+            onPressed: () {
+              Get.toNamed(AppRoutes.forgotPassword, arguments: 1); // 直接打开Tab 2
+            },
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, 0),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              '手机号不可用？',
+              style: TextStyle(fontSize: 12.sp, color: const Color(0xFFFF6B35)),
+            ),
           ),
         ),
         
@@ -703,12 +851,12 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
         
         SizedBox(height: 8.h),
         
-        // 忘记密码
+        // 忘记账号/密码
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
             onPressed: () {
-              Get.toNamed(AppRoutes.forgotPassword);
+              Get.toNamed(AppRoutes.forgotPassword, arguments: 0); // 打开Tab 1
             },
             style: TextButton.styleFrom(
               padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 4.h),
@@ -716,7 +864,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
             child: Text(
-              '忘记密码？',
+              '忘记账号/密码？',
               style: TextStyle(
                 color: Colors.grey[600],
                 fontSize: 13.sp,

@@ -257,9 +257,19 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
       return true;
     }
     
+    // 🆕 字段名映射：前端字段名 -> 后端字段名
+    // 某些字段在前端使用简化名称，但后端使用完整名称
+    const fieldMapping = {
+      'id_card_front': 'legal_person_id_front',
+      'id_card_back': 'legal_person_id_back',
+    };
+    
+    // 获取实际要检查的字段名（如果有映射则使用映射后的名称）
+    final actualFieldName = fieldMapping[fieldName] ?? fieldName;
+    
     // 检查字段是否在可编辑列表中
-    bool isEditable = editableFields.contains(fieldName);
-    print('🔍 字段 $fieldName: ${isEditable ? "可编辑" : "禁用"} (列表: $editableFields)');
+    bool isEditable = editableFields.contains(actualFieldName);
+    print('🔍 字段 $fieldName${fieldName != actualFieldName ? " (映射为: $actualFieldName)" : ""}: ${isEditable ? "可编辑" : "禁用"} (列表: $editableFields)');
     return isEditable;
   }
 
@@ -327,26 +337,167 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
       _selectedMichelinLevel = data['michelin_star_level'];
       
       // 当地传承美食字段
-      _operatingYearsController.text = data['local_food_years'] ?? '';
+      _operatingYearsController.text = data['local_food_years']?.toString() ?? '';
       _hasChangedName = data['has_changed_name'] ?? false;
       _nameChangeDescController.text = data['name_change_description'] ?? '';
       _hasRelocated = data['has_relocated'] ?? false;
       _relocationDescController.text = data['relocation_description'] ?? '';
       
       // 第二步：营业执照
-      _creditCodeController.text = data['business_license_number'] ?? '';
+      _creditCodeController.text = data['business_license_number']?.toString() ?? '';
+      // 🆕 预加载已上传的营业执照图片URL（如果该字段不可编辑则加载旧数据）
+      if (!_isFieldEditable('business_license_image')) {
+        if (data['business_license_image'] != null && data['business_license_image'].toString().isNotEmpty) {
+          _uploadedFileUrls['business_license'] = data['business_license_image'];
+        }
+      } else {
+        print('⚠️ business_license_image 字段可编辑，清空旧数据');
+      }
       
       // 第三步：身份信息
       _isApplicantMatchLicense = data['is_applicant_legal_person'] ?? true;
+      // 🆕 预加载已上传的身份证图片URL（如果该字段不可编辑则加载旧数据）
+      if (!_isFieldEditable('legal_person_id_front')) {
+        if (data['legal_person_id_front'] != null && data['legal_person_id_front'].toString().isNotEmpty) {
+          _uploadedFileUrls['id_card_front'] = data['legal_person_id_front'];
+          print('✅ 已加载身份证正面URL: ${data['legal_person_id_front']}');
+        } else {
+          print('⚠️ 身份证正面URL为空');
+        }
+      } else {
+        print('⚠️ legal_person_id_front 字段可编辑，清空旧数据');
+      }
+      
+      if (!_isFieldEditable('legal_person_id_back')) {
+        if (data['legal_person_id_back'] != null && data['legal_person_id_back'].toString().isNotEmpty) {
+          _uploadedFileUrls['id_card_back'] = data['legal_person_id_back'];
+          print('✅ 已加载身份证反面URL: ${data['legal_person_id_back']}');
+        } else {
+          print('⚠️ 身份证反面URL为空');
+        }
+      } else {
+        print('⚠️ legal_person_id_back 字段可编辑，清空旧数据');
+      }
+      
+      if (!_isFieldEditable('legal_person_id_hand')) {
+        if (data['legal_person_id_hand'] != null && data['legal_person_id_hand'].toString().isNotEmpty) {
+          _uploadedFileUrls['id_card_hand'] = data['legal_person_id_hand'];
+        }
+      } else {
+        print('⚠️ legal_person_id_hand 字段可编辑，清空旧数据');
+      }
+      
+      if (!_isFieldEditable('authorization_letter')) {
+        if (data['authorization_letter'] != null && data['authorization_letter'].toString().isNotEmpty) {
+          _uploadedFileUrls['authorization_letter'] = data['authorization_letter'];
+        }
+      } else {
+        print('⚠️ authorization_letter 字段可编辑，清空旧数据');
+      }
+      
+      print('📦 _uploadedFileUrls: $_uploadedFileUrls');
       
       // 第四步：食品许可证
-      _foodLicenseNumberController.text = data['food_license_number'] ?? '';
+      _foodLicenseNumberController.text = data['food_license_number']?.toString() ?? '';
+      // 🆕 预加载已上传的食品许可证图片URL（如果该字段不可编辑则加载旧数据）
+      if (!_isFieldEditable('food_license_image')) {
+        if (data['food_license_image'] != null && data['food_license_image'].toString().isNotEmpty) {
+          _uploadedFileUrls['food_license'] = data['food_license_image'];
+        }
+      } else {
+        print('⚠️ food_license_image 字段可编辑，清空旧数据');
+      }
+      
+      // 🆕 第五步：店铺实景图 - 加载已上传的图片/视频URL
+      // 历史痕迹照片（如果该字段不可编辑则加载旧数据）
+      if (!_isFieldEditable('historical_trace_images')) {
+        if (data['historical_trace_images_list'] != null) {
+          final historicalImages = data['historical_trace_images_list'] as List<dynamic>?;
+          if (historicalImages != null && historicalImages.isNotEmpty) {
+            for (int i = 0; i < historicalImages.length; i++) {
+              final url = historicalImages[i].toString();
+              if (url.isNotEmpty) {
+                _uploadedFileUrls['historical_$i'] = url;
+              }
+            }
+            print('✅ 已加载 ${historicalImages.length} 张历史痕迹照片');
+          }
+        }
+      } else {
+        print('⚠️ historical_trace_images 字段可编辑，清空旧数据');
+      }
+      
+      // 门牌照（如果该字段不可编辑则加载旧数据）
+      if (!_isFieldEditable('storefront_images')) {
+        if (data['storefront_images_list'] != null) {
+          final storefrontImages = data['storefront_images_list'] as List<dynamic>?;
+          if (storefrontImages != null && storefrontImages.isNotEmpty) {
+            for (int i = 0; i < storefrontImages.length; i++) {
+              final url = storefrontImages[i].toString();
+              if (url.isNotEmpty) {
+                _uploadedFileUrls['storefront_$i'] = url;
+              }
+            }
+            print('✅ 已加载 ${storefrontImages.length} 张门牌照');
+          }
+        }
+      } else {
+        print('⚠️ storefront_images 字段可编辑，清空旧数据');
+      }
+      
+      // 店铺环境媒体（如果该字段不可编辑则加载旧数据）
+      if (!_isFieldEditable('interior_media')) {
+        if (data['interior_media_list'] != null) {
+          final interiorMedia = data['interior_media_list'] as List<dynamic>?;
+          if (interiorMedia != null && interiorMedia.isNotEmpty) {
+            for (int i = 0; i < interiorMedia.length; i++) {
+              final mediaItem = interiorMedia[i];
+              String url = '';
+              if (mediaItem is Map) {
+                url = mediaItem['url']?.toString() ?? '';
+              } else {
+                url = mediaItem.toString();
+              }
+              if (url.isNotEmpty) {
+                _uploadedFileUrls['interior_$i'] = url;
+              }
+            }
+            print('✅ 已加载 ${interiorMedia.length} 个店铺环境媒体');
+          }
+        }
+      } else {
+        print('⚠️ interior_media 字段可编辑，清空旧数据');
+      }
+      
+      // 周边环境媒体（如果该字段不可编辑则加载旧数据）
+      if (!_isFieldEditable('surrounding_media')) {
+        if (data['surrounding_media_list'] != null) {
+          final surroundingMedia = data['surrounding_media_list'] as List<dynamic>?;
+          if (surroundingMedia != null && surroundingMedia.isNotEmpty) {
+            for (int i = 0; i < surroundingMedia.length; i++) {
+              final mediaItem = surroundingMedia[i];
+              String url = '';
+              if (mediaItem is Map) {
+                url = mediaItem['url']?.toString() ?? '';
+              } else {
+                url = mediaItem.toString();
+              }
+              if (url.isNotEmpty) {
+                _uploadedFileUrls['surrounding_$i'] = url;
+              }
+            }
+            print('✅ 已加载 ${surroundingMedia.length} 个周边环境媒体');
+          }
+        }
+      } else {
+        print('⚠️ surrounding_media 字段可编辑，清空旧数据');
+      }
       
       // 第六步：银行信息
-      _accountNameController.text = data['bank_account_name'] ?? '';
+      _accountNameController.text = data['bank_account_name']?.toString() ?? '';
       _selectedBank = data['bank_name'];
-      _bankCardNumberController.text = data['bank_account_number'] ?? '';
-      _bankBranchController.text = data['bank_branch'] ?? '';
+      _bankCardNumberController.text = data['bank_account_number']?.toString() ?? '';
+      _bankBranchController.text = data['bank_branch']?.toString() ?? '';
       
       // 第七步：电子合同
       _agreedToContract = data['contract_agreed'] ?? false;
@@ -777,6 +928,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
               label: '米其林星级',
               value: _selectedMichelinLevel,
               hintText: '请选择米其林星级',
+              fieldName: 'michelin_star_level',
               items: ['米其林一星', '米其林二星', '米其林三星', '必比登推荐', '米其林指南入选餐厅', '绿星'],
               onChanged: (value) {
                 setState(() => _selectedMichelinLevel = value);
@@ -795,6 +947,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             controller: _operatingYearsController,
             hintText: '请输入经营年限',
             helperText: '单位：年',
+            fieldName: 'local_food_years',
             keyboardType: TextInputType.number,
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
@@ -807,6 +960,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             label: '是否中途更换店名',
             value: _hasChangedName ? '是' : '否',
             hintText: '请选择是否中途更换店名',
+            fieldName: 'has_changed_name',
             items: ['是', '否'],
             onChanged: (value) {
               setState(() {
@@ -831,6 +985,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                 controller: _nameChangeDescController,
                 hintText: '请简述更换店名的原因和时间',
                 helperText: '例如：2010年从"老王餐厅"改为现名',
+                fieldName: 'name_change_description',
                 maxLines: 3,
                 isRequired: true,
               ),
@@ -842,6 +997,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             label: '是否搬迁位置',
             value: _hasRelocated ? '是' : '否',
             hintText: '请选择是否搬迁位置',
+            fieldName: 'has_relocated',
             items: ['是', '否'],
             onChanged: (value) {
               setState(() {
@@ -866,6 +1022,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                 controller: _relocationDescController,
                 hintText: '请简述搬迁的原因、时间和新旧地址',
                 helperText: '例如：2015年从老城区搬迁至新区，原址拆迁',
+                fieldName: 'relocation_description',
                 maxLines: 3,
                 isRequired: true,
               ),
@@ -880,6 +1037,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
               description: '上传能体现餐厅历史传承的照片，如老照片、奖状、报道等（至少1张，最多9张）',
               images: _historicalTraceImages,
               maxCount: 9,
+              uploadedUrlsPrefix: 'historical_', // 🆕 传递已上传图片的URL前缀
+              fieldName: 'historical_trace_images', // 🆕 用于检查是否可编辑
               onAddImage: () async {
               if (_historicalTraceImages.length >= 9) {
                 Fluttertoast.showToast(msg: '历史痕迹照片最多上传9张');
@@ -974,6 +1133,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '申请人是否与营业执照法人一致',
           value: _isApplicantMatchLicense ? '是' : '否',
           hintText: '请选择',
+          fieldName: 'is_applicant_legal_person',
           items: ['是', '否'],
           onChanged: (value) {
             setState(() {
@@ -1054,6 +1214,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           description: '店铺外观照片，需清晰显示店名招牌（至少1张，最多3张）',
           images: _storeFrontImages,
           maxCount: 3,
+          uploadedUrlsPrefix: 'storefront_', // 🆕
+          fieldName: 'storefront_images', // 🆕
           onAddImage: () async {
             if (_storeFrontImages.length >= 3) {
               Fluttertoast.showToast(msg: '门牌照最多上传3张');
@@ -1079,6 +1241,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           description: '店铺内部整体环境，可上传照片和视频（至少1个，最多3个）',
           mediaFiles: _storeInteriorMedia,
           maxCount: 3,
+          uploadedUrlsPrefix: 'interior_', // 🆕
+          fieldName: 'interior_media', // 🆕
           onAddImage: () async {
             if (_storeInteriorMedia.length >= 3) {
               Fluttertoast.showToast(msg: '最多上传3个文件');
@@ -1115,6 +1279,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           description: '店铺周边街道、建筑等环境，可上传照片和视频（至少1个，最多3个）',
           mediaFiles: _storeSurroundingMedia,
           maxCount: 3,
+          uploadedUrlsPrefix: 'surrounding_', // 🆕
+          fieldName: 'surrounding_media', // 🆕
           onAddImage: () async {
             if (_storeSurroundingMedia.length >= 3) {
               Fluttertoast.showToast(msg: '最多上传3个文件');
@@ -1189,6 +1355,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           label: '开户银行',
           value: _selectedBank,
           hintText: '请选择开户银行',
+          fieldName: 'bank_name',
           items: banks,
           onChanged: (value) {
             setState(() => _selectedBank = value);
@@ -1599,6 +1766,26 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     final bool isEditable = fieldName == null || _isFieldEditable(fieldName);
     final bool isDisabled = !isEditable;
     
+    // 🆕 检查是否有已上传的URL（用于显示已审核通过的图片）
+    String? uploadedImageUrl;
+    if (fieldName != null) {
+      // 字段名到 _uploadedFileUrls key 的映射
+      final Map<String, String> fieldToKeyMap = {
+        'business_license_image': 'business_license',
+        'id_card_front': 'id_card_front',
+        'legal_person_id_front': 'id_card_front',
+        'id_card_back': 'id_card_back',
+        'legal_person_id_back': 'id_card_back',
+        'authorization_letter': 'authorization_letter',
+        'food_license_image': 'food_license',
+      };
+      final urlKey = fieldToKeyMap[fieldName] ?? fieldName;
+      uploadedImageUrl = _uploadedFileUrls[urlKey];
+    }
+    
+    // 判断是否有图片可显示（本地文件或已上传的URL）
+    final bool hasImage = image != null || (uploadedImageUrl != null && uploadedImageUrl.isNotEmpty);
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1651,12 +1838,12 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
               border: Border.all(
                 color: isDisabled 
                   ? Colors.green.shade200 
-                  : (image == null ? Colors.grey[200]! : const Color(0xFFFF6B35).withOpacity(0.5)),
-                width: isDisabled ? 1 : (image == null ? 1.5 : 2),
+                  : (!hasImage ? Colors.grey[200]! : const Color(0xFFFF6B35).withOpacity(0.5)),
+                width: isDisabled ? 1 : (!hasImage ? 1.5 : 2),
               ),
               borderRadius: BorderRadius.circular(12),
-              color: isDisabled ? Color(0xFFF5F5F5) : (image == null ? Colors.grey[50] : null), // 🆕 禁用时灰色背景
-              boxShadow: image != null ? [
+              color: isDisabled ? Color(0xFFF5F5F5) : (!hasImage ? Colors.grey[50] : null), // 🆕 禁用时灰色背景
+              boxShadow: hasImage ? [
                 BoxShadow(
                   color: const Color(0xFFFF6B35).withOpacity(0.1),
                   blurRadius: 8,
@@ -1664,7 +1851,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                 ),
               ] : null,
             ),
-            child: image == null
+            child: !hasImage
                 ? Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -1687,29 +1874,81 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.file(
-                          image,
-                          width: double.infinity,
-                          height: double.infinity,
-                          fit: BoxFit.cover,
-                        ),
+                        child: image != null
+                            ? Image.file(
+                                image,
+                                width: double.infinity,
+                                height: double.infinity,
+                                fit: BoxFit.cover,
+                              )
+                            : Image.network(
+                                uploadedImageUrl!,
+                                width: double.infinity,
+                                height: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(Icons.broken_image, size: 48.sp, color: Colors.grey),
+                                      SizedBox(height: 8.h),
+                                      Text('图片加载失败', style: TextStyle(fontSize: 12.sp, color: Colors.grey)),
+                                    ],
+                                  );
+                                },
+                                loadingBuilder: (context, child, loadingProgress) {
+                                  if (loadingProgress == null) return child;
+                                  return Center(
+                                    child: CircularProgressIndicator(
+                                      value: loadingProgress.expectedTotalBytes != null
+                                          ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
+                                          : null,
+                                    ),
+                                  );
+                                },
+                              ),
                       ),
-                      Positioned(
-                        top: 8.h,
-                        right: 8.w,
-                        child: Container(
-                          padding: EdgeInsets.all(4.w),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.5),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.edit,
-                            color: Colors.white,
-                            size: 20.sp,
+                      if (isEditable)
+                        Positioned(
+                          top: 8.h,
+                          right: 8.w,
+                          child: Container(
+                            padding: EdgeInsets.all(4.w),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.5),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.edit,
+                              color: Colors.white,
+                              size: 20.sp,
+                            ),
                           ),
                         ),
-                      ),
+                      // 🆕 当字段被锁定时，显示"已通过"角标
+                      if (isDisabled)
+                        Positioned(
+                          top: 8.h,
+                          right: 8.w,
+                          child: Container(
+                            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: Colors.green,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.check_circle, size: 14.sp, color: Colors.white),
+                                SizedBox(width: 4.w),
+                                Text(
+                                  '已通过',
+                                  style: TextStyle(fontSize: 11.sp, color: Colors.white, fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                     ],
                   ),
           ),
@@ -1747,9 +1986,27 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     required VoidCallback onAddImage,
     required Function(int) onRemove,
     bool isRequired = false,
+    String? uploadedUrlsPrefix, // 🆕 已上传图片URL的键前缀（如 'historical_'）
+    String? fieldName, // 🆕 字段名，用于检查是否可编辑
   }) {
     // 每个图片的宽度（正方形）
     final double imageSize = 100.w;
+    
+    // 🆕 获取已上传的图片URL列表
+    List<String> uploadedUrls = [];
+    if (uploadedUrlsPrefix != null) {
+      uploadedUrls = _uploadedFileUrls.keys
+          .where((key) => key.startsWith(uploadedUrlsPrefix))
+          .map((key) => _uploadedFileUrls[key]!)
+          .where((url) => url.isNotEmpty)
+          .toList();
+    }
+    
+    // 总图片数量 = 本地文件 + 已上传的
+    final totalCount = images.length + uploadedUrls.length;
+    
+    // 🆕 检查字段是否可编辑
+    final isFieldEditable = fieldName == null || _isFieldEditable(fieldName);
     
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1787,10 +2044,76 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           height: imageSize,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
-            itemCount: images.length < maxCount ? images.length + 1 : images.length,
+            itemCount: (isFieldEditable && totalCount < maxCount) ? totalCount + 1 : totalCount,
             itemBuilder: (context, index) {
-              if (index < images.length) {
-                // 已上传的图片
+              // 🆕 先显示已上传的URL图片，再显示本地文件
+              if (index < uploadedUrls.length) {
+                // 已上传的URL图片（只读，不可删除）
+                return Container(
+                  width: imageSize,
+                  height: imageSize,
+                  margin: EdgeInsets.only(right: 8.w),
+                  child: Stack(
+                    children: [
+                      // 图片
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8.r),
+                        child: Container(
+                          width: imageSize,
+                          height: imageSize,
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color: isFieldEditable 
+                                  ? Colors.orange.withOpacity(0.5) 
+                                  : Colors.green.withOpacity(0.5),
+                              width: 2,
+                            ),
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6.r),
+                            child: Image.network(
+                              uploadedUrls[index],
+                              fit: BoxFit.cover,
+                              width: imageSize,
+                              height: imageSize,
+                              errorBuilder: (context, error, stackTrace) {
+                                return Container(
+                                  color: Colors.grey[200],
+                                  child: Icon(Icons.broken_image, color: Colors.grey),
+                                );
+                              },
+                              loadingBuilder: (context, child, loadingProgress) {
+                                if (loadingProgress == null) return child;
+                                return Center(child: CircularProgressIndicator(strokeWidth: 2));
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                      // 🆕 状态标识：根据字段是否可编辑显示不同状态
+                      Positioned(
+                        top: 4.h,
+                        right: 4.w,
+                        child: Container(
+                          padding: EdgeInsets.all(4.w),
+                          decoration: BoxDecoration(
+                            color: isFieldEditable ? Colors.orange : Colors.green,
+                            borderRadius: BorderRadius.circular(4.r),
+                          ),
+                          child: Icon(
+                            isFieldEditable ? Icons.warning : Icons.check, 
+                            size: 12.sp, 
+                            color: Colors.white
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              } else if (index < totalCount) {
+                // 本地文件图片（可删除）
+                final localIndex = index - uploadedUrls.length;
                 return Container(
                   width: imageSize,
                   height: imageSize,
@@ -1813,7 +2136,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(6.r),
                             child: Image.file(
-                              images[index],
+                              images[localIndex],
                               fit: BoxFit.cover,
                               width: imageSize,
                               height: imageSize,
@@ -1826,7 +2149,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                         top: 4.h,
                         right: 4.w,
                         child: GestureDetector(
-                          onTap: () => onRemove(index),
+                          onTap: () => onRemove(localIndex),
                           child: Container(
                             padding: EdgeInsets.all(4.w),
                             decoration: BoxDecoration(
@@ -1885,6 +2208,36 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             },
           ),
         ),
+        
+        // 🆕 如果字段需要修改，显示提示（审核不通过时）
+        if (widget.isEdit && fieldName != null && isFieldEditable) ...[
+          SizedBox(height: 8.h),
+          Container(
+            // padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+            // decoration: BoxDecoration(
+            //   color: Colors.orange.withOpacity(0.1),
+            //   borderRadius: BorderRadius.circular(6.r),
+            //   border: Border.all(color: Colors.orange.withOpacity(0.3), width: 1),
+            // ),
+            child: Row(
+              children: [
+                // Icon(Icons.warning_amber_rounded, color: Colors.orange[700], size: 16.sp),
+                // SizedBox(width: 8.w),
+                Expanded(
+                  child: Text(
+                    '⚠️请修改此项，重新上传照片',
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      color: Colors.orange[800],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        
         SizedBox(height: 16.h),
       ],
     );
@@ -2047,7 +2400,25 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     required VoidCallback onAddImage,
     required Function(int) onRemove,
     bool isRequired = false,
+    String? uploadedUrlsPrefix, // 🆕 已上传图片URL的键前缀
+    String? fieldName, // 🆕 字段名，用于检查是否可编辑
   }) {
+    // 🆕 获取已上传的图片URL列表
+    List<String> uploadedUrls = [];
+    if (uploadedUrlsPrefix != null) {
+      uploadedUrls = _uploadedFileUrls.keys
+          .where((key) => key.startsWith(uploadedUrlsPrefix))
+          .map((key) => _uploadedFileUrls[key]!)
+          .where((url) => url.isNotEmpty)
+          .toList();
+    }
+    
+    // 总图片数量 = 本地文件 + 已上传的
+    final totalCount = images.length + uploadedUrls.length;
+    
+    // 🆕 检查字段是否可编辑
+    final isFieldEditable = fieldName == null || _isFieldEditable(fieldName);
+    
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -2082,8 +2453,69 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         // 横向平分布局
         Row(
           children: List.generate(maxCount, (index) {
-            if (index < images.length) {
-              // 已上传的图片
+            // 🆕 先显示已上传的URL图片，再显示本地文件
+            if (index < uploadedUrls.length) {
+              // 已上传的URL图片（只读）
+              return Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(right: index < maxCount - 1 ? 8.w : 0),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8.r),
+                          child: Container(
+                            width: double.infinity,
+                            height: double.infinity,
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: Colors.green.withOpacity(0.5),
+                                width: 2,
+                              ),
+                              borderRadius: BorderRadius.circular(8.r),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(6.r),
+                              child: Image.network(
+                                uploadedUrls[index],
+                                fit: BoxFit.cover,
+                                width: double.infinity,
+                                height: double.infinity,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Container(
+                                    color: Colors.grey[200],
+                                    child: Icon(Icons.broken_image, color: Colors.grey),
+                                  );
+                                },
+                                loadingBuilder: (context, child, loadingProgress) {
+                                  if (loadingProgress == null) return child;
+                                  return Center(child: CircularProgressIndicator(strokeWidth: 2));
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 4.h,
+                          right: 4.w,
+                          child: Container(
+                            padding: EdgeInsets.all(4.w),
+                            decoration: BoxDecoration(
+                              color: Colors.green,
+                              borderRadius: BorderRadius.circular(4.r),
+                            ),
+                            child: Icon(Icons.check, size: 12.sp, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            } else if (index < totalCount) {
+              // 本地文件图片（可删除）
+              final localIndex = index - uploadedUrls.length;
               return Expanded(
                 child: Padding(
                   padding: EdgeInsets.only(right: index < maxCount - 1 ? 8.w : 0),
@@ -2106,7 +2538,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(6.r),
                               child: Image.file(
-                                images[index],
+                                images[localIndex],
                                 fit: BoxFit.cover,
                                 width: double.infinity,
                                 height: double.infinity,
@@ -2118,7 +2550,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                           top: 4.h,
                           right: 4.w,
                           child: GestureDetector(
-                            onTap: () => onRemove(index),
+                            onTap: () => onRemove(localIndex),
                             child: Container(
                               padding: EdgeInsets.all(4.w),
                               decoration: BoxDecoration(
@@ -2138,8 +2570,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                   ),
                 ),
               );
-            } else if (index == images.length) {
-              // 添加按钮
+            } else if (index == totalCount && isFieldEditable) {
+              // 添加按钮（仅在字段可编辑时显示）
               return Expanded(
                 child: Padding(
                   padding: EdgeInsets.only(
@@ -2199,6 +2631,35 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             }
           }),
         ),
+        
+        // 🆕 如果字段需要修改，显示提示（审核不通过时）
+        if (widget.isEdit && fieldName != null && isFieldEditable) ...[
+          SizedBox(height: 8.h),
+          Container(
+            // padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+            // decoration: BoxDecoration(
+            //   color: Colors.orange.withOpacity(0.1),
+            //   borderRadius: BorderRadius.circular(6.r),
+            //   border: Border.all(color: Colors.orange.withOpacity(0.3), width: 1),
+            // ),
+            child: Row(
+              children: [
+                // Icon(Icons.warning_amber_rounded, color: Colors.orange[700], size: 16.sp),
+                // SizedBox(width: 8.w),
+                Expanded(
+                  child: Text(
+                    '⚠️请修改此项，重新上传照片',
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      color: Colors.orange[800],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -2213,12 +2674,37 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
     required VoidCallback onAddVideo,
     required Function(int) onRemove,
     bool isRequired = false,
+    String? uploadedUrlsPrefix, // 🆕 已上传媒体URL的键前缀
+    String? fieldName, // 🆕 字段名，用于检查是否可编辑
   }) {
+    // 🆕 获取已上传的媒体URL列表
+    List<String> uploadedUrls = [];
+    if (uploadedUrlsPrefix != null) {
+      uploadedUrls = _uploadedFileUrls.keys
+          .where((key) => key.startsWith(uploadedUrlsPrefix))
+          .map((key) => _uploadedFileUrls[key]!)
+          .where((url) => url.isNotEmpty)
+          .toList();
+    }
+    
+    // 总媒体数量 = 本地文件 + 已上传的
+    final totalCount = mediaFiles.length + uploadedUrls.length;
+    
+    // 🆕 检查字段是否可编辑
+    final isFieldEditable = fieldName == null || _isFieldEditable(fieldName);
+    
     // 判断文件是否为视频
     bool isVideo(File file) {
       final ext = file.path.toLowerCase();
       return ext.endsWith('.mp4') || ext.endsWith('.mov') || 
              ext.endsWith('.avi') || ext.endsWith('.mkv');
+    }
+    
+    // 判断URL是否为视频
+    bool isVideoUrl(String url) {
+      final ext = url.toLowerCase();
+      return ext.contains('.mp4') || ext.contains('.mov') || 
+             ext.contains('.avi') || ext.contains('.mkv');
     }
 
     return Column(
@@ -2255,9 +2741,87 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         // 横向平分布局
         Row(
           children: List.generate(maxCount, (index) {
-            if (index < mediaFiles.length) {
-              // 已上传的文件
-              final file = mediaFiles[index];
+            // 🆕 先显示已上传的URL媒体，再显示本地文件
+            if (index < uploadedUrls.length) {
+              // 已上传的URL媒体（只读）
+              final url = uploadedUrls[index];
+              final isVideoFile = isVideoUrl(url);
+              
+              return Expanded(
+                child: Container(
+                  margin: EdgeInsets.only(right: index < maxCount - 1 ? 8.w : 0),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Stack(
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8.r),
+                            border: Border.all(
+                              color: isFieldEditable 
+                                  ? Colors.orange.withOpacity(0.5) 
+                                  : Colors.green.withOpacity(0.5),
+                              width: 2,
+                            ),
+                            color: isVideoFile 
+                                ? (isFieldEditable ? Colors.orange.withOpacity(0.1) : Colors.green.withOpacity(0.1))
+                                : null,
+                            image: !isVideoFile
+                                ? DecorationImage(
+                                    image: NetworkImage(url),
+                                    fit: BoxFit.cover,
+                                  )
+                                : null,
+                          ),
+                          child: isVideoFile
+                              ? Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.videocam, 
+                                        color: isFieldEditable ? Colors.orange : Colors.green, 
+                                        size: 32.sp
+                                      ),
+                                      SizedBox(height: 4.h),
+                                      Text(
+                                        '视频', 
+                                        style: TextStyle(
+                                          color: isFieldEditable ? Colors.orange : Colors.green, 
+                                          fontSize: 12.sp
+                                        )
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : null,
+                        ),
+                        // 🆕 状态标识：根据字段是否可编辑显示不同状态
+                        Positioned(
+                          top: 4.h,
+                          right: 4.w,
+                          child: Container(
+                            padding: EdgeInsets.all(4.w),
+                            decoration: BoxDecoration(
+                              color: isFieldEditable ? Colors.orange : Colors.green,
+                              borderRadius: BorderRadius.circular(4.r),
+                            ),
+                            child: Icon(
+                              isFieldEditable ? Icons.warning : Icons.check, 
+                              size: 12.sp, 
+                              color: Colors.white
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            } else if (index < totalCount) {
+              // 本地文件（可删除）
+              final localIndex = index - uploadedUrls.length;
+              final file = mediaFiles[localIndex];
               final isVideoFile = isVideo(file);
               
               return Expanded(
@@ -2314,7 +2878,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                           right: 4.w,
                           top: 4.h,
                           child: GestureDetector(
-                            onTap: () => onRemove(index),
+                            onTap: () => onRemove(localIndex),
                             child: Container(
                               padding: EdgeInsets.all(4.w),
                               decoration: BoxDecoration(
@@ -2334,8 +2898,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                   ),
                 ),
               );
-            } else if (index == mediaFiles.length) {
-              // 添加按钮
+            } else if (index == totalCount && isFieldEditable) {
+              // 添加按钮（仅在字段可编辑时显示）
               return Expanded(
                 child: Container(
                   margin: EdgeInsets.only(
@@ -2393,6 +2957,31 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             }
           }),
         ),
+        
+        // 🆕 如果字段需要修改，显示提示（审核不通过时）
+        if (widget.isEdit && fieldName != null && isFieldEditable) ...[
+          SizedBox(height: 12.h),
+          Container(
+            // padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+            // decoration: BoxDecoration(
+            //   color: Colors.orange.withOpacity(0.1),
+            //   borderRadius: BorderRadius.circular(6.r),
+            //   border: Border.all(color: Colors.orange.withOpacity(0.3), width: 1),
+            // ),
+            child: Row(
+              children: [
+                 Text(
+            '⚠️ 请修改此项，重新上传图片',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.orange,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -3620,11 +4209,19 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             Fluttertoast.showToast(msg: '请填写搬迁位置简述');
             return false;
           }
-          if (_historicalTraceImages.isEmpty) {
+          // 🆕 检查本地文件或已上传的URL
+          final hasHistoricalImages = _historicalTraceImages.isNotEmpty || 
+              _uploadedFileUrls.keys.any((key) => key.startsWith('historical_') && _uploadedFileUrls[key]!.isNotEmpty);
+          
+          if (!hasHistoricalImages) {
             Fluttertoast.showToast(msg: '请至少上传1张历史痕迹照片');
             return false;
           }
-          if (_historicalTraceImages.length > 9) {
+          
+          // 计算总数（本地文件 + 已上传的）
+          final historicalCount = _historicalTraceImages.length + 
+              _uploadedFileUrls.keys.where((key) => key.startsWith('historical_')).length;
+          if (historicalCount > 9) {
             Fluttertoast.showToast(msg: '历史痕迹照片最多上传9张');
             return false;
           }
@@ -3632,7 +4229,12 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         break;
       case 1:
         // 验证营业执照
-        if (_businessLicenseImage == null) {
+        // 🆕 如果字段被锁定或有已上传的URL，则不强制要求本地文件
+        final hasBusinessLicense = _businessLicenseImage != null || 
+            (_uploadedFileUrls['business_license']?.isNotEmpty ?? false);
+        final isBusinessLicenseEditable = _isFieldEditable('business_license_image');
+        
+        if (!hasBusinessLicense && isBusinessLicenseEditable) {
           Fluttertoast.showToast(msg: '请上传营业执照照片');
           return false;
         }
@@ -3647,23 +4249,57 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         break;
       case 2:
         // 验证身份证信息
-        if (_idCardFrontImage == null) {
+        // 🆕 如果字段被锁定或有已上传的URL，则不强制要求本地文件
+        final hasIdCardFront = _idCardFrontImage != null || 
+            (_uploadedFileUrls['id_card_front']?.isNotEmpty ?? false);
+        final isIdCardFrontEditable = _isFieldEditable('id_card_front');
+        
+        print('🔍 验证身份证正面:');
+        print('  - 本地文件: ${_idCardFrontImage != null}');
+        print('  - URL: ${_uploadedFileUrls['id_card_front']}');
+        print('  - hasIdCardFront: $hasIdCardFront');
+        print('  - isEditable: $isIdCardFrontEditable');
+        
+        if (!hasIdCardFront && isIdCardFrontEditable) {
           Fluttertoast.showToast(msg: '请上传身份证正面照片');
           return false;
         }
-        if (_idCardBackImage == null) {
+        
+        final hasIdCardBack = _idCardBackImage != null || 
+            (_uploadedFileUrls['id_card_back']?.isNotEmpty ?? false);
+        final isIdCardBackEditable = _isFieldEditable('id_card_back');
+        
+        print('🔍 验证身份证反面:');
+        print('  - 本地文件: ${_idCardBackImage != null}');
+        print('  - URL: ${_uploadedFileUrls['id_card_back']}');
+        print('  - hasIdCardBack: $hasIdCardBack');
+        print('  - isEditable: $isIdCardBackEditable');
+        
+        if (!hasIdCardBack && isIdCardBackEditable) {
           Fluttertoast.showToast(msg: '请上传身份证反面照片');
           return false;
         }
+        
         // 如果申请人与营业执照法人不一致，需要上传授权书
-        if (!_isApplicantMatchLicense && _authorizationLetterImage == null) {
-          Fluttertoast.showToast(msg: '请上传授权委托书');
-          return false;
+        if (!_isApplicantMatchLicense) {
+          final hasAuthLetter = _authorizationLetterImage != null || 
+              (_uploadedFileUrls['authorization_letter']?.isNotEmpty ?? false);
+          final isAuthLetterEditable = _isFieldEditable('authorization_letter');
+          
+          if (!hasAuthLetter && isAuthLetterEditable) {
+            Fluttertoast.showToast(msg: '请上传授权委托书');
+            return false;
+          }
         }
         break;
       case 3:
         // 验证食品许可证
-        if (_foodLicenseImage == null) {
+        // 🆕 如果字段被锁定或有已上传的URL，则不强制要求本地文件
+        final hasFoodLicense = _foodLicenseImage != null || 
+            (_uploadedFileUrls['food_license']?.isNotEmpty ?? false);
+        final isFoodLicenseEditable = _isFieldEditable('food_license_image');
+        
+        if (!hasFoodLicense && isFoodLicenseEditable) {
           Fluttertoast.showToast(msg: '请上传食品经营许可证照片');
           return false;
         }
@@ -3674,17 +4310,29 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         break;
       case 4:
         // 验证店铺实景图
-        if (_storeFrontImages.isEmpty) {
+        // 🆕 检查本地文件或已上传的URL
+        final hasStorefrontImages = _storeFrontImages.isNotEmpty || 
+            _uploadedFileUrls.keys.any((key) => key.startsWith('storefront_') && _uploadedFileUrls[key]!.isNotEmpty);
+        
+        if (!hasStorefrontImages) {
           Fluttertoast.showToast(msg: '请至少上传1张门牌照');
           return false;
         }
+        
         // 店铺环境：至少1个，最多3个
-        if (_storeInteriorMedia.isEmpty) {
+        final hasInteriorMedia = _storeInteriorMedia.isNotEmpty || 
+            _uploadedFileUrls.keys.any((key) => key.startsWith('interior_') && _uploadedFileUrls[key]!.isNotEmpty);
+        
+        if (!hasInteriorMedia) {
           Fluttertoast.showToast(msg: '请上传店铺环境照片或视频（至少1个）');
           return false;
         }
+        
         // 周边环境：至少1个，最多3个
-        if (_storeSurroundingMedia.isEmpty) {
+        final hasSurroundingMedia = _storeSurroundingMedia.isNotEmpty || 
+            _uploadedFileUrls.keys.any((key) => key.startsWith('surrounding_') && _uploadedFileUrls[key]!.isNotEmpty);
+        
+        if (!hasSurroundingMedia) {
           Fluttertoast.showToast(msg: '请上传周边环境照片或视频（至少1个）');
           return false;
         }
