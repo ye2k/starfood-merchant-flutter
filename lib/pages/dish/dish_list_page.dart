@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../routes/app_routes.dart';
+import 'category_management_page.dart';
 
 class DishListPage extends StatefulWidget {
   const DishListPage({super.key});
@@ -22,7 +23,7 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 4, vsync: this);
+    _tabController = TabController(length: 7, vsync: this);
     _loadCategories();
   }
   
@@ -69,11 +70,15 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
         title: const Text('菜品管理'),
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
           tabs: const [
             Tab(text: '全部'),
-            Tab(text: '草稿'),
-            Tab(text: '待审核'),
-            Tab(text: '已上架'),
+            Tab(text: '已下架'),
+            Tab(text: '售卖中'),
+            Tab(text: '已售罄'),
+            Tab(text: '即将售罄'),
+            Tab(text: '审核中'),
+            Tab(text: '审核不通过'),
           ],
         ),
       ),
@@ -87,10 +92,13 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildDishList('all'),
-                _buildDishList('draft'),
-                _buildDishList('pending'),
-                _buildDishList('online'),
+                _buildDishList('all'),          // 全部
+                _buildDishList('offline'),      // 已下架
+                _buildDishList('selling'),      // 售卖中
+                _buildDishList('sold_out'),     // 已售罄
+                _buildDishList('low_stock'),    // 即将售罄
+                _buildDishList('pending'),      // 审核中
+                _buildDishList('rejected'),     // 审核不通过
               ],
             ),
           ),
@@ -103,6 +111,42 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
         backgroundColor: const Color(0xFFFF6B35),
         icon: const Icon(Icons.add),
         label: const Text('添加菜品'),
+      ),
+      bottomNavigationBar: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 10,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          child: TextButton(
+            onPressed: () async {
+              await Get.to(() => const CategoryManagementPage());
+              _loadCategories(); // 返回后刷新分类列表
+            },
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.symmetric(vertical: 12.h),
+              backgroundColor: Colors.grey[100],
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: Text(
+              '分类管理',
+              style: TextStyle(
+                fontSize: 16.sp,
+                color: const Color(0xFFFF6B35),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -346,7 +390,11 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
                           ),
                         ),
                         const Spacer(),
-                        _buildStatusChip(dish['audit_status'] ?? 'draft'),
+                        _buildStatusChip(
+                          dish['audit_status'] ?? 'draft',
+                          isAvailable: dish['is_available'] ?? true,
+                          stock: dish['stock_count'],
+                        ),
                       ],
                     ),
                   ],
@@ -367,15 +415,40 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
     );
   }
   
-  Widget _buildStatusChip(String status) {
+  Widget _buildStatusChip(String status, {bool isAvailable = true, int? stock}) {
     final Map<String, Map<String, dynamic>> statusConfig = {
-      'draft': {'label': '草稿', 'color': Colors.grey},
-      'pending': {'label': '待审核', 'color': Colors.orange},
-      'approved': {'label': '审核通过', 'color': Colors.green},
-      'rejected': {'label': '审核不通过', 'color': Colors.red},
+      // 审核状态
+      'draft': {'label': '草稿', 'color': Colors.grey, 'icon': Icons.edit_note},
+      'pending': {'label': '审核中', 'color': Colors.orange, 'icon': Icons.schedule},
+      'approved': {'label': '已通过', 'color': Colors.green, 'icon': Icons.check_circle},
+      'rejected': {'label': '审核不通过', 'color': Colors.red, 'icon': Icons.cancel},
+      
+      // 上架状态
+      'offline': {'label': '已下架', 'color': Colors.grey[600], 'icon': Icons.visibility_off},
+      'selling': {'label': '售卖中', 'color': Colors.green, 'icon': Icons.check_circle},
+      'sold_out': {'label': '已售罄', 'color': Colors.red, 'icon': Icons.remove_shopping_cart},
+      'low_stock': {'label': '即将售罄', 'color': Colors.orange, 'icon': Icons.warning},
     };
     
-    final config = statusConfig[status] ?? statusConfig['draft']!;
+    // 根据实际情况决定显示哪个状态
+    String displayStatus = status;
+    if (status == 'approved') {
+      if (!isAvailable) {
+        displayStatus = 'offline';
+      } else if (stock != null) {
+        if (stock == 0) {
+          displayStatus = 'sold_out';
+        } else if (stock < 10) {
+          displayStatus = 'low_stock';
+        } else {
+          displayStatus = 'selling';
+        }
+      } else {
+        displayStatus = 'selling';
+      }
+    }
+    
+    final config = statusConfig[displayStatus] ?? statusConfig['draft']!;
     
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
@@ -383,17 +456,42 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
         color: (config['color'] as Color).withOpacity(0.1),
         borderRadius: BorderRadius.circular(4),
       ),
-      child: Text(
-        config['label'] as String,
-        style: TextStyle(
-          fontSize: 11.sp,
-          color: config['color'] as Color,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            config['icon'] as IconData,
+            size: 12.sp,
+            color: config['color'] as Color,
+          ),
+          SizedBox(width: 4.w),
+          Text(
+            config['label'] as String,
+            style: TextStyle(
+              fontSize: 11.sp,
+              color: config['color'] as Color,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          if (stock != null && stock > 0 && stock < 10) ...[
+            SizedBox(width: 4.w),
+            Text(
+              '($stock)',
+              style: TextStyle(
+                fontSize: 10.sp,
+                color: config['color'] as Color,
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
   
   void _showDishActions(Map<String, dynamic> dish) {
+    final auditStatus = dish['audit_status'] ?? 'draft';
+    final isAvailable = dish['is_available'] ?? true;
+    
     showModalBottomSheet(
       context: context,
       builder: (context) {
@@ -401,40 +499,106 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // 编辑 - 所有状态都可以编辑
               ListTile(
-                leading: const Icon(Icons.edit),
+                leading: const Icon(Icons.edit, color: Color(0xFFFF6B35)),
                 title: const Text('编辑'),
                 onTap: () {
                   Navigator.pop(context);
                   Get.toNamed(AppRoutes.dishAdd, arguments: dish);
                 },
               ),
-              ListTile(
-                leading: const Icon(Icons.upload),
-                title: const Text('提交审核'),
-                onTap: () {
-                  Navigator.pop(context);
-                  // TODO: 提交审核
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.visibility_off),
-                title: const Text('下架'),
-                onTap: () {
-                  Navigator.pop(context);
-                  // TODO: 下架菜品
-                },
-              ),
+              
+              // 提交审核 - 仅草稿和审核不通过可以提交
+              if (auditStatus == 'draft' || auditStatus == 'rejected')
+                ListTile(
+                  leading: const Icon(Icons.upload, color: Colors.blue),
+                  title: const Text('提交审核'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    // TODO: 提交审核
+                    Fluttertoast.showToast(msg: '提交审核功能开发中');
+                  },
+                ),
+              
+              // 上架 - 仅审核通过且已下架的可以上架
+              if (auditStatus == 'approved' && !isAvailable)
+                ListTile(
+                  leading: const Icon(Icons.visibility, color: Colors.green),
+                  title: const Text('上架'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    // TODO: 上架菜品
+                    Fluttertoast.showToast(msg: '上架功能开发中');
+                  },
+                ),
+              
+              // 下架 - 仅审核通过且已上架的可以下架
+              if (auditStatus == 'approved' && isAvailable)
+                ListTile(
+                  leading: const Icon(Icons.visibility_off, color: Colors.orange),
+                  title: const Text('下架'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    // TODO: 下架菜品
+                    Fluttertoast.showToast(msg: '下架功能开发中');
+                  },
+                ),
+              
+              // 查看审核历史 - 仅审核不通过的显示
+              if (auditStatus == 'rejected')
+                ListTile(
+                  leading: const Icon(Icons.history, color: Colors.purple),
+                  title: const Text('查看审核历史'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    // TODO: 查看审核历史
+                    Fluttertoast.showToast(msg: '查看审核历史功能开发中');
+                  },
+                ),
+              
+              const Divider(),
+              
+              // 删除 - 所有状态都可以删除
               ListTile(
                 leading: const Icon(Icons.delete, color: Colors.red),
                 title: const Text('删除', style: TextStyle(color: Colors.red)),
                 onTap: () {
                   Navigator.pop(context);
-                  // TODO: 删除菜品
+                  _confirmDeleteDish(dish);
                 },
               ),
             ],
           ),
+        );
+      },
+    );
+  }
+  
+  void _confirmDeleteDish(Map<String, dynamic> dish) {
+    showDialog(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('确认删除'),
+          content: Text('确定要删除菜品"${dish['name']}"吗？\n删除后无法恢复。'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(context);
+                // TODO: 调用API删除菜品
+                Fluttertoast.showToast(msg: '删除功能开发中');
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+              ),
+              child: const Text('删除'),
+            ),
+          ],
         );
       },
     );

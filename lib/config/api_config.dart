@@ -1,8 +1,8 @@
 class ApiConfig {
   // 基础URL - 根据环境切换
   // static const String baseUrl = 'http://127.0.0.1:8000';
-    // static const baseUrl = 'http://192.168.1.12:8002/api/v1';
-  static const baseUrl = 'http://172.20.10.3:8002/api/v1';
+    static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+  // static const baseUrl = 'http://172.20.10.3:8002/api/v1';
   
   // 认证相关API - 复用用户端接口
   static const String merchantLogin = '/user/login/'; // 密码登录

@@ -13,6 +13,53 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final AuthService _authService = AuthService();
+  
+  // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订
+  String _businessStatus = 'booking_only';
+  
+  /// 获取营业状态显示文本
+  String get _businessStatusText {
+    switch (_businessStatus) {
+      case 'open':
+        return '营业中';
+      case 'closed':
+        return '打烊了';
+      case 'booking_only':
+        return '仅接受预订';
+      default:
+        return '未知';
+    }
+  }
+  
+  /// 获取营业状态颜色
+  Color get _businessStatusColor {
+    switch (_businessStatus) {
+      case 'open':
+        return const Color(0xFF4CAF50); // 绿色
+      case 'closed':
+        return const Color(0xFFFF5252); // 红色
+      case 'booking_only':
+        return const Color(0xFF81C784); // 浅绿色
+      default:
+        return Colors.grey;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // TODO: 从API获取当前营业状态
+    _loadBusinessStatus();
+  }
+  
+  /// 加载营业状态
+  Future<void> _loadBusinessStatus() async {
+    // TODO: 调用API获取营业状态
+    // 这里暂时使用模拟数据
+    setState(() {
+      _businessStatus = 'booking_only';
+    });
+  }
 
   void _handleLogout() {
     showDialog(
@@ -56,6 +103,24 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               // TODO: 账号信息页面
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.access_time),
+            title: const Text('营业时间'),
+            subtitle: Text(
+              _businessStatusText,
+              style: TextStyle(
+                color: _businessStatusColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              // 跳转到营业状态页面，返回时刷新状态
+              await Get.toNamed(AppRoutes.businessStatus);
+              _loadBusinessStatus();
             },
           ),
           ListTile(

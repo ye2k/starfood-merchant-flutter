@@ -12,6 +12,8 @@ import '../pages/auth/shop_info_form_page.dart';
 import '../pages/home/main_page.dart';
 import '../pages/order/order_list_page.dart';
 import '../pages/shop/shop_info_page.dart';
+import '../pages/shop/business_status_page.dart';
+import '../pages/shop/business_hours_page.dart';
 import '../pages/data/data_page.dart';
 import '../pages/settings/settings_page.dart';
 import '../pages/dish/dish_list_page.dart';
@@ -32,6 +34,8 @@ class AppRoutes {
   static const String main = '/main';
   static const String orderList = '/order/list';
   static const String shopInfo = '/shop/info';
+  static const String businessStatus = '/shop/business-status';
+  static const String businessHours = '/shop/business-hours';
   static const String data = '/data';
   static const String settings = '/settings';
   static const String dishList = '/dish/list';
@@ -90,6 +94,14 @@ class AppRoutes {
     GetPage(
       name: shopInfo,
       page: () => const ShopInfoPage(),
+    ),
+    GetPage(
+      name: businessStatus,
+      page: () => const BusinessStatusPage(),
+    ),
+    GetPage(
+      name: businessHours,
+      page: () => const BusinessHoursPage(),
     ),
     GetPage(
       name: data,

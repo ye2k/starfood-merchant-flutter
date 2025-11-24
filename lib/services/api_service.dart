@@ -24,17 +24,29 @@ class ApiService {
         // 添加Token
         final prefs = await SharedPreferences.getInstance();
         final token = prefs.getString(ApiConfig.tokenKey);
-        if (token != null) {
+        
+        print('🔐 [API请求] ${options.method} ${options.path}');
+        print('🔑 [Token] ${token != null ? "已找到Token: ${token.substring(0, 20)}..." : "❌ Token为空"}');
+        
+        if (token != null && token.isNotEmpty) {
           options.headers['Authorization'] = 'Bearer $token';
+          print('✅ [请求头] Authorization已添加');
+        } else {
+          print('⚠️ [警告] 未找到Token，请求可能失败');
         }
+        
         return handler.next(options);
       },
       onResponse: (response, handler) {
+        print('✅ [响应成功] ${response.statusCode} ${response.requestOptions.path}');
         return handler.next(response);
       },
       onError: (DioException error, handler) {
         // 统一错误处理
-        print('API Error: ${error.message}');
+        print('❌ [API错误] ${error.response?.statusCode} ${error.message}');
+        if (error.response?.statusCode == 401) {
+          print('🚫 [401未授权] Token可能已过期或无效');
+        }
         return handler.next(error);
       },
     ));
