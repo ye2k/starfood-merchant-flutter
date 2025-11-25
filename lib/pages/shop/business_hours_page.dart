@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import 'dart:convert';
+import '../../services/api_service.dart';
+import '../../config/api_config.dart';
 
 class BusinessHoursPage extends StatefulWidget {
   const BusinessHoursPage({Key? key}) : super(key: key);
@@ -11,6 +14,8 @@ class BusinessHoursPage extends StatefulWidget {
 }
 
 class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProviderStateMixin {
+  final ApiService _apiService = ApiService();
+  
   // 时间冲突提示状态 Map<groupIndex, hasConflict>
   Map<int, bool> _timeConflictMap = {};
   
@@ -43,6 +48,46 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
     for (int i = 0; i < _dayGroups.length; i++) {
       _timeConflictMap[i] = _hasTimeConflictInGroup(i);
     }
+    // 加载现有的营业时间
+    _loadBusinessHours();
+  }
+  
+  /// 加载现有的营业时间
+  Future<void> _loadBusinessHours() async {
+    try {
+      final response = await _apiService.get(ApiConfig.businessHours);
+      final responseData = response.data;
+      
+      if (responseData is Map && responseData['code'] == 200 && responseData['data'] != null) {
+        final data = responseData['data'];
+        final dayGroups = data is Map ? data['dayGroups'] as List? : null;
+        
+        if (dayGroups != null && dayGroups.isNotEmpty) {
+          setState(() {
+            _dayGroups = dayGroups.map((group) {
+              return BusinessDayGroup(
+                days: List<int>.from(group['days'] ?? []),
+                is24Hours: group['is24Hours'] ?? false,
+                timeSlots: (group['timeSlots'] as List? ?? []).map((slot) {
+                  return TimeSlot(
+                    startTime: slot['startTime'] ?? '09:00',
+                    endTime: slot['endTime'] ?? '22:00',
+                  );
+                }).toList(),
+              );
+            }).toList();
+            
+            // 重新检查时间冲突
+            for (int i = 0; i < _dayGroups.length; i++) {
+              _timeConflictMap[i] = _hasTimeConflictInGroup(i);
+            }
+          });
+        }
+      }
+    } catch (e) {
+      print('加载营业时间失败：$e');
+      // 使用默认数据，不显示错误提示
+    }
   }
 
   @override
@@ -61,7 +106,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
   }
 
   /// 保存营业时间
-  void _saveBusinessHours() {
+  Future<void> _saveBusinessHours() async {
     // 验证每个营业日组至少选中一天
     for (int i = 0; i < _dayGroups.length; i++) {
       if (_dayGroups[i].days.isEmpty) {
@@ -92,9 +137,59 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
       }
     }
     
-    // TODO: 调用API保存营业时间
-    Get.back(result: true);
-    Get.snackbar('提示', '营业时间已保存');
+    try {
+      // 准备API数据
+      final requestData = {
+        'dayGroups': _dayGroups.map((group) => {
+          'days': group.days,
+          'is24Hours': group.is24Hours,
+          'timeSlots': group.timeSlots.map((slot) => {
+            'startTime': slot.startTime,
+            'endTime': slot.endTime,
+          }).toList(),
+        }).toList(),
+      };
+      
+      // 调用API保存营业时间
+      final response = await _apiService.post(
+        ApiConfig.businessHours,
+        data: requestData,
+      );
+      final responseData = response.data;
+      
+      if (responseData is Map && responseData['code'] == 200) {
+        Get.back(result: true);
+        Get.snackbar(
+          '成功',
+          '营业时间已保存',
+          backgroundColor: Colors.green.withOpacity(0.8),
+          colorText: Colors.white,
+          snackPosition: SnackPosition.TOP,
+          duration: const Duration(seconds: 2),
+        );
+      } else {
+        final message = (responseData is Map && responseData.containsKey('message')) 
+            ? responseData['message'].toString() 
+            : '保存营业时间失败';
+        Get.snackbar(
+          '保存失败',
+          message,
+          backgroundColor: Colors.red.withOpacity(0.8),
+          colorText: Colors.white,
+          snackPosition: SnackPosition.TOP,
+          duration: const Duration(seconds: 2),
+        );
+      }
+    } catch (e) {
+      Get.snackbar(
+        '网络错误',
+        '保存营业时间失败：$e',
+        backgroundColor: Colors.red.withOpacity(0.8),
+        colorText: Colors.white,
+        snackPosition: SnackPosition.TOP,
+        duration: const Duration(seconds: 2),
+      );
+    }
   }
 
   /// 添加新的营业日组
@@ -209,7 +304,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
                 child: ElevatedButton(
                   onPressed: _saveBusinessHours,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF007AFF),
+                    backgroundColor: const Color(0xFFFF3B30),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -266,7 +361,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
                 Container(
                   padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF007AFF).withOpacity(0.1),
+                    color: const Color(0xFFFF3B30).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
@@ -274,7 +369,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
                     style: TextStyle(
                       fontSize: 14.sp,
                       fontWeight: FontWeight.w600,
-                      color: const Color(0xFF007AFF),
+                      color: const Color(0xFFFF3B30),
                     ),
                   ),
                 ),
@@ -393,7 +488,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
                           group.is24Hours = value!;
                         });
                       },
-                      activeColor: const Color(0xFF007AFF),
+                      activeColor: const Color(0xFFFF3B30),
                     ),
                     Text(
                       '24小时营业',
@@ -411,7 +506,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
                           group.is24Hours = value!;
                         });
                       },
-                      activeColor: const Color(0xFF007AFF),
+                      activeColor: const Color(0xFFFF3B30),
                     ),
                     Text(
                       '固定时间营业',
@@ -505,7 +600,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
                     children: [
                       Icon(
                         Icons.add_circle,
-                        color: const Color(0xFF007AFF),
+                        color: const Color(0xFFFF3B30),
                         size: 20.sp,
                       ),
                       SizedBox(width: 8.w),
@@ -513,7 +608,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
                         '新增时段（最多3段）',
                         style: TextStyle(
                           fontSize: 14.sp,
-                          color: const Color(0xFF007AFF),
+                          color: const Color(0xFFFF3B30),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -602,7 +697,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
           decoration: BoxDecoration(
             color: isDisabled 
                 ? Colors.grey[50] 
-                : (isSelected ? const Color(0xFF007AFF) : Colors.white),
+                : (isSelected ? const Color(0xFFFF3B30) : Colors.white),
             borderRadius: BorderRadius.circular(10),
             border: isSelected 
                 ? null 
@@ -613,7 +708,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
             boxShadow: isSelected && !isDisabled
                 ? [
                     BoxShadow(
-                      color: const Color(0xFF007AFF).withOpacity(0.25),
+                      color: const Color(0xFFFF3B30).withOpacity(0.25),
                       blurRadius: 8,
                       offset: Offset(0, 2),
                     ),
@@ -713,26 +808,6 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
       ),
       child: Row(
         children: [
-          // 序号标记
-          Container(
-            width: 24.w,
-            height: 24.w,
-            decoration: BoxDecoration(
-              color: const Color(0xFF007AFF).withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Text(
-                '${slotIndex + 1}',
-                style: TextStyle(
-                  fontSize: 12.sp,
-                  color: const Color(0xFF007AFF),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          SizedBox(width: 12.w),
           Expanded(
             child: InkWell(
               onTap: () => _showTimeRangePicker(groupIndex, slotIndex, slot),
@@ -744,7 +819,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage> with TickerProvid
                       Icon(
                         Icons.access_time,
                         size: 18.sp,
-                        color: const Color(0xFF007AFF),
+                        color: const Color(0xFFFF3B30),
                       ),
                       SizedBox(width: 8.w),
                       Expanded(
@@ -1150,7 +1225,7 @@ class _TimeRangePickerDialogState extends State<TimeRangePickerDialog> {
                       '确认',
                       style: TextStyle(
                         fontSize: 16.sp,
-                        color: const Color(0xFF007AFF),
+                        color: const Color(0xFFFF3B30),
                         fontWeight: FontWeight.w500,
                       ),
                     ),

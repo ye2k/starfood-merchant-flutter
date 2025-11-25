@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../routes/app_routes.dart';
+import '../../services/dish_service.dart';
 import 'category_management_page.dart';
 
 class DishListPage extends StatefulWidget {
@@ -14,17 +15,23 @@ class DishListPage extends StatefulWidget {
 
 class _DishListPageState extends State<DishListPage> with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final DishService _dishService = DishService();
   
   // 分类数据
   List<Map<String, dynamic>> _categories = [];
   String? _selectedCategoryId;
   bool _loadingCategories = true;
   
+  // 菜品数据
+  List<Map<String, dynamic>> _allDishes = [];
+  Map<String, dynamic>? _summary;
+  bool _loadingDishes = true;
+  
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 7, vsync: this);
-    _loadCategories();
+    _loadData();
   }
   
   @override
@@ -33,33 +40,35 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
     super.dispose();
   }
   
-  Future<void> _loadCategories() async {
+  /// 加载菜品和分类数据
+  Future<void> _loadData() async {
     setState(() {
       _loadingCategories = true;
+      _loadingDishes = true;
     });
     
     try {
-      // TODO: 调用API获取分类
-      // final response = await DishService().getCategories();
+      // 调用商家端整合接口
+      final data = await _dishService.getDishesWithCategories(
+        categoryId: _selectedCategoryId,
+      );
       
-      // 模拟数据
-      await Future.delayed(const Duration(milliseconds: 500));
       setState(() {
-        _categories = [
-          {'id': '0', 'name': '全部', 'dish_count': 28},
-          {'id': '1', 'name': '热菜', 'dish_count': 12},
-          {'id': '2', 'name': '凉菜', 'dish_count': 8},
-          {'id': '3', 'name': '汤羹', 'dish_count': 5},
-          {'id': '4', 'name': '主食', 'dish_count': 3},
-        ];
-        _selectedCategoryId = '0';
+        _categories = List<Map<String, dynamic>>.from(data['categories'] ?? []);
+        _allDishes = List<Map<String, dynamic>>.from(data['dishes'] ?? []);
+        _summary = data['summary'];
         _loadingCategories = false;
+        _loadingDishes = false;
       });
+      
+      print('✅ 加载成功：${_categories.length} 个分类，${_allDishes.length} 个菜品');
     } catch (e) {
       setState(() {
         _loadingCategories = false;
+        _loadingDishes = false;
       });
-      Fluttertoast.showToast(msg: '加载分类失败');
+      Fluttertoast.showToast(msg: '加载失败：$e');
+      print('❌ 加载失败：$e');
     }
   }
   
@@ -128,7 +137,7 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
           child: TextButton(
             onPressed: () async {
               await Get.to(() => const CategoryManagementPage());
-              _loadCategories(); // 返回后刷新分类列表
+              _loadData(); // 返回后刷新数据
             },
             style: TextButton.styleFrom(
               padding: EdgeInsets.symmetric(vertical: 12.h),
@@ -177,52 +186,18 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 8.h),
-        itemCount: _categories.length + 1, // +1 for "新建分类" button
+        itemCount: _categories.length,
         itemBuilder: (context, index) {
-          if (index == _categories.length) {
-            // 新建分类按钮
-            return GestureDetector(
-              onTap: _showAddCategoryDialog,
-              child: Container(
-                margin: EdgeInsets.symmetric(horizontal: 4.w),
-                padding: EdgeInsets.symmetric(horizontal: 16.w),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: const Color(0xFFFF6B35),
-                    style: BorderStyle.solid,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.add,
-                      size: 16,
-                      color: Color(0xFFFF6B35),
-                    ),
-                    SizedBox(width: 4.w),
-                    Text(
-                      '新建分类',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: const Color(0xFFFF6B35),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-          
           final category = _categories[index];
           final isSelected = _selectedCategoryId == category['id'];
           
           return GestureDetector(
             onTap: () {
               setState(() {
-                _selectedCategoryId = category['id'] as String?;
+                _selectedCategoryId = category['id'].toString();
               });
-              // TODO: 刷新菜品列表
+              // 刷新菜品列表
+              _loadData();
             },
             onLongPress: () {
               // 长按编辑分类（全部分类不能编辑）
@@ -267,8 +242,37 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
   }
   
   Widget _buildDishList(String type) {
-    // TODO: 从API获取数据
-    final List<Map<String, dynamic>> dishes = [];
+    if (_loadingDishes) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+    
+    // 根据 tab 类型筛选菜品
+    List<Map<String, dynamic>> dishes = _allDishes.where((dish) {
+      final auditStatus = dish['audit_status'] ?? '';
+      final isAvailable = dish['is_available'] ?? false;
+      final stockCount = dish['stock_count'];
+      
+      switch (type) {
+        case 'all':
+          return true;
+        case 'offline':
+          return auditStatus == 'approved' && !isAvailable;
+        case 'selling':
+          return auditStatus == 'approved' && isAvailable;
+        case 'sold_out':
+          return stockCount != null && stockCount == 0;
+        case 'low_stock':
+          return stockCount != null && stockCount > 0 && stockCount < 10;
+        case 'pending':
+          return auditStatus == 'pending';
+        case 'rejected':
+          return auditStatus == 'rejected';
+        default:
+          return true;
+      }
+    }).toList();
     
     if (dishes.isEmpty) {
       return Center(
@@ -602,97 +606,6 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
         );
       },
     );
-  }
-  
-  void _showAddCategoryDialog() {
-    final TextEditingController nameController = TextEditingController();
-    final TextEditingController descController = TextEditingController();
-    
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('新建分类'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: InputDecoration(
-                  labelText: '分类名称',
-                  hintText: '如：热菜、凉菜、主食',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                maxLength: 10,
-              ),
-              SizedBox(height: 16.h),
-              TextField(
-                controller: descController,
-                decoration: InputDecoration(
-                  labelText: '分类描述（可选）',
-                  hintText: '简单描述这个分类',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                maxLength: 50,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('取消'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final name = nameController.text.trim();
-                if (name.isEmpty) {
-                  Fluttertoast.showToast(msg: '请输入分类名称');
-                  return;
-                }
-                
-                Navigator.pop(context);
-                await _createCategory(name, descController.text.trim());
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF6B35),
-              ),
-              child: const Text('创建'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-  
-  Future<void> _createCategory(String name, String description) async {
-    try {
-      // TODO: 调用API创建分类
-      // final response = await DishService().createCategory(name, description);
-      
-      // 模拟API调用
-      await Future.delayed(const Duration(milliseconds: 500));
-      
-      // 模拟创建成功，添加到列表
-      final newCategory = {
-        'id': (_categories.length).toString(),
-        'name': name,
-        'description': description,
-        'dish_count': 0,
-      };
-      
-      setState(() {
-        _categories.add(newCategory);
-        _selectedCategoryId = newCategory['id'] as String?;
-      });
-      
-      Fluttertoast.showToast(msg: '分类创建成功');
-    } catch (e) {
-      Fluttertoast.showToast(msg: '创建失败：$e');
-    }
   }
   
   void _showCategoryMenu(Map<String, dynamic> category) {

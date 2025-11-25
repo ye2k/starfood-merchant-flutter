@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import 'dart:convert';
+import '../../services/api_service.dart';
+import '../../config/api_config.dart';
 
 class BusinessStatusPage extends StatefulWidget {
   const BusinessStatusPage({Key? key}) : super(key: key);
@@ -10,14 +13,16 @@ class BusinessStatusPage extends StatefulWidget {
 }
 
 class _BusinessStatusPageState extends State<BusinessStatusPage> {
+  final ApiService _apiService = ApiService();
+  
+  // 加载状态
+  bool _isLoading = true;
+  
   // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订
   String _businessStatus = 'booking_only';
   
   // 今日营业时间
-  List<Map<String, String>> _todayHours = [
-    {'start': '00:00', 'end': '02:00'},
-    {'start': '18:00', 'end': '24:00'},
-  ];
+  List<Map<String, String>> _todayHours = [];
   
   // 预订设置
   int _advanceBookingDays = 0; // 提前预订天数
@@ -26,6 +31,152 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
   // 店铺信息
   String _shopName = '餐厅名称';
   String? _shopImageUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBusinessData();
+  }
+
+  /// 加载营业数据
+  Future<void> _loadBusinessData() async {
+    setState(() {
+      _isLoading = true;
+    });
+    
+    try {
+      // 并行加载营业时间和商家信息
+      final results = await Future.wait([
+        _loadBusinessHours(),
+        _loadMerchantInfo(),
+      ]);
+      
+      setState(() {
+        _isLoading = false;
+      });
+    } catch (e) {
+      print('加载营业数据失败：$e');
+      setState(() {
+        _isLoading = false;
+      });
+    }
+  }
+
+  /// 加载营业时间
+  Future<void> _loadBusinessHours() async {
+    try {
+      final response = await _apiService.get(ApiConfig.businessHours);
+      final responseData = response.data;
+      
+      if (responseData is Map && responseData['code'] == 200 && responseData['data'] != null) {
+        final data = responseData['data'];
+        final businessHours = data['businessHours'] as Map?;
+        
+        if (businessHours != null) {
+          // 计算今日营业时间
+          _todayHours = _calculateTodayHours(businessHours);
+          
+          // 根据营业时间判断当前状态
+          _businessStatus = _calculateBusinessStatus();
+        }
+      }
+    } catch (e) {
+      print('加载营业时间失败：$e');
+    }
+  }
+
+  /// 加载商家信息
+  Future<void> _loadMerchantInfo() async {
+    try {
+      final response = await _apiService.get(ApiConfig.switchRole);
+      final responseData = response.data;
+      
+      if (responseData is Map && responseData['code'] == 200 && responseData['data'] != null) {
+        final data = responseData['data'];
+        final restaurants = data['restaurants'] as List? ?? [];
+        
+        if (restaurants.isNotEmpty) {
+          final restaurant = restaurants[0];
+          _shopName = restaurant['name'] ?? '餐厅名称';
+          
+          // 获取封面图
+          final coverImages = restaurant['cover_images'] as List? ?? [];
+          if (coverImages.isNotEmpty) {
+            _shopImageUrl = coverImages[0];
+          }
+        }
+      }
+    } catch (e) {
+      print('加载商家信息失败：$e');
+    }
+  }
+
+  /// 计算今日营业时间
+  List<Map<String, String>> _calculateTodayHours(Map businessHours) {
+    final now = DateTime.now();
+    final weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    final todayKey = weekdays[now.weekday - 1];
+    
+    final todayData = businessHours[todayKey];
+    
+    if (todayData == null) return [];
+    
+    if (todayData == '24hours') {
+      return [{'start': '00:00', 'end': '24:00'}];
+    }
+    
+    if (todayData is List) {
+      return todayData.map<Map<String, String>>((slot) {
+        return {
+          'start': slot['start']?.toString() ?? '00:00',
+          'end': slot['end']?.toString() ?? '00:00',
+        };
+      }).toList();
+    }
+    
+    return [];
+  }
+
+  /// 计算营业状态
+  String _calculateBusinessStatus() {
+    if (_todayHours.isEmpty) {
+      return 'closed'; // 今日不营业
+    }
+    
+    final now = DateTime.now();
+    final currentTime = now.hour * 60 + now.minute; // 转换为分钟数
+    
+    for (final slot in _todayHours) {
+      final startTime = _timeToMinutes(slot['start']!);
+      final endTime = _timeToMinutes(slot['end']!);
+      
+      // 处理跨夜情况
+      if (startTime <= endTime) {
+        // 正常情况（如12:00-14:00）
+        if (currentTime >= startTime && currentTime <= endTime) {
+          return 'open';
+        }
+      } else {
+        // 跨夜情况（如22:00-06:00）
+        if (currentTime >= startTime || currentTime <= endTime) {
+          return 'open';
+        }
+      }
+    }
+    
+    return 'booking_only'; // 不在营业时间内，仅接受预订
+  }
+
+  /// 将时间字符串转换为分钟数
+  int _timeToMinutes(String timeStr) {
+    final parts = timeStr.split(':');
+    if (parts.length != 2) return 0;
+    
+    final hours = int.tryParse(parts[0]) ?? 0;
+    final minutes = int.tryParse(parts[1]) ?? 0;
+    
+    return hours * 60 + minutes;
+  }
 
   /// 获取营业状态文本
   String get _statusText {
@@ -71,6 +222,9 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
 
   /// 格式化营业时间
   String get _formattedHours {
+    if (_todayHours.isEmpty) {
+      return '今日休息';
+    }
     return _todayHours
         .map((slot) => '${slot['start']}-${slot['end']}')
         .join(',');
@@ -111,9 +265,10 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
     // 跳转到营业时间编辑页面
     final result = await Get.toNamed('/shop/business-hours');
     if (result == true) {
-      // TODO: 刷新营业时间数据
+      // 刷新营业时间数据
+      await _loadBusinessHours();
       setState(() {
-        // 刷新页面数据
+        // 触发UI更新
       });
     }
   }
@@ -136,7 +291,7 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
           onPressed: () => Get.back(),
         ),
         title: Text(
-          '营业状态',
+          '营业状态2',
           style: TextStyle(
             fontSize: 18.sp,
             fontWeight: FontWeight.w600,
@@ -145,7 +300,11 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
         ),
         centerTitle: true,
       ),
-      body: Column(
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
+          : Column(
         children: [
           Expanded(
             child: SingleChildScrollView(

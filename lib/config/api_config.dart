@@ -21,6 +21,8 @@ class ApiConfig {
   
   // 商家端相关
   static const String checkMerchantPhone = '/merchant/check-phone/'; // 检查手机号是否为商家
+  static const String switchRole = '/user/roles/switch/'; // 切换角色获取商家信息
+  static const String businessHours = '/merchant/business-hours/'; // 营业时间管理
   
   // 业务相关API
   static const String orderList = '/platform_admin/orders/';

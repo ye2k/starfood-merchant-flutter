@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../services/auth_service.dart';
 import '../../routes/app_routes.dart';
+import './account_info_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -102,7 +103,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: const Text('账号信息'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
-              // TODO: 账号信息页面
+              Get.to(() => const AccountInfoPage());
             },
           ),
           ListTile(

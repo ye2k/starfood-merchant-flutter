@@ -843,9 +843,9 @@ class _DishAddPageState extends State<DishAddPage> {
               ),
             ),
             Radio<String>(
-              value: value,
+              value: value,                                                                   
               groupValue: _prefabStatus,
-              onChanged: (val) {
+              onChanged: (val) {    
                 setState(() {
                   _prefabStatus = val!;
                 });

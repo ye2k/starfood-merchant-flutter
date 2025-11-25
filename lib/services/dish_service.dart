@@ -118,6 +118,69 @@ class DishService {
     }
   }
 
+  /// 获取菜品和分类整合数据（商家端专用）
+  /// 
+  /// 参数：
+  /// - categoryId: 筛选指定分类的菜品（可选）
+  /// - status: 筛选状态 (draft/pending/approved/rejected/all，默认all)
+  /// - isAvailable: 筛选上下架状态 (true/false/all，默认all)
+  /// - keyword: 菜品名称搜索（可选）
+  /// 
+  /// 返回数据包含：
+  /// - categories: 分类列表
+  /// - dishes: 菜品列表
+  /// - summary: 统计摘要
+  Future<Map<String, dynamic>> getDishesWithCategories({
+    String? categoryId,
+    String status = 'all',
+    String isAvailable = 'all',
+    String? keyword,
+  }) async {
+    try {
+      print('📦 [菜品服务] 获取菜品和分类整合数据...');
+      
+      final queryParams = <String, dynamic>{};
+      
+      if (categoryId != null && categoryId.isNotEmpty) {
+        queryParams['category_id'] = categoryId;
+      }
+      if (status != 'all') {
+        queryParams['status'] = status;
+      }
+      if (isAvailable != 'all') {
+        queryParams['is_available'] = isAvailable;
+      }
+      if (keyword != null && keyword.isNotEmpty) {
+        queryParams['keyword'] = keyword;
+      }
+      
+      final response = await _apiService.get(
+        '/merchant/dishes-with-categories/',
+        params: queryParams,
+      );
+      
+      print('✅ [菜品服务] 获取整合数据成功');
+      
+      if (response.data['code'] == 200) {
+        return response.data['data'];
+      } else {
+        throw Exception(response.data['message'] ?? '获取失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [菜品服务] 获取整合数据失败: ${e.response?.data}');
+      
+      if (e.response?.statusCode == 401) {
+        throw Exception('登录已过期，请重新登录');
+      }
+      
+      final message = e.response?.data?['message'] ?? '获取失败';
+      throw Exception(message);
+    } catch (e) {
+      print('❌ [菜品服务] 获取整合数据异常: $e');
+      throw Exception('获取失败：$e');
+    }
+  }
+
   /// 获取菜品列表
   /// 
   /// 参数：
