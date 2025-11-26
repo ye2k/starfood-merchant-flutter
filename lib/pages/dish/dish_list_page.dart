@@ -31,6 +31,12 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
   void initState() {
     super.initState();
     _tabController = TabController(length: 7, vsync: this);
+    _tabController.addListener(() {
+      // 监听Tab切换，刷新分类列表显示
+      if (mounted) {
+        setState(() {});
+      }
+    });
     _loadData();
   }
   
@@ -91,12 +97,12 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
           ],
         ),
       ),
-      body: Column(
+      body: Row(
         children: [
-          // 分类横向滚动列表
-          _buildCategoryBar(),
+          // 左侧分类列表
+          _buildLeftCategoryList(),
           
-          // 菜品列表
+          // 右侧菜品列表
           Expanded(
             child: TabBarView(
               controller: _tabController,
@@ -113,14 +119,6 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Get.toNamed(AppRoutes.dishAdd);
-        },
-        backgroundColor: const Color(0xFFFF6B35),
-        icon: const Icon(Icons.add),
-        label: const Text('添加菜品'),
-      ),
       bottomNavigationBar: Container(
         padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
         decoration: BoxDecoration(
@@ -134,62 +132,151 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
           ],
         ),
         child: SafeArea(
-          child: TextButton(
-            onPressed: () async {
-              await Get.to(() => const CategoryManagementPage());
-              _loadData(); // 返回后刷新数据
-            },
-            style: TextButton.styleFrom(
-              padding: EdgeInsets.symmetric(vertical: 12.h),
-              backgroundColor: Colors.grey[100],
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
+          child: Row(
+            children: [
+              // 分类管理
+              Expanded(
+                child: _buildBottomButton(
+                  icon: Icons.category_outlined,
+                  label: '分类管理',
+                  onTap: () async {
+                    await Get.to(() => const CategoryManagementPage());
+                    _loadData(); // 返回后刷新数据
+                  },
+                ),
               ),
-            ),
-            child: Text(
-              '分类管理',
-              style: TextStyle(
-                fontSize: 16.sp,
-                color: const Color(0xFFFF6B35),
-                fontWeight: FontWeight.w500,
+              SizedBox(width: 10.w),
+              // 菜品排序
+              Expanded(
+                child: _buildBottomButton(
+                  icon: Icons.sort,
+                  label: '菜品排序',
+                  onTap: () {
+                    Fluttertoast.showToast(msg: '菜品排序功能开发中');
+                    // TODO: 跳转到菜品排序页面
+                  },
+                ),
               ),
-            ),
+              SizedBox(width: 10.w),
+              // 添加菜品
+              Expanded(
+                child: _buildBottomButton(
+                  icon: Icons.add_circle_outline,
+                  label: '添加菜品',
+                  onTap: () {
+                    Get.toNamed(AppRoutes.dishAdd);
+                  },
+                ),
+              ),
+              SizedBox(width: 10.w),
+              // 添加套餐
+              Expanded(
+                child: _buildBottomButton(
+                  icon: Icons.restaurant_menu,
+                  label: '添加套餐',
+                  onTap: () {
+                    Fluttertoast.showToast(msg: '添加套餐功能开发中');
+                    // TODO: 跳转到添加套餐页面
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
   
-  Widget _buildCategoryBar() {
+  /// 根据当前Tab获取筛选类型
+  String _getCurrentTabType() {
+    switch (_tabController.index) {
+      case 0: return 'all';
+      case 1: return 'offline';
+      case 2: return 'selling';
+      case 3: return 'sold_out';
+      case 4: return 'low_stock';
+      case 5: return 'pending';
+      case 6: return 'rejected';
+      default: return 'all';
+    }
+  }
+  
+  /// 根据Tab类型和分类ID获取菜品数量
+  int _getDishCountForCategory(String categoryId, String tabType) {
+    // 筛选出符合分类和Tab条件的菜品
+    final dishes = _allDishes.where((dish) {
+      // 分类筛选
+      if (categoryId != '0' && categoryId != null) {
+        if (dish['category_id']?.toString() != categoryId) {
+          return false;
+        }
+      }
+      
+      // Tab状态筛选
+      final auditStatus = dish['audit_status'] ?? '';
+      final isAvailable = dish['is_available'] ?? false;
+      final stockCount = dish['stock_count'];
+      
+      switch (tabType) {
+        case 'all':
+          return true;
+        case 'offline':
+          return auditStatus == 'approved' && !isAvailable;
+        case 'selling':
+          return auditStatus == 'approved' && isAvailable;
+        case 'sold_out':
+          return stockCount != null && stockCount == 0;
+        case 'low_stock':
+          return stockCount != null && stockCount > 0 && stockCount < 10;
+        case 'pending':
+          return auditStatus == 'pending';
+        case 'rejected':
+          return auditStatus == 'rejected';
+        default:
+          return true;
+      }
+    }).toList();
+    
+    return dishes.length;
+  }
+  
+  /// 左侧垂直分类列表
+  Widget _buildLeftCategoryList() {
     if (_loadingCategories) {
       return Container(
-        height: 60.h,
-        padding: EdgeInsets.symmetric(vertical: 12.h),
+        width: 100.w,
+        color: Colors.grey[100],
         child: const Center(
           child: CircularProgressIndicator(),
         ),
       );
     }
     
+    final currentTabType = _getCurrentTabType();
+    
     return Container(
-      height: 60.h,
+      width: 100.w,
       decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+        color: Colors.grey[50],
+        border: Border(
+          right: BorderSide(
+            color: Colors.grey[200]!,
+            width: 1,
           ),
-        ],
+        ),
       ),
       child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 8.h),
+        padding: EdgeInsets.symmetric(vertical: 8.h),
         itemCount: _categories.length,
         itemBuilder: (context, index) {
           final category = _categories[index];
           final isSelected = _selectedCategoryId == category['id'];
+          
+          // 根据当前Tab动态计算分类下的菜品数量
+          final dishCount = _getDishCountForCategory(
+            category['id']?.toString() ?? '0',
+            currentTabType,
+          );
           
           return GestureDetector(
             onTap: () {
@@ -206,37 +293,87 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
               }
             },
             child: Container(
-              margin: EdgeInsets.symmetric(horizontal: 4.w),
-              padding: EdgeInsets.symmetric(horizontal: 16.w),
+              margin: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
               decoration: BoxDecoration(
-                color: isSelected ? const Color(0xFFFF6B35) : Colors.grey[100],
-                borderRadius: BorderRadius.circular(20),
+                color: isSelected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(8),
+                border: Border(
+                  left: BorderSide(
+                    color: isSelected ? const Color(0xFFFF6B35) : Colors.transparent,
+                    width: 3,
+                  ),
+                ),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Text(
                     category['name'],
                     style: TextStyle(
                       fontSize: 14.sp,
-                      color: isSelected ? Colors.white : Colors.black87,
+                      color: isSelected ? const Color(0xFFFF6B35) : Colors.black87,
                       fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                     ),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  if (category['dish_count'] != null) ...[
-                    SizedBox(width: 4.w),
-                    Text(
-                      '(${category['dish_count']})',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: isSelected ? Colors.white70 : Colors.grey,
-                      ),
+                  SizedBox(height: 4.h),
+                  Text(
+                    '($dishCount)',
+                    style: TextStyle(
+                      fontSize: 11.sp,
+                      color: isSelected ? const Color(0xFFFF6B35) : Colors.grey,
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
           );
         },
+      ),
+    );
+  }
+  
+  /// 底部按钮构建器
+  Widget _buildBottomButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: 10.h),
+        decoration: BoxDecoration(
+          color: Colors.grey[50],
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: Colors.grey[200]!,
+            width: 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 22.sp,
+              color: const Color(0xFFFF6B35),
+            ),
+            SizedBox(height: 4.h),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.black87,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -342,8 +479,8 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  width: 80.w,
-                  height: 80.w,
+                  width: 60.w,
+                  height: 60.w,
                   color: Colors.grey[200],
                   child: dish['thumbnail_image'] != null
                       ? Image.network(
@@ -352,17 +489,18 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
                         )
                       : Icon(
                           Icons.restaurant,
-                          size: 40.sp,
+                          size: 30.sp,
                           color: Colors.grey[400],
                         ),
                 ),
               ),
-              SizedBox(width: 12.w),
+              SizedBox(width: 10.w),
               // 菜品信息
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // 菜品名称
                     Text(
                       dish['name'] ?? '未命名菜品',
                       style: TextStyle(
@@ -372,32 +510,53 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    SizedBox(height: 4.h),
-                    Text(
-                      dish['description'] ?? '',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey[600],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(height: 8.h),
+                    SizedBox(height: 6.h),
+                    // 月售和库存
                     Row(
                       children: [
+                       
                         Text(
-                          '¥${dish['price'] ?? '0'}',
+                          '月售 ${dish['monthly_sales'] ?? 0}',
                           style: TextStyle(
-                            fontSize: 18.sp,
-                            fontWeight: FontWeight.bold,
-                            color: const Color(0xFFFF6B35),
+                            fontSize: 12.sp,
+                            color: Colors.grey[600],
                           ),
                         ),
-                        const Spacer(),
-                        _buildStatusChip(
-                          dish['audit_status'] ?? 'draft',
-                          isAvailable: dish['is_available'] ?? true,
-                          stock: dish['stock_count'],
+                        SizedBox(width: 12.w),
+                       
+                        Text(
+                          '库存 ${dish['stock_count'] ?? 0}',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 8.h),
+                    // 价格和状态
+                    Row(
+                      children: [
+                        Flexible(
+                          flex: 1,
+                          child: Text(
+                            '¥${dish['price'] ?? '0'}',
+                            style: TextStyle(
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFFFF6B35),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        SizedBox(width: 8.w),
+                        Flexible(
+                          flex: 1,
+                          child: _buildStatusChip(
+                            dish['audit_status'] ?? 'draft',
+                            isAvailable: dish['is_available'] ?? true,
+                            stock: dish['stock_count'],
+                          ),
                         ),
                       ],
                     ),
@@ -455,7 +614,7 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
     final config = statusConfig[displayStatus] ?? statusConfig['draft']!;
     
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+      padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 3.h),
       decoration: BoxDecoration(
         color: (config['color'] as Color).withOpacity(0.1),
         borderRadius: BorderRadius.circular(4),
@@ -465,20 +624,24 @@ class _DishListPageState extends State<DishListPage> with SingleTickerProviderSt
         children: [
           Icon(
             config['icon'] as IconData,
-            size: 12.sp,
+            size: 11.sp,
             color: config['color'] as Color,
           ),
-          SizedBox(width: 4.w),
-          Text(
-            config['label'] as String,
-            style: TextStyle(
-              fontSize: 11.sp,
-              color: config['color'] as Color,
-              fontWeight: FontWeight.w500,
+          SizedBox(width: 3.w),
+          Flexible(
+            child: Text(
+              config['label'] as String,
+              style: TextStyle(
+                fontSize: 10.sp,
+                color: config['color'] as Color,
+                fontWeight: FontWeight.w500,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           if (stock != null && stock > 0 && stock < 10) ...[
-            SizedBox(width: 4.w),
+            SizedBox(width: 2.w),
             Text(
               '($stock)',
               style: TextStyle(

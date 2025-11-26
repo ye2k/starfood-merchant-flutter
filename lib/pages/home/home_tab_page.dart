@@ -43,6 +43,7 @@ class _HomeTabPageState extends State<HomeTabPage> {
           _isLoading = false;
         });
         
+        
         // 打印商家信息到控制台
         print('\n' + '='*60);
         print('📊 商家信息加载成功');
@@ -60,12 +61,30 @@ class _HomeTabPageState extends State<HomeTabPage> {
         if (restaurants != null && restaurants.isNotEmpty) {
           for (var i = 0; i < restaurants.length; i++) {
             final restaurant = restaurants[i];
+            
+            // 获取餐厅类型列表
+            final typeNames = restaurant['restaurant_type_names'] as List?;
+            final typesDisplay = typeNames != null && typeNames.isNotEmpty 
+                ? typeNames.join(' + ') 
+                : '未设置类型';
+            
             print('  ${i + 1}. ${restaurant['name']}');
-            print('     类型: ${restaurant['type']}');
+            print('     餐厅分类: $typesDisplay');
             print('     地址: ${restaurant['city']} ${restaurant['district']} ${restaurant['address']}');
             print('     电话: ${restaurant['phone_number']}');
             print('     状态: ${restaurant['status']}');
             print('     角色: ${restaurant['role']}');
+            
+            // 如果有米其林星级，显示出来
+            if (restaurant['michelin_level'] != null && restaurant['michelin_level'] != '') {
+              print('     ⭐ 米其林: ${restaurant['michelin_level']}');
+            }
+            
+            // 如果有传承年份，显示出来
+            if (restaurant['heritage_years'] != null && restaurant['heritage_years'] > 0) {
+              print('     🏛️  传承: ${restaurant['heritage_years']}年');
+            }
+            
             print('');
           }
         } else {
