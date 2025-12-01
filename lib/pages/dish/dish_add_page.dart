@@ -22,36 +22,38 @@ class _DishAddPageState extends State<DishAddPage> {
   final ImagePicker _picker = ImagePicker();
   final CategoryService _categoryService = CategoryService();
   final DishService _dishService = DishService();
-  
+
   // 表单控制器
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _priceController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _tagsController = TextEditingController();
-  
+
   // 图片列表
   final List<File> _images = [];
   final List<String> _imageUrls = [];
-  
+
   // 预制菜状态
   String _prefabStatus = 'no_display';
-  
+
   // 分类
   String? _selectedCategory;
   List<Map<String, dynamic>> _categories = [];
-  
+
   // 是否编辑模式
   bool _isEditMode = false;
-  
+  int? _dishId; // 编辑模式下的菜品ID
+  Map<String, dynamic>? _rejectionInfo; // 驳回信息
+
   bool _isLoading = false;
   bool _loadingCategories = true;
-  
+
   @override
   void initState() {
     super.initState();
     // 加载分类
     _loadCategories();
-    
+
     // 检查是否是编辑模式
     final arguments = Get.arguments;
     if (arguments != null && arguments is Map<String, dynamic>) {
@@ -59,15 +61,15 @@ class _DishAddPageState extends State<DishAddPage> {
       _loadDishData(arguments);
     }
   }
-  
+
   Future<void> _loadCategories() async {
     setState(() {
       _loadingCategories = true;
     });
-    
+
     try {
       print('📋 [添加菜品页] 开始加载分类列表...');
-      
+
       // 检查登录状态
       final isLoggedIn = await AuthHelper.checkLoginStatus(showToast: false);
       if (!isLoggedIn) {
@@ -78,17 +80,17 @@ class _DishAddPageState extends State<DishAddPage> {
         Fluttertoast.showToast(msg: '请先登录');
         return;
       }
-      
+
       // 调用API获取分类列表
       final categories = await _categoryService.getCategories();
-      
+
       print('✅ [添加菜品页] 加载到 ${categories.length} 个分类');
-      
+
       setState(() {
         _categories = categories;
         _loadingCategories = false;
       });
-      
+
       // 如果没有分类，提示用户
       if (categories.isEmpty) {
         Fluttertoast.showToast(
@@ -98,24 +100,24 @@ class _DishAddPageState extends State<DishAddPage> {
       }
     } catch (e) {
       print('❌ [添加菜品页] 加载分类失败: $e');
-      
+
       setState(() {
         _loadingCategories = false;
       });
-      
+
       final errorMsg = e.toString().replaceAll('Exception: ', '');
       Fluttertoast.showToast(
         msg: '❌ $errorMsg',
         toastLength: Toast.LENGTH_LONG,
       );
-      
+
       // 如果是401错误，提示重新登录
       if (errorMsg.contains('登录已过期')) {
         await AuthHelper.handle401Error();
       }
     }
   }
-  
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -124,187 +126,285 @@ class _DishAddPageState extends State<DishAddPage> {
     _tagsController.dispose();
     super.dispose();
   }
-  
+
   void _loadDishData(Map<String, dynamic> dish) {
+    _dishId = dish['id'];
     _nameController.text = dish['name'] ?? '';
     _priceController.text = dish['price']?.toString() ?? '';
     _descriptionController.text = dish['description'] ?? '';
-    _tagsController.text = dish['tags'] ?? '';
+
+    // 处理tags，可能是List或String
+    final tags = dish['tags'];
+    if (tags is List) {
+      _tagsController.text = tags.join(',');
+    } else {
+      _tagsController.text = tags?.toString() ?? '';
+    }
+
     _prefabStatus = dish['prefab_status'] ?? 'no_display';
-    
-    // TODO: 加载图片
+    _selectedCategory = dish['category_id']?.toString();
+
+    // 加载驳回信息
+    if (dish['rejection_info'] != null) {
+      _rejectionInfo = dish['rejection_info'];
+    }
+
+    // 加载已有图片URL
+    final carouselImages = dish['carousel_images'];
+    if (carouselImages is List) {
+      _imageUrls.addAll(carouselImages.map((e) => e.toString()));
+    }
+
+    setState(() {});
   }
-  
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: Text(_isEditMode ? '编辑菜品' : '添加菜品'),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
         elevation: 0,
-        flexibleSpace: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFFFF6B35), Color(0xFFFF8C61)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-        ),
+        scrolledUnderElevation: 0,
         actions: [
-          TextButton.icon(
+          TextButton(
             onPressed: _isLoading ? null : _saveDraft,
-            icon: const Icon(Icons.drafts, color: Colors.white, size: 18),
-            label: const Text('保存草稿', style: TextStyle(color: Colors.white)),
+            child: Text(
+              '保存草稿',
+              style: TextStyle(
+                color: Colors.grey[600],
+                fontSize: 14.sp,
+              ),
+            ),
           ),
         ],
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
-          padding: EdgeInsets.all(16.w),
-          children: [
-            // 菜品图片
-            _buildImageSection(),
-            
-            SizedBox(height: 16.h),
-            
-            // 基本信息
-            _buildBasicInfoSection(),
-            
-            SizedBox(height: 16.h),
-            
-            // 预制菜信息
-            _buildPrefabSection(),
-            
-            SizedBox(height: 24.h),
-            
-            // 提交按钮
-            _buildSubmitButton(),
-            
-            SizedBox(height: 40.h),
-          ],
-        ),
-      ),
-    );
-  }
-  
-  Widget _buildImageSection() {
-    return Card(
-      elevation: 2,
-      shadowColor: Colors.black.withOpacity(0.1),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(20.w),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 标题栏
-            Row(
-              children: [
-                Container(
-                  padding: EdgeInsets.all(8.w),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF2196F3), Color(0xFF42A5F5)],
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.photo_library_outlined,
-                    color: Colors.white,
-                    size: 20.sp,
-                  ),
-                ),
-                SizedBox(width: 12.w),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '菜品图片',
-                      style: TextStyle(
-                        fontSize: 18.sp,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey[800],
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Text(
-                      '建议上传3-5张图片，展示菜品不同角度',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey[500],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            SizedBox(height: 20.h),
-            
-            SizedBox(
-              height: 110.h,
+            Expanded(
               child: ListView(
-                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.zero,
                 children: [
-                  // 已选择的图片
-                  ..._images.map((image) => _buildImageItem(image)),
-                  
-                  // 添加图片按钮
-                  if (_images.length < 5)
-                    GestureDetector(
-                      onTap: _pickImage,
-                      child: Container(
-                        width: 110.w,
-                        height: 110.h,
-                        margin: EdgeInsets.only(right: 12.w),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.grey[50]!,
-                              Colors.grey[100]!,
+                  // 驳回原因警告框（仅编辑模式且有驳回信息时显示）
+                  if (_isEditMode && _rejectionInfo != null)
+                    Container(
+                      margin: EdgeInsets.all(16.w),
+                      padding: EdgeInsets.all(12.w),
+                      decoration: BoxDecoration(
+                        color: Colors.red[50],
+                        border: Border.all(color: Colors.red[200]!),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.warning_rounded,
+                                color: Colors.red[700],
+                                size: 20.sp,
+                              ),
+                              SizedBox(width: 8.w),
+                              Text(
+                                '审核不通过',
+                                style: TextStyle(
+                                  fontSize: 15.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.red[700],
+                                ),
+                              ),
                             ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
                           ),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.grey[200]!,
-                            width: 2,
-                            style: BorderStyle.solid,
+                          SizedBox(height: 8.h),
+                          Text(
+                            _rejectionInfo!['reason'] ?? '请修改后重新提交审核',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.red[900],
+                              height: 1.5,
+                            ),
                           ),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Container(
-                              padding: EdgeInsets.all(12.w),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFF6B35).withOpacity(0.1),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.add_photo_alternate_outlined,
-                                size: 28.sp,
-                                color: const Color(0xFFFF6B35),
-                              ),
-                            ),
-                            SizedBox(height: 8.h),
-                            Text(
-                              '添加图片',
-                              style: TextStyle(
-                                fontSize: 12.sp,
-                                color: Colors.grey[600],
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
+
+                  // 菜品名称
+                  _buildInputRow(
+                    label: '菜品名称',
+                    required: true,
+                    child: TextField(
+                      controller: _nameController,
+                      decoration: InputDecoration(
+                        hintText: '规范命名有利于搜索曝光、顾客选购',
+                        hintStyle:
+                            TextStyle(fontSize: 14.sp, color: Colors.grey[400]),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      style: TextStyle(fontSize: 14.sp, color: Colors.black87),
+                    ),
+                  ),
+
+                  // 菜品分类
+                  _buildInputRow(
+                    label: '菜品分类',
+                    required: true,
+                    child: GestureDetector(
+                      onTap: _showCategoryPicker,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _getSelectedCategoryName(),
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                color: _selectedCategory == null
+                                    ? Colors.grey[400]
+                                    : Colors.black87,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right,
+                              color: Colors.grey[400], size: 20.sp),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // 菜品图片
+                  _buildImageSection(),
+
+                  // 菜品描述
+                  _buildInputRow(
+                    label: '菜品描述',
+                    required: false,
+                    child: TextField(
+                      controller: _descriptionController,
+                      decoration: InputDecoration(
+                        hintText: '15字以内突出商品特点',
+                        hintStyle:
+                            TextStyle(fontSize: 14.sp, color: Colors.grey[400]),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      style: TextStyle(fontSize: 14.sp, color: Colors.black87),
+                      maxLength: 50,
+                      maxLines: 1,
+                      buildCounter: (context,
+                              {required currentLength,
+                              required isFocused,
+                              maxLength}) =>
+                          null,
+                    ),
+                  ),
+
+                  Divider(height: 8.h, thickness: 8.h, color: Colors.grey[100]),
+
+                  // 菜品价格
+                  _buildInputRow(
+                    label: '价格',
+                    required: true,
+                    child: Row(
+                      children: [
+                        Text(
+                          '¥ ',
+                          style: TextStyle(
+                              fontSize: 14.sp, color: const Color(0xFFFF6B35)),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: _priceController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                                decimal: true),
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                  RegExp(r'^\d+\.?\d{0,2}')),
+                            ],
+                            decoration: InputDecoration(
+                              hintText: '请输入',
+                              hintStyle: TextStyle(
+                                  fontSize: 14.sp, color: Colors.grey[400]),
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            style: TextStyle(
+                                fontSize: 14.sp,
+                                color: const Color(0xFFFF6B35)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 菜品标签
+                  _buildInputRow(
+                    label: '标签',
+                    required: false,
+                    child: TextField(
+                      controller: _tagsController,
+                      decoration: InputDecoration(
+                        hintText: '例如：招牌、辣、人气（逗号分隔）',
+                        hintStyle:
+                            TextStyle(fontSize: 14.sp, color: Colors.grey[400]),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                      style: TextStyle(fontSize: 14.sp, color: Colors.black87),
+                    ),
+                  ),
+
+                  Divider(height: 8.h, thickness: 8.h, color: Colors.grey[100]),
+
+                  // 预制菜标识
+                  _buildInputRow(
+                    label: '预制菜标识',
+                    required: false,
+                    child: GestureDetector(
+                      onTap: _showPrefabPicker,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _getPrefabStatusName(),
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right,
+                              color: Colors.grey[400], size: 20.sp),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  SizedBox(height: 100.h),
                 ],
+              ),
+            ),
+
+            // 底部按钮
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 10,
+                    offset: const Offset(0, -2),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                child: _buildSubmitButton(),
               ),
             ),
           ],
@@ -312,36 +412,399 @@ class _DishAddPageState extends State<DishAddPage> {
       ),
     );
   }
-  
-  Widget _buildImageItem(File image) {
+
+  Widget _buildInputRow({
+    required String label,
+    required bool required,
+    required Widget child,
+  }) {
     return Container(
-      width: 110.w,
-      height: 110.h,
-      margin: EdgeInsets.only(right: 12.w),
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
+        border:
+            Border(bottom: BorderSide(color: Colors.grey[200]!, width: 0.5)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 80.w,
+            child: Row(
+              children: [
+                if (required)
+                  Text(
+                    '*',
+                    style: TextStyle(
+                        color: const Color(0xFFFF6B35), fontSize: 14.sp),
+                  ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: child),
+        ],
+      ),
+    );
+  }
+
+  String _getSelectedCategoryName() {
+    if (_selectedCategory == null) return '请选择';
+    final category = _categories.firstWhere(
+      (c) => c['id'].toString() == _selectedCategory,
+      orElse: () => {'name': '请选择'},
+    );
+    return category['name'] as String;
+  }
+
+  String _getPrefabStatusName() {
+    switch (_prefabStatus) {
+      case 'no_display':
+        return '不展示';
+      case 'non_prefab':
+        return '非预制菜';
+      default:
+        return '不展示';
+    }
+  }
+
+  void _showPrefabPicker() {
+    final prefabOptions = [
+      {'value': 'no_display', 'title': '不展示', 'subtitle': '不标注预制菜信息'},
+      {'value': 'non_prefab', 'title': '非预制菜', 'subtitle': '全部现场制作'},
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 标题栏
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const SizedBox(width: 32),
+                    Text(
+                      '预制菜标识',
+                      style: TextStyle(
+                          fontSize: 16.sp, fontWeight: FontWeight.w600),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Icon(Icons.close,
+                          size: 24.sp, color: Colors.grey[600]),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: Colors.grey[200]),
+
+              // 选项列表
+              ...prefabOptions.map((option) {
+                final isSelected = _prefabStatus == option['value'];
+                return InkWell(
+                  onTap: () {
+                    setState(() {
+                      _prefabStatus = option['value'] as String;
+                    });
+                    Navigator.pop(context);
+                  },
+                  child: Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? const Color(0xFFFF6B35).withOpacity(0.05)
+                          : null,
+                      border: Border(
+                          bottom:
+                              BorderSide(color: Colors.grey[100]!, width: 0.5)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                option['title'] as String,
+                                style: TextStyle(
+                                  fontSize: 15.sp,
+                                  color: isSelected
+                                      ? const Color(0xFFFF6B35)
+                                      : Colors.black87,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w500
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                              SizedBox(height: 2.h),
+                              Text(
+                                option['subtitle'] as String,
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  color: Colors.grey[500],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isSelected)
+                          Icon(Icons.check,
+                              color: const Color(0xFFFF6B35), size: 20.sp),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+
+              SizedBox(height: MediaQuery.of(context).padding.bottom + 16.h),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showCategoryPicker() {
+    if (_loadingCategories) {
+      Fluttertoast.showToast(msg: '分类加载中...');
+      return;
+    }
+
+    if (_categories.isEmpty) {
+      Fluttertoast.showToast(msg: '暂无分类，请先创建分类');
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return Container(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.6),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 标题栏
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const SizedBox(width: 32),
+                    Text(
+                      '选择分类',
+                      style: TextStyle(
+                          fontSize: 16.sp, fontWeight: FontWeight.w600),
+                    ),
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Icon(Icons.close,
+                          size: 24.sp, color: Colors.grey[600]),
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: Colors.grey[200]),
+
+              // 分类列表
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: _categories.length,
+                  itemBuilder: (context, index) {
+                    final category = _categories[index];
+                    final isSelected =
+                        _selectedCategory == category['id'].toString();
+
+                    return InkWell(
+                      onTap: () {
+                        setState(() {
+                          _selectedCategory = category['id'].toString();
+                        });
+                        Navigator.pop(context);
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 16.w, vertical: 14.h),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? const Color(0xFFFF6B35).withOpacity(0.05)
+                              : null,
+                          border: Border(
+                              bottom: BorderSide(
+                                  color: Colors.grey[100]!, width: 0.5)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                category['name'] as String,
+                                style: TextStyle(
+                                  fontSize: 15.sp,
+                                  color: isSelected
+                                      ? const Color(0xFFFF6B35)
+                                      : Colors.black87,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w500
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                            if (isSelected)
+                              Icon(Icons.check,
+                                  color: const Color(0xFFFF6B35), size: 20.sp),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              // 管理分类按钮
+              Padding(
+                padding: EdgeInsets.all(16.w),
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.pop(context);
+                    _navigateToCategoryManagement();
+                  },
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.settings_outlined,
+                          size: 18.sp, color: const Color(0xFFFF6B35)),
+                      SizedBox(width: 6.w),
+                      Text(
+                        '管理分类',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: const Color(0xFFFF6B35),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(height: MediaQuery.of(context).padding.bottom),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildImageSection() {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+      decoration: BoxDecoration(
+        border:
+            Border(bottom: BorderSide(color: Colors.grey[200]!, width: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 标题
+          Row(
+            children: [
+              Text(
+                '*',
+                style:
+                    TextStyle(color: const Color(0xFFFF6B35), fontSize: 14.sp),
+              ),
+              Text(
+                '菜品图片',
+                style: TextStyle(fontSize: 14.sp, color: Colors.black87),
+              ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+
+          // 图片列表
+          SizedBox(
+            height: 80.h,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                // 已选择的图片
+                ..._images.map((image) => _buildImageItem(image)),
+
+                // 添加图片按钮（放在最后，5张时隐藏）
+                if (_images.length < 5)
+                  GestureDetector(
+                    onTap: _pickImage,
+                    child: Container(
+                      width: 80.w,
+                      height: 80.h,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[50],
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: Colors.grey[300]!, width: 1),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.add, size: 24.sp, color: Colors.grey[400]),
+                          SizedBox(height: 4.h),
+                          Text(
+                            '上传图片',
+                            style: TextStyle(
+                                fontSize: 10.sp, color: Colors.grey[500]),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildImageItem(File image) {
+    return Container(
+      width: 80.w,
+      height: 80.h,
+      margin: EdgeInsets.only(right: 10.w),
       child: Stack(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(6),
             child: Image.file(
               image,
-              width: 110.w,
-              height: 110.h,
+              width: 80.w,
+              height: 80.h,
               fit: BoxFit.cover,
             ),
           ),
           Positioned(
-            top: 6,
-            right: 6,
+            top: 2,
+            right: 2,
             child: GestureDetector(
               onTap: () {
                 setState(() {
@@ -349,23 +812,14 @@ class _DishAddPageState extends State<DishAddPage> {
                 });
               },
               child: Container(
-                padding: EdgeInsets.all(6.w),
+                padding: EdgeInsets.all(3.w),
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFFF6B35), Color(0xFFFF8C61)],
-                  ),
+                  color: Colors.black.withOpacity(0.5),
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.3),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
                 ),
                 child: Icon(
-                  Icons.close_rounded,
-                  size: 16.sp,
+                  Icons.close,
+                  size: 12.sp,
                   color: Colors.white,
                 ),
               ),
@@ -375,16 +829,15 @@ class _DishAddPageState extends State<DishAddPage> {
       ),
     );
   }
-  
+
   Widget _buildBasicInfoSection() {
-    return Card(
-      elevation: 2,
-      shadowColor: Colors.black.withOpacity(0.1),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Padding(
-        padding: EdgeInsets.all(20.w),
+        padding: EdgeInsets.all(16.w),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -394,14 +847,12 @@ class _DishAddPageState extends State<DishAddPage> {
                 Container(
                   padding: EdgeInsets.all(8.w),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFFF6B35), Color(0xFFFF8C61)],
-                    ),
+                    color: const Color(0xFFFF6B35).withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
                     Icons.restaurant_menu,
-                    color: Colors.white,
+                    color: const Color(0xFFFF6B35),
                     size: 20.sp,
                   ),
                 ),
@@ -409,15 +860,15 @@ class _DishAddPageState extends State<DishAddPage> {
                 Text(
                   '基本信息',
                   style: TextStyle(
-                    fontSize: 18.sp,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey[800],
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
                   ),
                 ),
               ],
             ),
-            SizedBox(height: 24.h),
-            
+            SizedBox(height: 20.h),
+
             // 菜品名称
             _buildStyledTextField(
               controller: _nameController,
@@ -431,9 +882,9 @@ class _DishAddPageState extends State<DishAddPage> {
                 return null;
               },
             ),
-            
+
             SizedBox(height: 20.h),
-            
+
             // 菜品价格
             _buildStyledTextField(
               controller: _priceController,
@@ -441,7 +892,8 @@ class _DishAddPageState extends State<DishAddPage> {
               hint: '请输入价格',
               icon: Icons.payments_outlined,
               suffix: '元',
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
               ],
@@ -456,9 +908,9 @@ class _DishAddPageState extends State<DishAddPage> {
                 return null;
               },
             ),
-            
+
             SizedBox(height: 20.h),
-            
+
             // 菜品分类
             Row(
               children: [
@@ -575,7 +1027,9 @@ class _DishAddPageState extends State<DishAddPage> {
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      onTap: _loadingCategories ? null : _navigateToCategoryManagement,
+                      onTap: _loadingCategories
+                          ? null
+                          : _navigateToCategoryManagement,
                       borderRadius: BorderRadius.circular(12),
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: 16.w),
@@ -589,9 +1043,9 @@ class _DishAddPageState extends State<DishAddPage> {
                 ),
               ],
             ),
-            
+
             SizedBox(height: 20.h),
-            
+
             // 菜品描述
             _buildStyledTextField(
               controller: _descriptionController,
@@ -601,9 +1055,9 @@ class _DishAddPageState extends State<DishAddPage> {
               maxLines: 4,
               maxLength: 200,
             ),
-            
+
             SizedBox(height: 20.h),
-            
+
             // 菜品标签
             _buildStyledTextField(
               controller: _tagsController,
@@ -616,7 +1070,7 @@ class _DishAddPageState extends State<DishAddPage> {
       ),
     );
   }
-  
+
   Widget _buildStyledTextField({
     required TextEditingController controller,
     required String label,
@@ -684,238 +1138,42 @@ class _DishAddPageState extends State<DishAddPage> {
       ),
     );
   }
-  
-  Widget _buildPrefabSection() {
-    return Card(
-      elevation: 2,
-      shadowColor: Colors.black.withOpacity(0.1),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(20.w),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 标题栏
-            Row(
-              children: [
-                Container(
-                  padding: EdgeInsets.all(8.w),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF4CAF50), Color(0xFF66BB6A)],
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.eco_outlined,
-                    color: Colors.white,
-                    size: 20.sp,
-                  ),
-                ),
-                SizedBox(width: 12.w),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '预制菜标识',
-                      style: TextStyle(
-                        fontSize: 18.sp,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey[800],
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Text(
-                      '根据平台规范，需要如实标注菜品状态',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey[500],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            SizedBox(height: 20.h),
-            
-            // 预制菜状态选择
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.grey[50],
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey[200]!),
-              ),
-              child: Column(
-                children: [
-                  _buildPrefabOption(
-                    title: '不展示',
-                    subtitle: '不标注预制菜信息',
-                    value: 'no_display',
-                    icon: Icons.visibility_off_outlined,
-                    isFirst: true,
-                  ),
-                  Divider(height: 1, color: Colors.grey[200]),
-                  _buildPrefabOption(
-                    title: '非预制菜',
-                    subtitle: '全部现场制作',
-                    value: 'non_prefab',
-                    icon: Icons.restaurant_outlined,
-                    isLast: true,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  
-  Widget _buildPrefabOption({
-    required String title,
-    required String subtitle,
-    required String value,
-    required IconData icon,
-    bool isFirst = false,
-    bool isLast = false,
-  }) {
-    final isSelected = _prefabStatus == value;
-    
-    return InkWell(
-      onTap: () {
-        setState(() {
-          _prefabStatus = value;
-        });
-      },
-      borderRadius: BorderRadius.vertical(
-        top: isFirst ? const Radius.circular(12) : Radius.zero,
-        bottom: isLast ? const Radius.circular(12) : Radius.zero,
-      ),
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFFF6B35).withOpacity(0.05) : null,
-          borderRadius: BorderRadius.vertical(
-            top: isFirst ? const Radius.circular(12) : Radius.zero,
-            bottom: isLast ? const Radius.circular(12) : Radius.zero,
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: EdgeInsets.all(8.w),
-              decoration: BoxDecoration(
-                color: isSelected 
-                    ? const Color(0xFFFF6B35).withOpacity(0.1)
-                    : Colors.grey[100],
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                icon,
-                color: isSelected ? const Color(0xFFFF6B35) : Colors.grey[400],
-                size: 20.sp,
-              ),
-            ),
-            SizedBox(width: 12.w),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                      color: isSelected ? const Color(0xFFFF6B35) : Colors.grey[800],
-                    ),
-                  ),
-                  SizedBox(height: 2.h),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: Colors.grey[500],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Radio<String>(
-              value: value,                                                                   
-              groupValue: _prefabStatus,
-              onChanged: (val) {    
-                setState(() {
-                  _prefabStatus = val!;
-                });
-              },
-              activeColor: const Color(0xFFFF6B35),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  
+
   Widget _buildSubmitButton() {
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      height: 56.h,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFFF6B35), Color(0xFFFF8C61)],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFFF6B35).withOpacity(0.4),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
+      child: ElevatedButton(
+        onPressed: _isLoading ? null : _submitForReview,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFFFFD700),
+          foregroundColor: Colors.black87,
+          disabledBackgroundColor: Colors.grey[300],
+          padding: EdgeInsets.symmetric(vertical: 14.h),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
           ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: _isLoading ? null : _submitForReview,
-          borderRadius: BorderRadius.circular(16),
-          child: Center(
-            child: _isLoading
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2.5,
-                    ),
-                  )
-                : Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(
-                        Icons.check_circle_outline,
-                        color: Colors.white,
-                        size: 24,
-                      ),
-                      SizedBox(width: 8.w),
-                      Text(
-                        '提交审核',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
+          elevation: 0,
         ),
+        child: _isLoading
+            ? SizedBox(
+                width: 20.w,
+                height: 20.w,
+                child: const CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.black54,
+                ),
+              )
+            : Text(
+                _isEditMode ? '保存修改' : '确定创建',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
       ),
     );
   }
-  
+
   Future<void> _pickImage() async {
     try {
       final XFile? image = await _picker.pickImage(
@@ -924,7 +1182,7 @@ class _DishAddPageState extends State<DishAddPage> {
         maxHeight: 1920,
         imageQuality: 85,
       );
-      
+
       if (image != null) {
         setState(() {
           _images.add(File(image.path));
@@ -934,51 +1192,67 @@ class _DishAddPageState extends State<DishAddPage> {
       Fluttertoast.showToast(msg: '选择图片失败');
     }
   }
-  
+
   Future<void> _saveDraft() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
-    
+
     setState(() {
       _isLoading = true;
     });
-    
+
     try {
-      print('💾 [添加菜品页] 保存草稿...');
-      
-      // TODO: 上传图片并获取URL（暂时使用空列表）
-      final imageUrls = <String>[];
-      
-      // 创建菜品草稿
-      await _dishService.createDish(
-        name: _nameController.text.trim(),
-        price: double.parse(_priceController.text.trim()),
-        categoryId: _selectedCategory,
-        description: _descriptionController.text.trim(),
-        tags: _tagsController.text.trim(),
-        carouselImages: imageUrls,
-        prefabStatus: _prefabStatus,
-        isDraft: true, // 保存为草稿
-      );
-      
-      Fluttertoast.showToast(
-        msg: '✅ 草稿保存成功',
-        toastLength: Toast.LENGTH_SHORT,
-      );
-      
+      print('💾 [菜品页] 保存草稿...');
+
+      // TODO: 上传图片并获取URL（暂时使用已有图片URL）
+      final imageUrls = List<String>.from(_imageUrls);
+
+      if (_isEditMode && _dishId != null) {
+        // 编辑模式：更新菜品
+        await _dishService.updateDish(
+          dishId: _dishId!,
+          name: _nameController.text.trim(),
+          price: double.parse(_priceController.text.trim()),
+          categoryId: _selectedCategory,
+          description: _descriptionController.text.trim(),
+          tags: _tagsController.text.trim(),
+          carouselImages: imageUrls,
+          prefabStatus: _prefabStatus,
+        );
+        Fluttertoast.showToast(
+          msg: '✅ 菜品保存成功',
+          toastLength: Toast.LENGTH_SHORT,
+        );
+      } else {
+        // 新增模式：创建菜品草稿
+        await _dishService.createDish(
+          name: _nameController.text.trim(),
+          price: double.parse(_priceController.text.trim()),
+          categoryId: _selectedCategory,
+          description: _descriptionController.text.trim(),
+          tags: _tagsController.text.trim(),
+          carouselImages: imageUrls,
+          prefabStatus: _prefabStatus,
+          isDraft: true,
+        );
+        Fluttertoast.showToast(
+          msg: '✅ 草稿保存成功',
+          toastLength: Toast.LENGTH_SHORT,
+        );
+      }
+
       // 返回上一页
       Get.back(result: true);
     } catch (e) {
-      print('❌ [添加菜品页] 保存草稿失败: $e');
-      
+      print('❌ [菜品页] 保存失败: $e');
+
       final errorMsg = e.toString().replaceAll('Exception: ', '');
       Fluttertoast.showToast(
         msg: '❌ $errorMsg',
         toastLength: Toast.LENGTH_LONG,
       );
-      
-      // 如果是401错误，提示重新登录
+
       if (errorMsg.contains('登录已过期')) {
         await AuthHelper.handle401Error();
       }
@@ -988,21 +1262,22 @@ class _DishAddPageState extends State<DishAddPage> {
       });
     }
   }
-  
+
   // 提交菜品审核
   Future<void> _submitForReview() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
-    
-    if (_images.isEmpty) {
+
+    // 检查图片（新上传的或已有的）
+    if (_images.isEmpty && _imageUrls.isEmpty) {
       Fluttertoast.showToast(
         msg: '⚠️ 请至少上传一张菜品图片',
         toastLength: Toast.LENGTH_SHORT,
       );
       return;
     }
-    
+
     if (_selectedCategory == null || _selectedCategory!.isEmpty) {
       Fluttertoast.showToast(
         msg: '⚠️ 请选择菜品分类',
@@ -1010,48 +1285,64 @@ class _DishAddPageState extends State<DishAddPage> {
       );
       return;
     }
-    
+
     setState(() {
       _isLoading = true;
     });
-    
+
     try {
-      print('📤 [添加菜品页] 提交菜品审核...');
-      
-      // TODO: 上传图片并获取URL（暂时使用空列表）
-      final imageUrls = <String>[];
-      
-      // 创建菜品并直接提交审核（isDraft=false）
-      final result = await _dishService.createDish(
-        name: _nameController.text.trim(),
-        price: double.parse(_priceController.text.trim()),
-        categoryId: _selectedCategory,
-        description: _descriptionController.text.trim(),
-        tags: _tagsController.text.trim(),
-        carouselImages: imageUrls,
-        prefabStatus: _prefabStatus,
-        isDraft: false, // 直接提交审核
-      );
-      
-      print('✅ [添加菜品页] 菜品创建并提交审核成功，ID: ${result['id']}');
-      
-      Fluttertoast.showToast(
-        msg: '✅ 提交成功，等待平台审核',
-        toastLength: Toast.LENGTH_LONG,
-      );
-      
+      print('📤 [菜品页] 提交菜品...');
+
+      // TODO: 上传图片并获取URL（暂时使用已有图片URL）
+      final imageUrls = List<String>.from(_imageUrls);
+
+      if (_isEditMode && _dishId != null) {
+        // 编辑模式：更新菜品
+        await _dishService.updateDish(
+          dishId: _dishId!,
+          name: _nameController.text.trim(),
+          price: double.parse(_priceController.text.trim()),
+          categoryId: _selectedCategory,
+          description: _descriptionController.text.trim(),
+          tags: _tagsController.text.trim(),
+          carouselImages: imageUrls,
+          prefabStatus: _prefabStatus,
+        );
+        print('✅ [菜品页] 菜品更新成功，ID: $_dishId');
+        Fluttertoast.showToast(
+          msg: '✅ 保存成功',
+          toastLength: Toast.LENGTH_LONG,
+        );
+      } else {
+        // 新增模式：创建菜品并直接提交审核
+        final result = await _dishService.createDish(
+          name: _nameController.text.trim(),
+          price: double.parse(_priceController.text.trim()),
+          categoryId: _selectedCategory,
+          description: _descriptionController.text.trim(),
+          tags: _tagsController.text.trim(),
+          carouselImages: imageUrls,
+          prefabStatus: _prefabStatus,
+          isDraft: false,
+        );
+        print('✅ [菜品页] 菜品创建并提交审核成功，ID: ${result['id']}');
+        Fluttertoast.showToast(
+          msg: '✅ 提交成功，等待平台审核',
+          toastLength: Toast.LENGTH_LONG,
+        );
+      }
+
       // 返回上一页并刷新列表
       Get.back(result: true);
     } catch (e) {
-      print('❌ [添加菜品页] 提交审核失败: $e');
-      
+      print('❌ [菜品页] 提交失败: $e');
+
       final errorMsg = e.toString().replaceAll('Exception: ', '');
       Fluttertoast.showToast(
         msg: '❌ $errorMsg',
         toastLength: Toast.LENGTH_LONG,
       );
-      
-      // 如果是401错误，提示重新登录
+
       if (errorMsg.contains('登录已过期')) {
         await AuthHelper.handle401Error();
       }
@@ -1061,11 +1352,11 @@ class _DishAddPageState extends State<DishAddPage> {
       });
     }
   }
-  
+
   Future<void> _navigateToCategoryManagement() async {
     // 跳转到分类管理页面
     final result = await Get.to(() => const CategoryManagementPage());
-    
+
     // 从分类管理页面返回后，重新加载分类列表
     if (result != null || mounted) {
       await _loadCategories();

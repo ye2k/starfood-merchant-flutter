@@ -170,4 +170,41 @@ class CategoryService {
       }
     }
   }
+
+  /// 更新分类排序
+  /// [orderData] Map<categoryId, displayOrder>
+  Future<void> updateCategoryOrder(Map<int, int> orderData) async {
+    try {
+      print('📤 [更新分类排序] 准备发送请求...');
+      print('📤 [更新分类排序] 排序数据: $orderData');
+      
+      // 转换为列表格式
+      final List<Map<String, int>> orders = orderData.entries
+          .map((e) => {'id': e.key, 'display_order': e.value})
+          .toList();
+      
+      final response = await _apiService.post(
+        '/merchant/menu-categories/reorder/',
+        data: {'orders': orders},
+      );
+      
+      print('📥 [更新分类排序] 响应状态: ${response.statusCode}');
+      
+      if (response.data['code'] != 200) {
+        throw Exception(response.data['message'] ?? '更新排序失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [更新分类排序] 请求失败: ${e.message}');
+      print('❌ [更新分类排序] 状态码: ${e.response?.statusCode}');
+      
+      if (e.response?.statusCode == 401) {
+        print('🚫 [401错误] Token无效或已过期，需要重新登录');
+        throw Exception('登录已过期，请重新登录');
+      } else if (e.response != null) {
+        throw Exception(e.response!.data['message'] ?? '网络请求失败');
+      } else {
+        throw Exception('网络连接失败，请检查网络设置');
+      }
+    }
+  }
 }

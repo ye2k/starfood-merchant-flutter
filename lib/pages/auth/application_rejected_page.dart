@@ -114,24 +114,34 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
             child: _canUseResetSubmit()
                 ? TextButton.icon(
                     onPressed: _showResetSubmitDialog,
-                    icon: const Icon(Icons.refresh, color: Colors.white, size: 20),
+                    icon: const Icon(Icons.refresh,
+                        color: Colors.white, size: 20),
                     label: const Text(
                       '重置提交',
-                      style: TextStyle(color: Colors.black, fontSize: 14, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                          color: Colors.black,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500),
                     ),
                     style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
                     ),
                   )
                 : TextButton.icon(
                     onPressed: _contactCustomerService,
-                    icon: const Icon(Icons.support_agent, color: Colors.white, size: 20),
+                    icon: const Icon(Icons.support_agent,
+                        color: Colors.white, size: 20),
                     label: const Text(
                       '联系客服',
-                      style: TextStyle(color: Colors.black, fontSize: 14, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                          color: Colors.black,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500),
                     ),
                     style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
                     ),
                   ),
           ),
@@ -433,7 +443,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
               Icon(Icons.note_alt_outlined, color: Colors.orange.shade700),
               const SizedBox(width: 8),
               Text(
-                '审核备注1',
+                '审核备注',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -466,35 +476,72 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
             child: OutlinedButton(
               onPressed: _contactCustomerService,
               style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                side: BorderSide(color: Colors.blue.shade300),
+                padding: const EdgeInsets.symmetric(vertical: 18),
+                side: BorderSide(color: Colors.red.shade300, width: 1.5),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: Text(
-                '联系客服',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.blue.shade700,
-                ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.support_agent,
+                      color: Colors.red.shade600, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    '联系客服',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.red.shade600,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
           const SizedBox(width: 16),
           Expanded(
-            child: ElevatedButton(
-              onPressed: _editApplication,
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                backgroundColor: Colors.blue,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Colors.red.shade400, Colors.red.shade600],
                 ),
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.red.shade300.withOpacity(0.4),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              child: const Text(
-                '修改申请1',
-                style: TextStyle(fontSize: 16),
+              child: ElevatedButton(
+                onPressed: _editApplication,
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  backgroundColor: Colors.transparent,
+                  shadowColor: Colors.transparent,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    Icon(Icons.edit, color: Colors.white, size: 20),
+                    SizedBox(width: 8),
+                    Text(
+                      '修改申请',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -521,7 +568,8 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
   /// 整个申请周期只能使用一次，不管第几次驳回
   bool _canUseResetSubmit() {
     final resetCount = widget.application['reset_submit_count'] ?? 0;
-    print('🔍 [DEBUG] reset_submit_count: $resetCount, 可以使用: ${resetCount < 1}');
+    print(
+        '🔍 [DEBUG] reset_submit_count: $resetCount, 可以使用: ${resetCount < 1}');
     return resetCount < 1;
   }
 
@@ -541,7 +589,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Colors.white, Colors.orange.shade50.withOpacity(0.3)],
+              colors: [Colors.white, Colors.red.shade50.withOpacity(0.3)],
             ),
           ),
           child: Column(
@@ -556,11 +604,11 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Colors.orange.shade400, Colors.orange.shade600],
+                    colors: [Colors.red.shade400, Colors.red.shade600],
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.orange.shade300.withOpacity(0.5),
+                      color: Colors.red.shade300.withOpacity(0.5),
                       blurRadius: 20,
                       offset: const Offset(0, 10),
                     ),
@@ -573,7 +621,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 20),
-              
+
               // 标题
               const Text(
                 '一键重置提交',
@@ -584,7 +632,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              
+
               // 副标题
               Text(
                 '保留信息，重新编辑',
@@ -594,17 +642,17 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               // 特权说明
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.orange.shade100, width: 1.5),
+                  border: Border.all(color: Colors.red.shade100, width: 1.5),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.orange.shade100.withOpacity(0.3),
+                      color: Colors.red.shade100.withOpacity(0.3),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -616,7 +664,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                       Icons.flash_on_rounded,
                       '快速重置',
                       '保留所有已填信息',
-                      Colors.orange.shade600,
+                      Colors.red.shade600,
                     ),
                     const SizedBox(height: 12),
                     _buildFeatureItem(
@@ -636,21 +684,25 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 20),
-              
+
               // 警告提示
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Colors.orange.shade50, Colors.orange.shade100.withOpacity(0.5)],
+                    colors: [
+                      Colors.red.shade50,
+                      Colors.red.shade100.withOpacity(0.5)
+                    ],
                   ),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.orange.shade300, width: 1),
+                  border: Border.all(color: Colors.red.shade300, width: 1),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline_rounded, 
-                      color: Colors.orange.shade700, size: 22),
+                    Icon(Icons.info_outline_rounded,
+                        color: Colors.red.shade700, size: 22),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -658,7 +710,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                         style: TextStyle(
                           fontSize: 13,
                           height: 1.5,
-                          color: Colors.orange.shade800,
+                          color: Colors.red.shade800,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -667,15 +719,17 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               // 按钮
               Row(
                 children: [
                   Expanded(
-                    child: TextButton(
+                    child: OutlinedButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      style: TextButton.styleFrom(
+                      style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 14),
+                        side:
+                            BorderSide(color: Colors.red.shade300, width: 1.5),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -684,24 +738,23 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                         '我再想想',
                         style: TextStyle(
                           fontSize: 15,
-                          color: Colors.grey.shade600,
-                          fontWeight: FontWeight.w500,
+                          color: Colors.red.shade600,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    flex: 2,
                     child: Container(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [Colors.orange.shade400, Colors.orange.shade600],
+                          colors: [Colors.red.shade400, Colors.red.shade600],
                         ),
                         borderRadius: BorderRadius.circular(12),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.orange.shade400.withOpacity(0.4),
+                            color: Colors.red.shade400.withOpacity(0.4),
                             blurRadius: 12,
                             offset: const Offset(0, 6),
                           ),
@@ -723,11 +776,12 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                         child: const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.check_circle_rounded, size: 20),
-                            SizedBox(width: 8),
+                            // Icon(Icons.check_circle_rounded, size: 20),
+                            // SizedBox(width: 8),
                             Text(
                               '立即使用',
                               style: TextStyle(
+                                color: Colors.white,
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -747,7 +801,8 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
   }
 
   /// 特性列表项
-  Widget _buildFeatureItem(IconData icon, String title, String subtitle, Color color) {
+  Widget _buildFeatureItem(
+      IconData icon, String title, String subtitle, Color color) {
     return Row(
       children: [
         Container(
@@ -785,7 +840,6 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
       ],
     );
   }
-
 
   /// 联系客服
   void _contactCustomerService() {
@@ -827,7 +881,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 20),
-              
+
               // 标题
               const Text(
                 '联系客服',
@@ -838,7 +892,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              
+
               // 提示信息
               Text(
                 '您已使用过重置提交功能\n如需帮助，请联系客服',
@@ -850,7 +904,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 20),
-              
+
               // 客服信息卡片
               Container(
                 padding: const EdgeInsets.all(16),
@@ -863,7 +917,8 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.phone, color: Colors.blue.shade700, size: 20),
+                        Icon(Icons.phone,
+                            color: Colors.blue.shade700, size: 20),
                         const SizedBox(width: 8),
                         Text(
                           '客服电话：400-123-4567',
@@ -878,7 +933,8 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        Icon(Icons.access_time, color: Colors.blue.shade700, size: 20),
+                        Icon(Icons.access_time,
+                            color: Colors.blue.shade700, size: 20),
                         const SizedBox(width: 8),
                         Text(
                           '服务时间：9:00 - 18:00',
@@ -894,7 +950,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
                 ),
               ),
               const SizedBox(height: 20),
-              
+
               // 按钮
               Row(
                 children: [
@@ -975,19 +1031,18 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
       // 获取token
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString(ApiConfig.tokenKey) ?? '';
-      
+
       if (token.isEmpty) {
         Navigator.of(context).pop(); // 关闭加载
         Fluttertoast.showToast(msg: '请先登录');
         return;
       }
-      
+
       print('🔍 [DEBUG] Token获取成功，长度: ${token.length}');
 
       final applicationId = widget.application['id'];
       final url = Uri.parse(
-        '${ApiConfig.baseUrl}/platform/merchant-applications/$applicationId/reset_submit/'
-      );
+          '${ApiConfig.baseUrl}/platform/merchant-applications/$applicationId/reset_submit/');
 
       final response = await http.post(
         url,
@@ -1001,14 +1056,14 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(utf8.decode(response.bodyBytes));
-        
+
         if (data['code'] == 200) {
           // 重置成功，直接进入编辑页面
           Fluttertoast.showToast(
             msg: '重置成功！现在可以修改信息了',
             toastLength: Toast.LENGTH_LONG,
           );
-          
+
           // 跳转到编辑页面，所有字段都可以编辑
           Navigator.pushReplacement(
             context,

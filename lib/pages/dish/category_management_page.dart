@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:starfood_merchant/pages/dish/category_sort_page.dart';
 import 'package:starfood_merchant/services/category_service.dart';
 import 'package:starfood_merchant/utils/auth_helper.dart';
 
@@ -72,12 +73,22 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: const Text('分类管理'),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        elevation: 0,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () => _showAddCategoryDialog(),
+          TextButton(
+            onPressed: () => _showMoreOptions(),
+            child: Text(
+              '更多功能',
+              style: TextStyle(
+                fontSize: 14.sp,
+                color: Colors.black87,
+              ),
+            ),
           ),
         ],
       ),
@@ -86,7 +97,135 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
           : _categories.isEmpty
               ? _buildEmptyState()
               : _buildCategoryList(),
+      bottomNavigationBar: _buildBottomBar(),
     );
+  }
+  
+  /// 底部操作栏
+  Widget _buildBottomBar() {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          top: BorderSide(color: Colors.grey[200]!),
+        ),
+      ),
+      child: SafeArea(
+        child: Row(
+          children: [
+            // 分类排序按钮
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _showSortCategories(),
+                icon: Icon(Icons.sort, size: 18.sp),
+                label: Text(
+                  '分类排序',
+                  style: TextStyle(fontSize: 14.sp),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.black87,
+                  side: BorderSide(color: Colors.grey[300]!),
+                  padding: EdgeInsets.symmetric(vertical: 12.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(width: 12.w),
+            // 新建分类按钮
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _showAddCategoryDialog(),
+                icon: Icon(Icons.add_box_outlined, size: 18.sp),
+                label: Text(
+                  '新建分类',
+                  style: TextStyle(fontSize: 14.sp),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.black87,
+                  side: BorderSide(color: Colors.grey[300]!),
+                  padding: EdgeInsets.symmetric(vertical: 12.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  
+  /// 显示更多功能菜单
+  void _showMoreOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  margin: EdgeInsets.symmetric(vertical: 12.h),
+                  width: 40.w,
+                  height: 4.h,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.delete_sweep_outlined),
+                  title: const Text('批量删除'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Fluttertoast.showToast(msg: '批量删除功能开发中');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.refresh),
+                  title: const Text('刷新列表'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _loadCategories();
+                  },
+                ),
+                SizedBox(height: 16.h),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+  
+  /// 显示分类排序
+  void _showSortCategories() async {
+    if (_categories.isEmpty) {
+      Fluttertoast.showToast(msg: '暂无分类可排序');
+      return;
+    }
+    
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CategorySortPage(categories: _categories),
+      ),
+    );
+    
+    // 如果保存成功，刷新列表
+    if (result == true) {
+      await _loadCategories();
+    }
   }
 
   Widget _buildEmptyState() {
@@ -116,83 +255,62 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
   }
 
   Widget _buildCategoryList() {
-    return ListView(
+    return SingleChildScrollView(
       padding: EdgeInsets.all(16.w),
-      children: [
-        Card(
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _categories.length,
-            separatorBuilder: (context, index) => Divider(
-              height: 1,
-              thickness: 1,
-              color: Colors.grey[200],
-            ),
-            itemBuilder: (context, index) {
-              final category = _categories[index];
-              return _buildCategoryItem(category, index);
-            },
-          ),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.grey[50],
+          borderRadius: BorderRadius.circular(12),
         ),
-      ],
+        child: ListView.separated(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          itemCount: _categories.length,
+          separatorBuilder: (context, index) => Divider(
+            height: 1,
+            thickness: 0.5,
+            color: Colors.grey[200],
+            indent: 16.w,
+            endIndent: 16.w,
+          ),
+          itemBuilder: (context, index) {
+            final category = _categories[index];
+            return _buildCategoryItem(category, index);
+          },
+        ),
+      ),
     );
   }
 
   Widget _buildCategoryItem(Map<String, dynamic> category, int index) {
-    // 使用不同的颜色标识不同分类
-    final colors = [
-      const Color(0xFFFF6B35),
-      const Color(0xFF4ECDC4),
-      const Color(0xFF45B7D1),
-      const Color(0xFFF7B731),
-      const Color(0xFF5F27CD),
-      const Color(0xFFEE5A6F),
-      const Color(0xFF00D2D3),
-      const Color(0xFFFF9FF3),
-    ];
-    final color = colors[index % colors.length];
+    final dishCount = category['dish_count'] ?? 0;
+    final subCategoryCount = category['sub_category_count'] ?? 0;
+    
+    // 构建副标题
+    String subtitle = '';
+    if (subCategoryCount > 0) {
+      subtitle = '二级分类$subCategoryCount 商品$dishCount';
+    } else {
+      subtitle = '商品$dishCount';
+    }
     
     return Container(
       key: ValueKey(category['id']),
-      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
       child: Row(
         children: [
-          // 左侧序号标签
-          Container(
-            width: 40.w,
-            height: 40.w,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [color, color.withOpacity(0.7)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: [
-                BoxShadow(
-                  color: color.withOpacity(0.3),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Center(
-              child: Text(
-                '${index + 1}',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+          // 展开箭头（如果有子分类）
+          if (subCategoryCount > 0)
+            Padding(
+              padding: EdgeInsets.only(right: 8.w),
+              child: Icon(
+                Icons.chevron_right,
+                size: 20.sp,
+                color: Colors.grey[400],
               ),
             ),
-          ),
-          SizedBox(width: 14.w),
+          
           // 中间内容
           Expanded(
             child: Column(
@@ -203,50 +321,36 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
                   style: TextStyle(
                     fontSize: 16.sp,
                     fontWeight: FontWeight.w600,
-                    color: Colors.grey[800],
+                    color: Colors.black87,
                   ),
                 ),
-                if (category['description'] != null && category['description'].toString().isNotEmpty)
-                  Padding(
-                    padding: EdgeInsets.only(top: 4.h),
-                    child: Text(
-                      category['description'] as String,
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey[500],
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
                 SizedBox(height: 4.h),
-                Row(
-                  children: [
-                    Icon(Icons.restaurant_menu, size: 14.sp, color: Colors.grey[400]),
-                    SizedBox(width: 4.w),
-                    Text(
-                      '${category['dish_count']} 道菜品',
-                      style: TextStyle(
-                        fontSize: 13.sp,
-                        color: Colors.grey[600],
-                      ),
-                    ),
-                  ],
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 13.sp,
+                    color: Colors.grey[500],
+                  ),
                 ),
               ],
             ),
           ),
-          // 右侧编辑按钮
-          Container(
-            decoration: BoxDecoration(
-              color: Colors.grey[100],
-              borderRadius: BorderRadius.circular(8),
+          
+          // 右侧设置按钮
+          OutlinedButton(
+            onPressed: () => _showCategoryOptions(category),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.black87,
+              side: BorderSide(color: Colors.grey[300]!),
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 6.h),
+              minimumSize: Size.zero,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
-            child: IconButton(
-              icon: Icon(Icons.more_horiz, size: 22.sp, color: Colors.grey[600]),
-              onPressed: () => _showCategoryOptions(category),
-              padding: EdgeInsets.all(8.w),
-              constraints: const BoxConstraints(),
+            child: Text(
+              '设置',
+              style: TextStyle(fontSize: 13.sp),
             ),
           ),
         ],
@@ -302,252 +406,358 @@ class _CategoryManagementPageState extends State<CategoryManagementPage> {
 
   void _showAddCategoryDialog() {
     final TextEditingController nameController = TextEditingController();
-    final TextEditingController descController = TextEditingController();
 
     showDialog(
       context: context,
+      barrierColor: Colors.black54,
       builder: (context) {
-        return AlertDialog(
+        return Dialog(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20.r),
+            borderRadius: BorderRadius.circular(16.r),
           ),
-          title: Row(
-            children: [
-              Container(
-                padding: EdgeInsets.all(8.w),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.add_circle_outline,
-                  color: const Color(0xFFFF6B35),
-                  size: 24.sp,
-                ),
-              ),
-              SizedBox(width: 12.w),
-              const Text(
-                '新建分类',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
+          elevation: 0,
+          backgroundColor: Colors.white,
+          child: Padding(
+            padding: EdgeInsets.all(20.w),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: 8.h),
+                // 标题栏
+                Row(
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(8.w),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF6B35).withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.add,
+                        color: const Color(0xFFFF6B35),
+                        size: 20.sp,
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Text(
+                      '新建分类',
+                      style: TextStyle(
+                        fontSize: 18.sp,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ],
+                ),
+                
+                SizedBox(height: 24.h),
+                
+                // 分类名称输入框
                 TextField(
                   controller: nameController,
                   autofocus: true,
+                  style: TextStyle(fontSize: 15.sp),
                   decoration: InputDecoration(
                     labelText: '分类名称',
+                    labelStyle: TextStyle(
+                      fontSize: 14.sp,
+                      color: const Color(0xFFFF6B35),
+                    ),
                     hintText: '如：热菜、凉菜、主食',
-                    prefixIcon: const Icon(Icons.label_outline),
+                    hintStyle: TextStyle(
+                      fontSize: 14.sp,
+                      color: Colors.grey[400],
+                    ),
+                    prefixIcon: Icon(
+                      Icons.label_outline,
+                      size: 20.sp,
+                      color: Colors.grey[400],
+                    ),
+                    counterText: '',
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 16.w,
+                      vertical: 14.h,
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(
                         color: Color(0xFFFF6B35),
-                        width: 2,
+                        width: 1.5,
                       ),
                     ),
-                    filled: true,
-                    fillColor: Colors.grey[50],
                   ),
                   maxLength: 10,
                 ),
-                SizedBox(height: 16.h),
-                TextField(
-                  controller: descController,
-                  decoration: InputDecoration(
-                    labelText: '分类描述',
-                    hintText: '简单描述这个分类（可选）',
-                    prefixIcon: const Icon(Icons.description_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                
+                // 字数提示
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4.h),
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: nameController,
+                      builder: (context, value, child) {
+                        return Text(
+                          '${value.text.length}/10',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.grey[400],
+                          ),
+                        );
+                      },
                     ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: Color(0xFFFF6B35),
-                        width: 2,
+                  ),
+                ),
+                
+                SizedBox(height: 24.h),
+                
+                // 按钮行
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 20.w,
+                          vertical: 10.h,
+                        ),
+                      ),
+                      child: Text(
+                        '取消',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.grey[600],
+                        ),
                       ),
                     ),
-                    filled: true,
-                    fillColor: Colors.grey[50],
-                  ),
-                  maxLength: 50,
-                  maxLines: 2,
+                    SizedBox(width: 12.w),
+                    ElevatedButton(
+                      onPressed: () async {
+                        final name = nameController.text.trim();
+                        if (name.isEmpty) {
+                          Fluttertoast.showToast(msg: '请输入分类名称');
+                          return;
+                        }
+
+                        Navigator.pop(context);
+                        await _createCategory(name, '', 'restaurant');
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF6B35),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 24.w,
+                          vertical: 10.h,
+                        ),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        '创建',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                '取消',
-                style: TextStyle(color: Colors.grey[600]),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final name = nameController.text.trim();
-                if (name.isEmpty) {
-                  Fluttertoast.showToast(msg: '请输入分类名称');
-                  return;
-                }
-
-                Navigator.pop(context);
-                await _createCategory(name, descController.text.trim(), 'restaurant');
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF6B35),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 12.h),
-                elevation: 0,
-              ),
-              child: const Text(
-                '创建',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
         );
       },
     );
   }
 
-
   void _showEditCategoryDialog(Map<String, dynamic> category) {
     final TextEditingController nameController = TextEditingController(text: category['name']);
-    final TextEditingController descController = TextEditingController(text: category['description'] ?? '');
 
     showDialog(
       context: context,
+      barrierColor: Colors.black54,
       builder: (context) {
-        return AlertDialog(
+        return Dialog(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20.r),
+            borderRadius: BorderRadius.circular(16.r),
           ),
-          title: Row(
-            children: [
-              Container(
-                padding: EdgeInsets.all(8.w),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.edit_outlined,
-                  color: const Color(0xFFFF6B35),
-                  size: 24.sp,
-                ),
-              ),
-              SizedBox(width: 12.w),
-              const Text(
-                '编辑分类',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
+          elevation: 0,
+          backgroundColor: Colors.white,
+          child: Padding(
+            padding: EdgeInsets.all(20.w),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(height: 8.h),
+                // 标题栏
+                Row(
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(8.w),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF6B35).withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.edit_outlined,
+                        color: const Color(0xFFFF6B35),
+                        size: 20.sp,
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Text(
+                      '编辑分类',
+                      style: TextStyle(
+                        fontSize: 18.sp,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ],
+                ),
+                
+                SizedBox(height: 24.h),
+                
+                // 分类名称输入框
                 TextField(
                   controller: nameController,
                   autofocus: true,
+                  style: TextStyle(fontSize: 15.sp),
                   decoration: InputDecoration(
                     labelText: '分类名称',
-                    prefixIcon: const Icon(Icons.label_outline),
+                    labelStyle: TextStyle(
+                      fontSize: 14.sp,
+                      color: const Color(0xFFFF6B35),
+                    ),
+                    hintText: '如：热菜、凉菜、主食',
+                    hintStyle: TextStyle(
+                      fontSize: 14.sp,
+                      color: Colors.grey[400],
+                    ),
+                    prefixIcon: Icon(
+                      Icons.label_outline,
+                      size: 20.sp,
+                      color: Colors.grey[400],
+                    ),
+                    counterText: '',
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 16.w,
+                      vertical: 14.h,
+                    ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
                       borderSide: const BorderSide(
                         color: Color(0xFFFF6B35),
-                        width: 2,
+                        width: 1.5,
                       ),
                     ),
-                    filled: true,
-                    fillColor: Colors.grey[50],
                   ),
                   maxLength: 10,
                 ),
-                SizedBox(height: 16.h),
-                TextField(
-                  controller: descController,
-                  decoration: InputDecoration(
-                    labelText: '分类描述',
-                    hintText: '简单描述这个分类（可选）',
-                    prefixIcon: const Icon(Icons.description_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                
+                // 字数提示
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 4.h),
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: nameController,
+                      builder: (context, value, child) {
+                        return Text(
+                          '${value.text.length}/10',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.grey[400],
+                          ),
+                        );
+                      },
                     ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: Color(0xFFFF6B35),
-                        width: 2,
+                  ),
+                ),
+                
+                SizedBox(height: 24.h),
+                
+                // 按钮行
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 20.w,
+                          vertical: 10.h,
+                        ),
+                      ),
+                      child: Text(
+                        '取消',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.grey[600],
+                        ),
                       ),
                     ),
-                    filled: true,
-                    fillColor: Colors.grey[50],
-                  ),
-                  maxLength: 50,
-                  maxLines: 2,
+                    SizedBox(width: 12.w),
+                    ElevatedButton(
+                      onPressed: () async {
+                        final name = nameController.text.trim();
+                        if (name.isEmpty) {
+                          Fluttertoast.showToast(msg: '请输入分类名称');
+                          return;
+                        }
+
+                        Navigator.pop(context);
+                        await _updateCategory(
+                          category['id'],
+                          name,
+                          '',
+                          'restaurant',
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF6B35),
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 24.w,
+                          vertical: 10.h,
+                        ),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        '保存',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(
-                '取消',
-                style: TextStyle(color: Colors.grey[600]),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final name = nameController.text.trim();
-                if (name.isEmpty) {
-                  Fluttertoast.showToast(msg: '请输入分类名称');
-                  return;
-                }
-
-                Navigator.pop(context);
-                await _updateCategory(
-                  category['id'],
-                  name,
-                  descController.text.trim(),
-                  'restaurant',
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF6B35),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 12.h),
-                elevation: 0,
-              ),
-              child: const Text(
-                '保存',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
         );
       },
     );

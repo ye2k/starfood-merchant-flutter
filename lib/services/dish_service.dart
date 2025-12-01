@@ -5,7 +5,7 @@ class DishService {
   final ApiService _apiService = ApiService();
 
   /// 创建菜品
-  /// 
+  ///
   /// 参数：
   /// - name: 菜品名称（必填）
   /// - price: 价格（必填）
@@ -33,14 +33,14 @@ class DishService {
       print('  - 价格: $price');
       print('  - 分类ID: $categoryId');
       print('  - 是否草稿: $isDraft');
-      
+
       final data = {
         'name': name,
         'price': price,
         'is_draft': isDraft,
         'prefab_status': prefabStatus,
       };
-      
+
       // 添加可选字段
       if (categoryId != null && categoryId.isNotEmpty) {
         data['category_id'] = int.parse(categoryId);
@@ -57,14 +57,14 @@ class DishService {
       if (thumbnailImage != null && thumbnailImage.isNotEmpty) {
         data['thumbnail_image'] = thumbnailImage;
       }
-      
+
       final response = await _apiService.post(
         '/merchant/dishes/',
         data: data,
       );
-      
+
       print('✅ [菜品服务] 创建成功: ${response.data}');
-      
+
       if (response.data['code'] == 200) {
         return response.data['data'];
       } else {
@@ -72,11 +72,11 @@ class DishService {
       }
     } on DioException catch (e) {
       print('❌ [菜品服务] 创建失败: ${e.response?.data}');
-      
+
       if (e.response?.statusCode == 401) {
         throw Exception('登录已过期，请重新登录');
       }
-      
+
       final message = e.response?.data?['message'] ?? '创建失败';
       throw Exception(message);
     } catch (e) {
@@ -86,30 +86,30 @@ class DishService {
   }
 
   /// 提交菜品审核
-  /// 
+  ///
   /// 参数：
   /// - dishId: 菜品ID
   Future<void> submitDishForReview(int dishId) async {
     try {
       print('📤 [菜品服务] 提交菜品审核...');
       print('  - 菜品ID: $dishId');
-      
+
       final response = await _apiService.post(
         '/merchant/dishes/$dishId/submit/',
       );
-      
+
       print('✅ [菜品服务] 提交审核成功: ${response.data}');
-      
+
       if (response.data['code'] != 200) {
         throw Exception(response.data['message'] ?? '提交失败');
       }
     } on DioException catch (e) {
       print('❌ [菜品服务] 提交审核失败: ${e.response?.data}');
-      
+
       if (e.response?.statusCode == 401) {
         throw Exception('登录已过期，请重新登录');
       }
-      
+
       final message = e.response?.data?['message'] ?? '提交失败';
       throw Exception(message);
     } catch (e) {
@@ -119,13 +119,13 @@ class DishService {
   }
 
   /// 获取菜品和分类整合数据（商家端专用）
-  /// 
+  ///
   /// 参数：
   /// - categoryId: 筛选指定分类的菜品（可选）
   /// - status: 筛选状态 (draft/pending/approved/rejected/all，默认all)
   /// - isAvailable: 筛选上下架状态 (true/false/all，默认all)
   /// - keyword: 菜品名称搜索（可选）
-  /// 
+  ///
   /// 返回数据包含：
   /// - categories: 分类列表
   /// - dishes: 菜品列表
@@ -138,9 +138,9 @@ class DishService {
   }) async {
     try {
       print('📦 [菜品服务] 获取菜品和分类整合数据...');
-      
+
       final queryParams = <String, dynamic>{};
-      
+
       if (categoryId != null && categoryId.isNotEmpty) {
         queryParams['category_id'] = categoryId;
       }
@@ -153,14 +153,14 @@ class DishService {
       if (keyword != null && keyword.isNotEmpty) {
         queryParams['keyword'] = keyword;
       }
-      
+
       final response = await _apiService.get(
         '/merchant/dishes-with-categories/',
         params: queryParams,
       );
-      
+
       print('✅ [菜品服务] 获取整合数据成功');
-      
+
       if (response.data['code'] == 200) {
         return response.data['data'];
       } else {
@@ -168,11 +168,11 @@ class DishService {
       }
     } on DioException catch (e) {
       print('❌ [菜品服务] 获取整合数据失败: ${e.response?.data}');
-      
+
       if (e.response?.statusCode == 401) {
         throw Exception('登录已过期，请重新登录');
       }
-      
+
       final message = e.response?.data?['message'] ?? '获取失败';
       throw Exception(message);
     } catch (e) {
@@ -182,7 +182,7 @@ class DishService {
   }
 
   /// 获取菜品列表
-  /// 
+  ///
   /// 参数：
   /// - status: 筛选状态 (draft/pending/approved/rejected/all)
   /// - categoryId: 分类ID
@@ -196,24 +196,24 @@ class DishService {
   }) async {
     try {
       print('📋 [菜品服务] 获取菜品列表...');
-      
+
       final queryParams = {
         'status': status,
         'page': page,
         'page_size': pageSize,
       };
-      
+
       if (categoryId != null && categoryId.isNotEmpty) {
         queryParams['category_id'] = categoryId;
       }
-      
+
       final response = await _apiService.get(
         '/merchant/dishes/',
         params: queryParams,
       );
-      
+
       print('✅ [菜品服务] 获取列表成功');
-      
+
       if (response.data['code'] == 200) {
         return response.data['data'];
       } else {
@@ -221,11 +221,11 @@ class DishService {
       }
     } on DioException catch (e) {
       print('❌ [菜品服务] 获取列表失败: ${e.response?.data}');
-      
+
       if (e.response?.statusCode == 401) {
         throw Exception('登录已过期，请重新登录');
       }
-      
+
       final message = e.response?.data?['message'] ?? '获取失败';
       throw Exception(message);
     } catch (e) {
@@ -249,13 +249,13 @@ class DishService {
     try {
       print('✏️ [菜品服务] 更新菜品...');
       print('  - 菜品ID: $dishId');
-      
+
       final data = {
         'name': name,
         'price': price,
         'prefab_status': prefabStatus,
       };
-      
+
       if (categoryId != null && categoryId.isNotEmpty) {
         data['category_id'] = int.parse(categoryId);
       }
@@ -271,24 +271,24 @@ class DishService {
       if (thumbnailImage != null && thumbnailImage.isNotEmpty) {
         data['thumbnail_image'] = thumbnailImage;
       }
-      
+
       final response = await _apiService.put(
         '/merchant/dishes/$dishId/',
         data: data,
       );
-      
+
       print('✅ [菜品服务] 更新成功');
-      
+
       if (response.data['code'] != 200) {
         throw Exception(response.data['message'] ?? '更新失败');
       }
     } on DioException catch (e) {
       print('❌ [菜品服务] 更新失败: ${e.response?.data}');
-      
+
       if (e.response?.statusCode == 401) {
         throw Exception('登录已过期，请重新登录');
       }
-      
+
       final message = e.response?.data?['message'] ?? '更新失败';
       throw Exception(message);
     } catch (e) {
@@ -302,28 +302,307 @@ class DishService {
     try {
       print('🗑️ [菜品服务] 删除菜品...');
       print('  - 菜品ID: $dishId');
-      
+
       final response = await _apiService.delete(
         '/merchant/dishes/$dishId/',
       );
-      
+
       print('✅ [菜品服务] 删除成功');
-      
+
       if (response.data['code'] != 200) {
         throw Exception(response.data['message'] ?? '删除失败');
       }
     } on DioException catch (e) {
       print('❌ [菜品服务] 删除失败: ${e.response?.data}');
-      
+
       if (e.response?.statusCode == 401) {
         throw Exception('登录已过期，请重新登录');
       }
-      
+
       final message = e.response?.data?['message'] ?? '删除失败';
       throw Exception(message);
     } catch (e) {
       print('❌ [菜品服务] 删除异常: $e');
       throw Exception('删除失败：$e');
+    }
+  }
+
+  /// 切换菜品上下架状态
+  ///
+  /// 参数：
+  /// - dishId: 菜品ID
+  /// - saleStatus: 目标状态 (on_sale/off_shelf)，不传则自动切换
+  ///
+  /// 返回：
+  /// - sale_status: 更新后的状态
+  Future<String> toggleAvailability(int dishId, {String? saleStatus}) async {
+    try {
+      print('🔄 [菜品服务] 切换菜品状态...');
+      print('  - 菜品ID: $dishId');
+      print('  - 目标状态: ${saleStatus ?? "自动切换"}');
+
+      final data = <String, dynamic>{};
+      if (saleStatus != null) {
+        data['sale_status'] = saleStatus;
+      }
+
+      final response = await _apiService.post(
+        '/merchant/dishes/$dishId/toggle-availability/',
+        data: data,
+      );
+
+      print('✅ [菜品服务] 状态切换成功: ${response.data}');
+
+      if (response.data['code'] == 200) {
+        return response.data['data']['sale_status'] ?? 'off_shelf';
+      } else {
+        throw Exception(response.data['message'] ?? '操作失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [菜品服务] 状态切换失败: ${e.response?.data}');
+
+      if (e.response?.statusCode == 401) {
+        throw Exception('登录已过期，请重新登录');
+      }
+
+      final message = e.response?.data?['message'] ?? '操作失败';
+      throw Exception(message);
+    } catch (e) {
+      print('❌ [菜品服务] 状态切换异常: $e');
+      throw Exception('操作失败：$e');
+    }
+  }
+
+  // ==================== 套餐管理 ====================
+
+  /// 获取套餐列表
+  Future<List<Map<String, dynamic>>> getMealSets({String? status}) async {
+    try {
+      print('📋 [套餐服务] 获取套餐列表...');
+
+      String url = '/merchant/meal-sets/';
+      if (status != null && status != 'all') {
+        url += '?status=$status';
+      }
+
+      final response = await _apiService.get(url);
+
+      if (response.data['code'] == 200) {
+        return List<Map<String, dynamic>>.from(response.data['data'] ?? []);
+      } else {
+        throw Exception(response.data['message'] ?? '获取失败');
+      }
+    } catch (e) {
+      print('❌ [套餐服务] 获取列表失败: $e');
+      throw Exception('获取套餐列表失败：$e');
+    }
+  }
+
+  /// 创建套餐
+  Future<Map<String, dynamic>> createMealSet({
+    required String name,
+    required double setPrice,
+    required List<Map<String, dynamic>> dishes,
+    String? description,
+    int servesCount = 2,
+    double? originalPrice,
+    String? coverImage,
+    String? tags,
+    bool isRecommended = false,
+    bool isQuickOrder = true,
+    int? dailyLimit,
+    bool isDraft = false,
+  }) async {
+    try {
+      print('📝 [套餐服务] 创建套餐...');
+      print('  - 名称: $name');
+      print('  - 套餐价: $setPrice');
+      print('  - 菜品数量: ${dishes.length}');
+      print('  - 是否草稿: $isDraft');
+
+      final data = {
+        'name': name,
+        'set_price': setPrice,
+        'dishes': dishes,
+        'serves_count': servesCount,
+        'is_recommended': isRecommended,
+        'is_quick_order': isQuickOrder,
+        'is_draft': isDraft,
+      };
+
+      if (description != null && description.isNotEmpty) {
+        data['description'] = description;
+      }
+      if (originalPrice != null) {
+        data['original_price'] = originalPrice;
+      }
+      if (coverImage != null && coverImage.isNotEmpty) {
+        data['cover_image'] = coverImage;
+      }
+      if (tags != null && tags.isNotEmpty) {
+        data['tags'] = tags;
+      }
+      if (dailyLimit != null) {
+        data['daily_limit'] = dailyLimit;
+      }
+
+      final response = await _apiService.post(
+        '/merchant/meal-sets/',
+        data: data,
+      );
+
+      print('✅ [套餐服务] 创建结果: ${response.data}');
+
+      if (response.data['code'] == 200) {
+        return response.data['data'];
+      } else {
+        throw Exception(response.data['message'] ?? '创建失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [套餐服务] 创建失败: ${e.response?.data}');
+      final message = e.response?.data?['message'] ?? '创建失败';
+      throw Exception(message);
+    } catch (e) {
+      print('❌ [套餐服务] 创建异常: $e');
+      throw Exception('创建失败：$e');
+    }
+  }
+
+  /// 获取套餐详情
+  Future<Map<String, dynamic>> getMealSetDetail(int mealSetId) async {
+    try {
+      final response = await _apiService.get('/merchant/meal-sets/$mealSetId/');
+
+      if (response.data['code'] == 200) {
+        return response.data['data'];
+      } else {
+        throw Exception(response.data['message'] ?? '获取失败');
+      }
+    } catch (e) {
+      print('❌ [套餐服务] 获取详情失败: $e');
+      throw Exception('获取套餐详情失败：$e');
+    }
+  }
+
+  /// 删除套餐
+  Future<void> deleteMealSet(int mealSetId) async {
+    try {
+      final response =
+          await _apiService.delete('/merchant/meal-sets/$mealSetId/');
+
+      if (response.data['code'] != 200) {
+        throw Exception(response.data['message'] ?? '删除失败');
+      }
+    } catch (e) {
+      print('❌ [套餐服务] 删除失败: $e');
+      throw Exception('删除套餐失败：$e');
+    }
+  }
+
+  /// 提交套餐审核
+  Future<void> submitMealSet(int mealSetId) async {
+    try {
+      final response =
+          await _apiService.post('/merchant/meal-sets/$mealSetId/submit/');
+
+      if (response.data['code'] != 200) {
+        throw Exception(response.data['message'] ?? '提交失败');
+      }
+    } catch (e) {
+      print('❌ [套餐服务] 提交审核失败: $e');
+      throw Exception('提交审核失败：$e');
+    }
+  }
+
+  /// 切换套餐上下架状态
+  /// 返回新的 is_active 状态
+  Future<bool> toggleMealSetActive(int mealSetId) async {
+    try {
+      print('🔄 [套餐服务] 切换套餐上下架状态...');
+      print('  - 套餐ID: $mealSetId');
+
+      final response = await _apiService.post(
+        '/merchant/meal-sets/$mealSetId/toggle-active/',
+      );
+
+      print('✅ [套餐服务] 状态切换成功: ${response.data}');
+
+      if (response.data['code'] == 200) {
+        return response.data['data']['is_active'] ?? false;
+      } else {
+        throw Exception(response.data['message'] ?? '操作失败');
+      }
+    } catch (e) {
+      print('❌ [套餐服务] 切换状态失败: $e');
+      throw Exception('操作失败：$e');
+    }
+  }
+
+  /// 更新套餐
+  Future<Map<String, dynamic>> updateMealSet({
+    required int mealSetId,
+    required String name,
+    required double setPrice,
+    required List<Map<String, dynamic>> dishes,
+    String? description,
+    int servesCount = 2,
+    double? originalPrice,
+    String? coverImage,
+    String? tags,
+    bool isRecommended = false,
+    bool isQuickOrder = true,
+    int? dailyLimit,
+  }) async {
+    try {
+      print('📝 [套餐服务] 更新套餐...');
+      print('  - ID: $mealSetId');
+      print('  - 名称: $name');
+      print('  - 套餐价: $setPrice');
+
+      final data = {
+        'name': name,
+        'set_price': setPrice,
+        'dishes': dishes,
+        'serves_count': servesCount,
+        'is_recommended': isRecommended,
+        'is_quick_order': isQuickOrder,
+      };
+
+      if (description != null && description.isNotEmpty) {
+        data['description'] = description;
+      }
+      if (originalPrice != null) {
+        data['original_price'] = originalPrice;
+      }
+      if (coverImage != null && coverImage.isNotEmpty) {
+        data['cover_image'] = coverImage;
+      }
+      if (tags != null && tags.isNotEmpty) {
+        data['tags'] = tags;
+      }
+      if (dailyLimit != null) {
+        data['daily_limit'] = dailyLimit;
+      }
+
+      final response = await _apiService.put(
+        '/merchant/meal-sets/$mealSetId/',
+        data: data,
+      );
+
+      print('✅ [套餐服务] 更新结果: ${response.data}');
+
+      if (response.data['code'] == 200) {
+        return response.data['data'];
+      } else {
+        throw Exception(response.data['message'] ?? '更新失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [套餐服务] 更新失败: ${e.response?.data}');
+      final message = e.response?.data?['message'] ?? '更新失败';
+      throw Exception(message);
+    } catch (e) {
+      print('❌ [套餐服务] 更新异常: $e');
+      throw Exception('更新失败：$e');
     }
   }
 }

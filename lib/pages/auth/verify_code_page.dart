@@ -32,11 +32,11 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
     (index) => FocusNode(),
   );
   final List<String> _previousValues = List.generate(4, (index) => '');
-  
+
   bool _isLoading = false;
   int _countdown = 60;
   Timer? _timer;
-  
+
   String? _phoneNumber;
 
   @override
@@ -45,6 +45,11 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
     // 从路由参数获取手机号
     _phoneNumber = Get.arguments as String?;
     _startCountdown();
+
+    // 🔧 页面加载后自动聚焦到第一个输入框，弹出键盘
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _focusNodes[0].requestFocus();
+    });
   }
 
   @override
@@ -81,7 +86,7 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
 
     try {
       final result = await _authService.sendSmsCode(_phoneNumber!, 'login');
-      
+
       if (result['success']) {
         Fluttertoast.showToast(msg: '验证码已发送');
         _startCountdown();
@@ -96,7 +101,7 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
   // 验证验证码
   Future<void> _verifyCode() async {
     final code = _controllers.map((c) => c.text).join();
-    
+
     if (code.length < 4) {
       Fluttertoast.showToast(msg: '请输入完整的验证码');
       return;
@@ -111,7 +116,7 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
 
     try {
       final result = await _authService.phoneLogin(_phoneNumber!, code);
-      
+
       if (result['success']) {
         Fluttertoast.showToast(msg: '登录成功');
         // 登录成功后检查申请状态
@@ -150,7 +155,7 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(height: 20.h),
-              
+
               // 标题
               Text(
                 '输入验证码2',
@@ -160,9 +165,9 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
                   color: Colors.black87,
                 ),
               ),
-              
+
               SizedBox(height: 12.h),
-              
+
               // 提示文字
               Text(
                 '验证码已发送至 ${_phoneNumber ?? ''}',
@@ -171,9 +176,9 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
                   color: Colors.grey[600],
                 ),
               ),
-              
+
               SizedBox(height: 40.h),
-              
+
               // 验证码输入框
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -181,9 +186,9 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
                   return _buildCodeInput(index);
                 }),
               ),
-              
+
               SizedBox(height: 24.h),
-              
+
               // 重新发送
               Align(
                 alignment: Alignment.centerRight,
@@ -207,9 +212,9 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
                         ),
                       ),
               ),
-              
+
               SizedBox(height: 40.h),
-              
+
               // 确认按钮
               SizedBox(
                 width: double.infinity,
@@ -222,7 +227,8 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
                       borderRadius: BorderRadius.circular(25),
                     ),
                     elevation: 0,
-                    disabledBackgroundColor: const Color(0xFFFF6B35).withOpacity(0.3),
+                    disabledBackgroundColor:
+                        const Color(0xFFFF6B35).withOpacity(0.3),
                   ),
                   child: _isLoading
                       ? const SizedBox(

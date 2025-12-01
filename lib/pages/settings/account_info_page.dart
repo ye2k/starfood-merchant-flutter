@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import '../../services/api_service.dart';
 import '../../config/api_config.dart';
 import '../shop/business_status_page.dart';
+import 'business_qualification_page.dart';
 
 class AccountInfoPage extends StatefulWidget {
   const AccountInfoPage({super.key});
@@ -17,26 +18,26 @@ class AccountInfoPage extends StatefulWidget {
 
 class _AccountInfoPageState extends State<AccountInfoPage> {
   final ApiService _apiService = ApiService();
-  
+
   bool _isLoading = true;
   Map<String, dynamic>? _merchantData;
-  
+
   @override
   void initState() {
     super.initState();
     _loadMerchantInfo();
   }
-  
+
   /// 加载商家信息
   Future<void> _loadMerchantInfo() async {
     try {
       setState(() => _isLoading = true);
-      
+
       final response = await _apiService.post(
         ApiConfig.switchRole,
         data: {'target_role': 'merchant'},
       );
-      
+
       if (response.data['code'] == 200) {
         setState(() {
           _merchantData = response.data['data']['role_data'];
@@ -51,7 +52,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       Fluttertoast.showToast(msg: '加载失败：$e');
     }
   }
-  
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -68,7 +69,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.error_outline, size: 64, color: Colors.grey),
+                      const Icon(Icons.error_outline,
+                          size: 64, color: Colors.grey),
                       SizedBox(height: 16.h),
                       const Text('加载失败'),
                       SizedBox(height: 16.h),
@@ -95,7 +97,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                             ),
                             _buildListTileInCard(
                               title: '经营品类',
-                              trailing: _getMerchantTypeText(_merchantData!['merchant_type']),
+                              trailing: _getMerchantTypeText(
+                                  _merchantData!['merchant_type']),
                               onTap: () {},
                             ),
                             _buildListTileInCard(
@@ -112,8 +115,10 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                             ),
                             _buildListTileInCard(
                               title: '营业状态',
-                              trailing: _getStatusText(_merchantData!['status']),
-                              trailingColor: _getStatusColor(_merchantData!['status']),
+                              trailing:
+                                  _getStatusText(_merchantData!['status']),
+                              trailingColor:
+                                  _getStatusColor(_merchantData!['status']),
                               showDot: true,
                               isLast: true,
                               onTap: () {},
@@ -121,44 +126,33 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                           ],
                         ),
                       ),
-                      
+
                       SizedBox(height: 12.h),
-                      
+
                       // 餐厅详细信息卡片（如果有餐厅）
-                      if (_merchantData!['restaurants'] != null && (_merchantData!['restaurants'] as List).isNotEmpty)
+                      if (_merchantData!['restaurants'] != null &&
+                          (_merchantData!['restaurants'] as List).isNotEmpty)
                         _buildRestaurantInfoCard(),
-                      
+
                       SizedBox(height: 12.h),
-                      
-                      // 营业资质卡片
+
+                      // 营业资质卡片（入口）
                       Container(
                         color: Colors.white,
-                        child: Column(
-                          children: [
-                            _buildListTileInCard(
-                              title: '认证状态',
-                              trailing: _merchantData!['is_verified'] ? '已认证' : '未认证',
-                              trailingColor: _merchantData!['is_verified'] ? Colors.green : Colors.orange,
-                              onTap: () {},
-                            ),
-                            _buildListTileInCard(
-                              title: '营业执照',
-                              trailing: _merchantData!['business_license'] ?? '-',
-                              onTap: () {},
-                            ),
-                            _buildListTileInCard(
-                              title: '法人代表',
-                              trailing: _merchantData!['legal_person'] ?? '-',
-                              onTap: () {},
-                            ),
-                            if (_merchantData!['created_at'] != null)
-                              _buildListTileInCard(
-                                title: '入驻时间',
-                                trailing: _formatDate(_merchantData!['created_at']),
-                                isLast: true,
-                                onTap: () {},
-                              ),
-                          ],
+                        child: _buildListTileInCard(
+                          title: '营业资质',
+                          trailing:
+                              _merchantData!['is_verified'] ? '已认证' : '未认证',
+                          trailingColor: _merchantData!['is_verified']
+                              ? Colors.green
+                              : Colors.orange,
+                          showDot: true,
+                          isLast: true,
+                          onTap: () {
+                            Get.to(() => BusinessQualificationPage(
+                                  merchantData: _merchantData!,
+                                ));
+                          },
                         ),
                       ),
                     ],
@@ -166,7 +160,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                 ),
     );
   }
-  
+
   /// 构建卡片内的列表项（无边距）
   Widget _buildListTileInCard({
     required String title,
@@ -217,7 +211,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                       color: Colors.grey[200],
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Icon(Icons.restaurant, color: Colors.grey[400], size: 24.sp),
+                    child: Icon(Icons.restaurant,
+                        color: Colors.grey[400], size: 24.sp),
                   );
                 },
               ),
@@ -231,7 +226,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                 color: Colors.grey[200],
                 borderRadius: BorderRadius.circular(6),
               ),
-              child: Icon(Icons.restaurant, color: Colors.grey[400], size: 24.sp),
+              child:
+                  Icon(Icons.restaurant, color: Colors.grey[400], size: 24.sp),
             ),
             SizedBox(width: 4.w),
           ],
@@ -255,7 +251,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       onTap: onTap,
     );
   }
-  
+
   /// 构建列表项
   Widget _buildListTile({
     required String title,
@@ -319,7 +315,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                         color: Colors.grey[200],
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Icon(Icons.restaurant, color: Colors.grey[400], size: 24.sp),
+                      child: Icon(Icons.restaurant,
+                          color: Colors.grey[400], size: 24.sp),
                     );
                   },
                 ),
@@ -333,7 +330,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                   color: Colors.grey[200],
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Icon(Icons.restaurant, color: Colors.grey[400], size: 24.sp),
+                child: Icon(Icons.restaurant,
+                    color: Colors.grey[400], size: 24.sp),
               ),
               SizedBox(width: 4.w),
             ],
@@ -360,33 +358,40 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       ),
     );
   }
-  
+
   /// 构建餐厅信息卡片
   Widget _buildRestaurantInfoCard() {
     final restaurants = _merchantData!['restaurants'] as List? ?? [];
     if (restaurants.isEmpty) return SizedBox.shrink();
-    
+
     // 获取第一个餐厅的信息
     final restaurant = restaurants[0];
-    
+
     return Container(
       color: Colors.white,
       child: Column(
         children: [
           _buildListTileInCard(
             title: '门店公告',
-            trailing: '门店公告',
-            onTap: () {},
+            trailing: '设置公告',
+            onTap: () {
+              _showAnnouncementPage(restaurant);
+            },
           ),
           _buildListTileInCard(
             title: '餐厅电话',
-            trailing: restaurant['phone_number'] ?? '-',
-            onTap: () {},
+            trailing: restaurant['phone_number'] ?? '未设置',
+            onTap: () {
+              _showPhoneEditDialog(restaurant);
+            },
           ),
           _buildListTileInCard(
             title: '餐厅地址',
-            trailing: '${restaurant['city'] ?? ''} ${restaurant['district'] ?? ''} ${restaurant['address'] ?? ''}',
-            onTap: () {},
+            trailing:
+                '${restaurant['city'] ?? ''} ${restaurant['district'] ?? ''} ${restaurant['address'] ?? ''}',
+            onTap: () {
+              _showAddressEditPage(restaurant);
+            },
           ),
           _buildListTileInCard(
             title: '营业时间',
@@ -395,18 +400,579 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
               Get.to(() => const BusinessStatusPage());
             },
           ),
-          if (restaurant['is_parking_available'] == true)
-            _buildListTileInCard(
-              title: '配送信息',
-              trailing: '有停车位',
-              isLast: true,
-              onTap: () {},
-            ),
+          // 人均消费
+          _buildListTileInCard(
+            title: '人均消费',
+            trailing: restaurant['average_price'] != null
+                ? '¥${restaurant['average_price']}/人'
+                : '未设置',
+            onTap: () {
+              _showAveragePriceDialog(restaurant);
+            },
+          ),
+          // 官方网址
+          _buildListTileInCard(
+            title: '官方网址',
+            trailing: restaurant['website'] != null &&
+                    restaurant['website'].toString().isNotEmpty
+                ? restaurant['website']
+                : '未设置',
+            onTap: () {
+              _showWebsiteEditDialog(restaurant);
+            },
+          ),
+          // 停车信息
+          _buildListTileInCard(
+            title: '停车信息',
+            trailing: _getParkingInfoText(restaurant),
+            isLast: true,
+            onTap: () {
+              _showParkingEditDialog(restaurant);
+            },
+          ),
         ],
       ),
     );
   }
-  
+
+  /// 获取停车信息显示文本
+  String _getParkingInfoText(Map<String, dynamic> restaurant) {
+    // 处理 is_parking_available 可能是 bool 或 int 的情况
+    final isParking = restaurant['is_parking_available'];
+    final hasParking = (isParking == true || isParking == 1);
+
+    if (!hasParking) {
+      return '无停车位';
+    }
+
+    // 处理 parking_distance 可能是 int 或 String 的情况
+    final distance = restaurant['parking_distance'];
+    if (distance != null) {
+      final distanceValue =
+          distance is int ? distance : int.tryParse(distance.toString());
+      if (distanceValue != null && distanceValue > 0) {
+        return '离停车场${distanceValue}米';
+      }
+    }
+
+    return '有停车位';
+  }
+
+  /// 显示门店公告编辑页面
+  void _showAnnouncementPage(Map<String, dynamic> restaurant) {
+    Fluttertoast.showToast(msg: '门店公告编辑功能开发中');
+    // TODO: 跳转到门店公告编辑页面
+  }
+
+  /// 显示餐厅电话编辑弹窗
+  void _showPhoneEditDialog(Map<String, dynamic> restaurant) {
+    final controller = TextEditingController(
+      text: restaurant['phone_number'] ?? '',
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(20.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 标题
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '餐厅电话',
+                      style: TextStyle(
+                        fontSize: 18.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 20.h),
+                // 输入框
+                TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                    hintText: '请输入餐厅电话',
+                    prefixIcon: const Icon(Icons.phone),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    filled: true,
+                    fillColor: Colors.grey[50],
+                  ),
+                ),
+                SizedBox(height: 20.h),
+                // 保存按钮
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _updateRestaurantField(
+                        restaurant,
+                        'phone_number',
+                        controller.text,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF6B35),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                    child: Text(
+                      '保存',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 显示人均消费编辑弹窗
+  void _showAveragePriceDialog(Map<String, dynamic> restaurant) {
+    final controller = TextEditingController(
+      text: restaurant['average_price']?.toString() ?? '',
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(20.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '人均消费',
+                      style: TextStyle(
+                        fontSize: 18.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 20.h),
+                TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    hintText: '请输入人均消费金额',
+                    prefixIcon: const Icon(Icons.attach_money),
+                    suffixText: '元/人',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    filled: true,
+                    fillColor: Colors.grey[50],
+                  ),
+                ),
+                SizedBox(height: 20.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _updateRestaurantField(
+                        restaurant,
+                        'average_price',
+                        controller.text.isEmpty
+                            ? null
+                            : int.parse(controller.text),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF6B35),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                    child: Text(
+                      '保存',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 显示官方网址编辑弹窗
+  void _showWebsiteEditDialog(Map<String, dynamic> restaurant) {
+    final controller = TextEditingController(
+      text: restaurant['website'] ?? '',
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(20.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '官方网址',
+                      style: TextStyle(
+                        fontSize: 18.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 20.h),
+                TextField(
+                  controller: controller,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    hintText: '请输入官方网址（如：https://www.example.com）',
+                    prefixIcon: const Icon(Icons.language),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    filled: true,
+                    fillColor: Colors.grey[50],
+                  ),
+                ),
+                SizedBox(height: 20.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48.h,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _updateRestaurantField(
+                        restaurant,
+                        'website',
+                        controller.text,
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF6B35),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                    child: Text(
+                      '保存',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 显示停车信息编辑弹窗
+  void _showParkingEditDialog(Map<String, dynamic> restaurant) {
+    // 处理 is_parking_available 可能是 bool 或 int 的情况
+    final isParking = restaurant['is_parking_available'];
+    bool hasParkingValue = (isParking == true || isParking == 1);
+
+    // 处理 parking_distance 可能是 int 或 String 的情况
+    final distance = restaurant['parking_distance'];
+    final controller = TextEditingController(
+      text: distance != null && distance.toString().isNotEmpty
+          ? distance.toString()
+          : '',
+    );
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => Container(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+          ),
+          child: SafeArea(
+            child: Padding(
+              padding: EdgeInsets.all(20.w),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '停车信息',
+                        style: TextStyle(
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 20.h),
+                  // 是否有停车位开关
+                  Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[50],
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(Icons.local_parking, color: Colors.blue),
+                            SizedBox(width: 12.w),
+                            Text(
+                              '是否有停车位',
+                              style: TextStyle(
+                                fontSize: 15.sp,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Switch(
+                          value: hasParkingValue,
+                          onChanged: (value) {
+                            setModalState(() {
+                              hasParkingValue = value;
+                              if (!value) {
+                                controller.clear();
+                              }
+                            });
+                          },
+                          activeColor: const Color(0xFFFF6B35),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // 停车距离输入框（只有开启停车位时才显示）
+                  if (hasParkingValue) ...[
+                    SizedBox(height: 16.h),
+                    TextField(
+                      controller: controller,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: '停车场距离',
+                        hintText: '请输入距离餐厅的距离',
+                        prefixIcon: const Icon(Icons.straighten),
+                        suffixText: '米',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        filled: true,
+                        fillColor: Colors.grey[50],
+                      ),
+                    ),
+                  ],
+                  SizedBox(height: 20.h),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48.h,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _updateParkingInfo(
+                          restaurant,
+                          hasParkingValue,
+                          controller.text.isEmpty
+                              ? null
+                              : int.parse(controller.text),
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF6B35),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                      ),
+                      child: Text(
+                        '保存',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 显示餐厅地址编辑页面
+  void _showAddressEditPage(Map<String, dynamic> restaurant) {
+    Fluttertoast.showToast(msg: '餐厅地址编辑功能开发中');
+    // TODO: 跳转到地址编辑页面（需要地图选择）
+  }
+
+  /// 更新餐厅字段（通用方法）
+  Future<void> _updateRestaurantField(
+    Map<String, dynamic> restaurant,
+    String fieldName,
+    dynamic value,
+  ) async {
+    try {
+      final restaurantId = restaurant['id'];
+      if (restaurantId == null) {
+        Fluttertoast.showToast(msg: '❌ 餐厅ID不存在');
+        return;
+      }
+
+      final response = await _apiService.post(
+        '/restaurant/api/restaurant/update-basic-info/',
+        data: {
+          'restaurant_id': restaurantId,
+          fieldName: value,
+        },
+      );
+
+      if (response.data['success'] == true) {
+        setState(() {
+          restaurant[fieldName] = value;
+        });
+        Fluttertoast.showToast(msg: '✅ 保存成功');
+      } else {
+        Fluttertoast.showToast(
+            msg: '❌ 保存失败：${response.data['message'] ?? '未知错误'}');
+      }
+    } catch (e) {
+      print('更新餐厅信息失败: $e');
+      Fluttertoast.showToast(msg: '❌ 保存失败：$e');
+    }
+  }
+
+  /// 更新停车信息
+  Future<void> _updateParkingInfo(
+    Map<String, dynamic> restaurant,
+    bool hasParking,
+    int? distance,
+  ) async {
+    try {
+      final restaurantId = restaurant['id'];
+      if (restaurantId == null) {
+        Fluttertoast.showToast(msg: '❌ 餐厅ID不存在');
+        return;
+      }
+
+      final response = await _apiService.post(
+        '/restaurant/api/restaurant/update-basic-info/',
+        data: {
+          'restaurant_id': restaurantId,
+          'is_parking_available': hasParking,
+          'parking_distance': distance,
+        },
+      );
+
+      if (response.data['success'] == true) {
+        setState(() {
+          restaurant['is_parking_available'] = hasParking;
+          restaurant['parking_distance'] = distance;
+        });
+        Fluttertoast.showToast(msg: '✅ 保存成功');
+      } else {
+        Fluttertoast.showToast(
+            msg: '❌ 保存失败：${response.data['message'] ?? '未知错误'}');
+      }
+    } catch (e) {
+      print('更新停车信息失败: $e');
+      Fluttertoast.showToast(msg: '❌ 保存失败：$e');
+    }
+  }
+
   /// 获取店铺头像
   String? _getShopAvatar() {
     // 优先使用第一个餐厅的封面图
@@ -421,12 +987,12 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
     // 如果没有餐厅封面图，使用商家头像
     return _merchantData!['avatar'];
   }
-  
+
   /// 获取餐厅类型显示（显示数量）
   String _getRestaurantTypesDisplay() {
     final restaurants = _merchantData!['restaurants'] as List? ?? [];
     final count = restaurants.length;
-    
+
     if (count == 0) {
       return '暂无餐厅';
     } else if (count == 1) {
@@ -438,19 +1004,19 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       return '$count';
     }
   }
-  
+
   /// 格式化日期
   String _formatDate(String? dateStr) {
     if (dateStr == null) return '-';
     try {
       final date = DateTime.parse(dateStr);
       return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')} '
-             '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+          '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
     } catch (e) {
       return dateStr;
     }
   }
-  
+
   /// 获取商家类型文本
   String _getMerchantTypeText(String? type) {
     switch (type) {
@@ -464,7 +1030,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         return type ?? '-';
     }
   }
-  
+
   /// 获取状态文本
   String _getStatusText(String? status) {
     switch (status) {
@@ -480,7 +1046,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         return status ?? '-';
     }
   }
-  
+
   /// 获取状态颜色
   Color _getStatusColor(String? status) {
     switch (status) {
@@ -494,7 +1060,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         return Colors.grey;
     }
   }
-  
+
   /// 获取餐厅状态文本
   String _getRestaurantStatusText(String? status) {
     switch (status) {
@@ -508,7 +1074,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         return status ?? '-';
     }
   }
-  
+
   /// 获取餐厅状态颜色
   Color _getRestaurantStatusColor(String? status) {
     switch (status) {
@@ -522,7 +1088,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         return Colors.grey;
     }
   }
-  
+
   /// 获取餐厅类型名称
   String _getRestaurantTypeName(String? type) {
     switch (type) {
@@ -544,7 +1110,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         return type ?? '-';
     }
   }
-  
+
   /// 获取角色文本
   String _getRoleText(String? role) {
     switch (role) {
@@ -558,16 +1124,16 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         return role ?? '-';
     }
   }
-  
+
   /// 格式化营业时间
   String _formatBusinessHours(dynamic businessHours) {
     if (businessHours == null || businessHours.toString().isEmpty) {
       return '未设置';
     }
-    
+
     try {
       Map<String, dynamic> hours;
-      
+
       // 如果是字符串，尝试解析JSON
       if (businessHours is String) {
         hours = json.decode(businessHours);
@@ -576,20 +1142,22 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       } else {
         return '未设置';
       }
-      
+
       // 简化显示：只显示周一的营业时间作为示例
       if (hours.containsKey('monday')) {
         final mondayHours = hours['monday'];
         if (mondayHours is List && mondayHours.isNotEmpty) {
           final firstSlot = mondayHours[0];
-          if (firstSlot is Map && firstSlot.containsKey('start') && firstSlot.containsKey('end')) {
+          if (firstSlot is Map &&
+              firstSlot.containsKey('start') &&
+              firstSlot.containsKey('end')) {
             return '${firstSlot['start']} - ${firstSlot['end']}';
           }
         } else if (mondayHours == '24hours') {
           return '24小时营业';
         }
       }
-      
+
       return '查看详情';
     } catch (e) {
       print('解析营业时间失败: $e');

@@ -19,25 +19,26 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMixin {
+class _LoginPageState extends State<LoginPage>
+    with SingleTickerProviderStateMixin {
   final AuthService _authService = AuthService();
   final ApiService _apiService = ApiService();
-  
+
   // Tab控制器
   late TabController _tabController;
-  
+
   // 手机验证码登录
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _smsCodeController = TextEditingController();
-  
+
   // 密码登录
   final TextEditingController _usernameController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
-  
+
   bool _isLoading = false;
   bool _obscurePassword = true;
   bool _agreedToTerms = false;
-  
+
   // 验证码倒计时
   int _countdown = 0;
   Timer? _timer;
@@ -47,17 +48,17 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _loadLastPhone();
-    
+
     // 监听手机号输入，实时验证
     _phoneController.addListener(() {
       setState(() {});
     });
-    
+
     // 监听用户名输入
     _usernameController.addListener(() {
       setState(() {});
     });
-    
+
     // 监听密码输入
     _passwordController.addListener(() {
       setState(() {});
@@ -74,7 +75,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
     _timer?.cancel();
     super.dispose();
   }
-  
+
   // 加载上次登录的手机号
   Future<void> _loadLastPhone() async {
     final phone = await _authService.getPhone();
@@ -82,7 +83,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       _phoneController.text = phone;
     }
   }
-  
+
   // 🆕 检查手机号是否为商家
   Future<bool> _checkMerchantPhone(String phone) async {
     try {
@@ -90,7 +91,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
         ApiConfig.checkMerchantPhone,
         data: {'phone': phone},
       );
-      
+
       if (response.data['code'] == 200) {
         return response.data['data']['exists'] == true;
       }
@@ -100,7 +101,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       return false;
     }
   }
-  
+
   // 🆕 显示开店提示对话框
   Future<bool> _showOpenShopDialog() async {
     final result = await Get.dialog<bool>(
@@ -128,7 +129,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 标题
               Text(
                 '该手机号未注册商家',
@@ -139,7 +140,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 ),
               ),
               SizedBox(height: 12.h),
-              
+
               // 内容
               Text(
                 '检测到您的手机号还未注册商家信息\n\n是否立即申请开店？',
@@ -151,7 +152,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 ),
               ),
               SizedBox(height: 24.h),
-              
+
               // 按钮
               Row(
                 children: [
@@ -206,7 +207,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
     );
     return result ?? false;
   }
-  
+
   // 显示协议确认对话框
   Future<bool> _showAgreementDialog() async {
     final agreed = await Get.dialog<bool>(
@@ -233,9 +234,9 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                   color: const Color(0xFFFF6B35),
                 ),
               ),
-              
+
               SizedBox(height: 20.h),
-              
+
               // 标题
               Text(
                 '服务协议',
@@ -245,9 +246,9 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                   color: Colors.black87,
                 ),
               ),
-              
+
               SizedBox(height: 16.h),
-              
+
               // 内容
               RichText(
                 textAlign: TextAlign.center,
@@ -277,9 +278,9 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                   ],
                 ),
               ),
-              
+
               SizedBox(height: 24.h),
-              
+
               // 按钮
               Row(
                 children: [
@@ -337,35 +338,35 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       ),
       barrierDismissible: false,
     );
-    
+
     return agreed ?? false;
   }
-  
+
   // 带协议检查的手机登录（发送验证码并跳转）
   Future<void> _handlePhoneLoginWithAgreementCheck() async {
     final phone = _phoneController.text.trim();
-    
+
     // 如果未勾选协议，弹窗询问
     if (!_agreedToTerms) {
       final agreed = await _showAgreementDialog();
-      
+
       // 如果用户不同意，直接返回
       if (!agreed) {
         return;
       }
-      
+
       // 用户同意，自动勾选协议
       setState(() {
         _agreedToTerms = true;
       });
     }
-    
+
     // 🆕 先检查手机号是否为商家
     setState(() => _isLoading = true);
-    
+
     try {
       final isMerchant = await _checkMerchantPhone(phone);
-      
+
       if (!isMerchant) {
         setState(() => _isLoading = false);
         // 不是商家，显示开店提示
@@ -376,28 +377,36 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
         }
         return;
       }
-      
+
       // 是商家，继续发送验证码
       final result = await _authService.sendSmsCode(phone, 'login');
-      
+
       if (result['success']) {
         // 保存手机号
         await _authService.savePhone(phone);
-        
+
         Fluttertoast.showToast(msg: '验证码已发送');
-        
+
         // 跳转到验证码输入页面
         Get.toNamed(AppRoutes.verifyCode, arguments: phone);
       } else {
         Fluttertoast.showToast(msg: result['message'] ?? '发送失败');
       }
     } catch (e) {
-      Fluttertoast.showToast(msg: '操作失败：$e');
+      // 🔧 处理 429 Too Many Requests 错误
+      String errorMsg = '操作失败';
+      if (e.toString().contains('429') ||
+          e.toString().contains('Too Many Requests')) {
+        errorMsg = '操作过快，请稍后再试';
+      } else {
+        errorMsg = '网络错误，请稍后再试';
+      }
+      Fluttertoast.showToast(msg: errorMsg);
     } finally {
       setState(() => _isLoading = false);
     }
   }
-  
+
   // 带协议检查的密码登录
   Future<void> _handlePasswordLoginWithAgreementCheck() async {
     // 如果已勾选协议，直接执行登录
@@ -405,10 +414,10 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       await _handlePasswordLogin();
       return;
     }
-    
+
     // 如果未勾选协议，弹窗询问
     final agreed = await _showAgreementDialog();
-    
+
     // 如果用户同意，自动勾选协议并执行登录
     if (agreed) {
       setState(() {
@@ -417,27 +426,27 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       await _handlePasswordLogin();
     }
   }
-  
+
   // 发送验证码
   Future<void> _sendSmsCode() async {
     final phone = _phoneController.text.trim();
-    
+
     if (phone.isEmpty) {
       Fluttertoast.showToast(msg: '请输入手机号');
       return;
     }
-    
+
     if (!_isValidPhone(phone)) {
       Fluttertoast.showToast(msg: '请输入正确的手机号');
       return;
     }
-    
+
     setState(() => _isLoading = true);
-    
+
     final result = await _authService.sendSmsCode(phone, 'login');
-    
+
     setState(() => _isLoading = false);
-    
+
     if (result['success']) {
       Fluttertoast.showToast(msg: result['message']);
       _startCountdown();
@@ -445,7 +454,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       Fluttertoast.showToast(msg: result['message']);
     }
   }
-  
+
   // 开始倒计时
   void _startCountdown() {
     setState(() => _countdown = ApiConfig.smsCodeExpireSeconds);
@@ -457,7 +466,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       }
     });
   }
-  
+
   // 手机验证码登录
   Future<void> _handlePhoneLogin() async {
     final phone = _phoneController.text.trim();
@@ -467,7 +476,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       Fluttertoast.showToast(msg: '请输入手机号');
       return;
     }
-    
+
     if (!_isValidPhone(phone)) {
       Fluttertoast.showToast(msg: '请输入正确的手机号');
       return;
@@ -482,7 +491,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
 
     try {
       final result = await _authService.phoneLogin(phone, code);
-      
+
       if (result['success']) {
         Fluttertoast.showToast(msg: '登录成功');
         // 登录成功后检查申请状态
@@ -496,7 +505,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       setState(() => _isLoading = false);
     }
   }
-  
+
   // 密码登录
   Future<void> _handlePasswordLogin() async {
     final username = _usernameController.text.trim();
@@ -516,7 +525,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
 
     try {
       final result = await _authService.login(username, password);
-      
+
       if (result['success']) {
         Fluttertoast.showToast(msg: '登录成功');
         // 登录成功后检查申请状态
@@ -530,7 +539,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       setState(() => _isLoading = false);
     }
   }
-  
+
   // 验证手机号格式
   bool _isValidPhone(String phone) {
     return RegExp(r'^1[3-9]\d{9}$').hasMatch(phone);
@@ -566,7 +575,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 ],
               ),
             ),
-            
+
             // 可滚动内容区域
             Expanded(
               child: SingleChildScrollView(
@@ -575,15 +584,15 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(height: 10.h),
- Container(
-                // color: Colors.green,
-                alignment: Alignment.center,
-                child: Image.asset(
-                  "assets/images/logo.png",
-                  fit: BoxFit.contain,
-                  height: 80.h, // 控制图片高度，调小logo
-                ),
-              ),
+                    Container(
+                      // color: Colors.green,
+                      alignment: Alignment.center,
+                      child: Image.asset(
+                        "assets/images/logo.png",
+                        fit: BoxFit.contain,
+                        height: 80.h, // 控制图片高度，调小logo
+                      ),
+                    ),
                     // 欢迎文案
                     Text(
                       '你好，',
@@ -603,16 +612,16 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                         height: 1.2,
                       ),
                     ),
-                    
+
                     SizedBox(height: 40.h),
-                    
+
                     // 切换登录方式的内容
                     _tabController.index == 0
                         ? _buildPhoneLoginContent()
                         : _buildPasswordLoginContent(),
-                    
+
                     SizedBox(height: 24.h),
-                    
+
                     // 协议勾选
                     Row(
                       children: [
@@ -633,7 +642,8 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                             children: [
                               Text(
                                 '已阅读并同意',
-                                style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                                style: TextStyle(
+                                    fontSize: 12.sp, color: Colors.grey[600]),
                               ),
                               GestureDetector(
                                 onTap: () {
@@ -659,7 +669,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                         ),
                       ],
                     ),
-                    
+
                     SizedBox(height: 40.h),
                   ],
                 ),
@@ -670,7 +680,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       ),
     );
   }
-  
+
   // 手机验证码登录内容
   Widget _buildPhoneLoginContent() {
     return Column(
@@ -696,14 +706,16 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 color: Colors.grey[400],
               ),
               border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
-              suffixIcon: Icon(Icons.keyboard_arrow_down, color: Colors.grey[400]),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+              suffixIcon:
+                  Icon(Icons.keyboard_arrow_down, color: Colors.grey[400]),
             ),
           ),
         ),
-        
+
         SizedBox(height: 12.h),
-        
+
         // 提示文字 - 右对齐
         Align(
           alignment: Alignment.centerRight,
@@ -722,15 +734,15 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
             ),
           ),
         ),
-        
+
         SizedBox(height: 24.h),
-        
+
         // 获取验证码登录按钮
         SizedBox(
           height: 50.h,
           child: ElevatedButton(
-            onPressed: (_isLoading || !_isValidPhone(_phoneController.text)) 
-                ? null 
+            onPressed: (_isLoading || !_isValidPhone(_phoneController.text))
+                ? null
                 : _handlePhoneLoginWithAgreementCheck,
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFFF6B35),
@@ -759,9 +771,9 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                   ),
           ),
         ),
-        
+
         SizedBox(height: 16.h),
-        
+
         // 账号密码登录按钮
         SizedBox(
           height: 50.h,
@@ -790,7 +802,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       ],
     );
   }
-  
+
   // 密码登录内容
   Widget _buildPasswordLoginContent() {
     return Column(
@@ -811,13 +823,14 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 color: Colors.grey[400],
               ),
               border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
             ),
           ),
         ),
-        
+
         SizedBox(height: 12.h),
-        
+
         // 密码输入框
         Container(
           decoration: BoxDecoration(
@@ -834,10 +847,13 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                 color: Colors.grey[400],
               ),
               border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
               suffixIcon: IconButton(
                 icon: Icon(
-                  _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                  _obscurePassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
                   color: Colors.grey[400],
                   size: 20,
                 ),
@@ -848,9 +864,9 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
             ),
           ),
         ),
-        
+
         SizedBox(height: 8.h),
-        
+
         // 忘记账号/密码
         Align(
           alignment: Alignment.centerRight,
@@ -872,17 +888,17 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
             ),
           ),
         ),
-        
+
         SizedBox(height: 16.h),
-        
+
         // 密码登录按钮
         SizedBox(
           height: 50.h,
           child: ElevatedButton(
-            onPressed: (_isLoading || 
-                       _usernameController.text.trim().isEmpty ||
-                       _passwordController.text.isEmpty) 
-                ? null 
+            onPressed: (_isLoading ||
+                    _usernameController.text.trim().isEmpty ||
+                    _passwordController.text.isEmpty)
+                ? null
                 : _handlePasswordLoginWithAgreementCheck,
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFFF6B35),
@@ -911,9 +927,9 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
                   ),
           ),
         ),
-        
+
         SizedBox(height: 16.h),
-        
+
         // 返回验证码登录按钮
         SizedBox(
           height: 50.h,
@@ -942,7 +958,7 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       ],
     );
   }
-  
+
   /// 检查申请状态并跳转到对应页面
   Future<void> _checkApplicationStatus() async {
     try {
@@ -996,12 +1012,12 @@ class _LoginPageState extends State<LoginPage> with SingleTickerProviderStateMix
       Get.offAllNamed(AppRoutes.main);
     }
   }
-  
+
   // 保留原有的方法用于兼容（虽然不再使用）
   Widget _buildPhoneLoginTab() {
     return _buildPhoneLoginContent();
   }
-  
+
   Widget _buildPasswordLoginTab() {
     return _buildPasswordLoginContent();
   }

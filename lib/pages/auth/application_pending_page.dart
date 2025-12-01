@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:starfood_merchant/services/api_service.dart';
-import 'package:starfood_merchant/config/api_config.dart';
 
 /// 审核中页面
 /// 显示申请已提交，等待审核的状态
@@ -18,9 +16,6 @@ class ApplicationPendingPage extends StatefulWidget {
 }
 
 class _ApplicationPendingPageState extends State<ApplicationPendingPage> {
-  final ApiService _apiService = ApiService();
-  bool _isWithdrawing = false;
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -34,35 +29,35 @@ class _ApplicationPendingPageState extends State<ApplicationPendingPage> {
         child: Column(
           children: [
             const SizedBox(height: 40),
-            
+
             // 成功图标
             _buildSuccessIcon(),
-            
+
             const SizedBox(height: 24),
-            
+
             // 提示文字
             _buildStatusText(),
-            
+
             const SizedBox(height: 32),
-            
+
             // 申请信息卡片
             _buildInfoCard(),
-            
+
             const SizedBox(height: 24),
-            
+
             // 审核进度
             _buildProgressTimeline(),
-            
+
             const SizedBox(height: 32),
-            
+
             // 客服信息
             _buildCustomerService(),
-            
+
             const SizedBox(height: 32),
-            
+
             // 操作按钮
             _buildActionButtons(),
-            
+
             const SizedBox(height: 40),
           ],
         ),
@@ -115,8 +110,8 @@ class _ApplicationPendingPageState extends State<ApplicationPendingPage> {
   Widget _buildInfoCard() {
     final submittedTime = widget.application['submitted_time'];
     final timeStr = submittedTime != null
-        ? DateFormat('yyyy-MM-dd HH:mm').format(
-            DateTime.fromMillisecondsSinceEpoch(submittedTime * 1000))
+        ? DateFormat('yyyy-MM-dd HH:mm')
+            .format(DateTime.fromMillisecondsSinceEpoch(submittedTime * 1000))
         : '-';
 
     return Container(
@@ -379,128 +374,28 @@ class _ApplicationPendingPageState extends State<ApplicationPendingPage> {
   Widget _buildActionButtons() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: _isWithdrawing ? null : _showWithdrawConfirmDialog,
-              style: OutlinedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                side: BorderSide(color: Colors.red.shade300),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: _isWithdrawing
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(
-                      '撤回申请',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.red.shade600,
-                      ),
-                    ),
+      child: SizedBox(
+        width: double.infinity,
+        child: ElevatedButton(
+          onPressed: () => Navigator.of(context).pop(),
+          style: ElevatedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            backgroundColor: Colors.red[600],
+            elevation: 2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
             ),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: ElevatedButton(
-              onPressed: () => Navigator.of(context).pop(),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                backgroundColor: Colors.blue,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: const Text(
-                '返回首页',
-                style: TextStyle(fontSize: 16),
-              ),
+          child: const Text(
+            '返回首页',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
             ),
           ),
-        ],
+        ),
       ),
     );
-  }
-
-  /// 显示撤回确认对话框
-  void _showWithdrawConfirmDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('确认撤回'),
-        content: const Text('确定要撤回申请吗？撤回后需要重新填写并提交申请。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              _withdrawApplication();
-            },
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('确认撤回'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 撤回申请
-  Future<void> _withdrawApplication() async {
-    setState(() {
-      _isWithdrawing = true;
-    });
-
-    try {
-      final applicationId = widget.application['id'];
-      final response = await _apiService.post(
-        '${ApiConfig.merchantApplications}/$applicationId/withdraw/',
-      );
-
-      if (response.data['code'] == 200) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('申请已撤回'),
-              backgroundColor: Colors.green,
-            ),
-          );
-          // 返回到首页或申请表单页
-          Navigator.of(context).pop();
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(response.data['message'] ?? '撤回失败'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('撤回失败：$e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isWithdrawing = false;
-        });
-      }
-    }
   }
 }
