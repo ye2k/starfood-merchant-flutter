@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../services/auth_service.dart';
+import '../../services/api_service.dart';
+import '../../config/api_config.dart';
 import '../../routes/app_routes.dart';
 import './account_info_page.dart';
 
@@ -14,9 +16,13 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   final AuthService _authService = AuthService();
+  final ApiService _apiService = ApiService();
   
   // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订
   String _businessStatus = 'booking_only';
+  
+  // 今日营业时间
+  List<Map<String, String>> _todayHours = [];
   
   /// 获取营业状态显示文本
   String get _businessStatusText {
@@ -55,11 +61,95 @@ class _SettingsPageState extends State<SettingsPage> {
   
   /// 加载营业状态
   Future<void> _loadBusinessStatus() async {
-    // TODO: 调用API获取营业状态
-    // 这里暂时使用模拟数据
-    setState(() {
-      _businessStatus = 'booking_only';
-    });
+    try {
+      final response = await _apiService.get(ApiConfig.businessHours);
+      final responseData = response.data;
+      
+      if (responseData is Map && responseData['code'] == 200 && responseData['data'] != null) {
+        final data = responseData['data'];
+        final businessHours = data['businessHours'] as Map?;
+        
+        if (businessHours != null) {
+          // 计算今日营业时间
+          _todayHours = _calculateTodayHours(businessHours);
+          
+          // 根据营业时间判断当前状态
+          setState(() {
+            _businessStatus = _calculateBusinessStatus();
+          });
+        }
+      }
+    } catch (e) {
+      print('加载营业状态失败：$e');
+      // 失败时保持默认状态
+    }
+  }
+  
+  /// 计算今日营业时间
+  List<Map<String, String>> _calculateTodayHours(Map businessHours) {
+    final now = DateTime.now();
+    final weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    final todayKey = weekdays[now.weekday - 1];
+    
+    final todayData = businessHours[todayKey];
+    
+    if (todayData == null) return [];
+    
+    if (todayData == '24hours') {
+      return [{'start': '00:00', 'end': '24:00'}];
+    }
+    
+    if (todayData is List) {
+      return todayData.map<Map<String, String>>((slot) {
+        return {
+          'start': slot['start']?.toString() ?? '00:00',
+          'end': slot['end']?.toString() ?? '00:00',
+        };
+      }).toList();
+    }
+    
+    return [];
+  }
+  
+  /// 计算营业状态
+  String _calculateBusinessStatus() {
+    if (_todayHours.isEmpty) {
+      return 'closed'; // 今日不营业
+    }
+    
+    final now = DateTime.now();
+    final currentTime = now.hour * 60 + now.minute; // 转换为分钟数
+    
+    for (final slot in _todayHours) {
+      final startTime = _timeToMinutes(slot['start']!);
+      final endTime = _timeToMinutes(slot['end']!);
+      
+      // 处理跨夜情况
+      if (startTime <= endTime) {
+        // 正常情况（如12:00-14:00）
+        if (currentTime >= startTime && currentTime <= endTime) {
+          return 'open';
+        }
+      } else {
+        // 跨夜情况（如22:00-06:00）
+        if (currentTime >= startTime || currentTime <= endTime) {
+          return 'open';
+        }
+      }
+    }
+    
+    return 'booking_only'; // 不在营业时间内，仅接受预订
+  }
+  
+  /// 将时间字符串转换为分钟数
+  int _timeToMinutes(String timeStr) {
+    final parts = timeStr.split(':');
+    if (parts.length != 2) return 0;
+    
+    final hours = int.tryParse(parts[0]) ?? 0;
+    final minutes = int.tryParse(parts[1]) ?? 0;
+    
+    return hours * 60 + minutes;
   }
 
   void _handleLogout() {

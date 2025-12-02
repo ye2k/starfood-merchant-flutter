@@ -6,6 +6,8 @@ import '../../routes/app_routes.dart';
 import '../../services/api_service.dart';
 import '../../config/api_config.dart';
 import '../settings/booking_config_display_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 
 class HomeTabPage extends StatefulWidget {
   const HomeTabPage({super.key});
@@ -60,6 +62,22 @@ class _HomeTabPageState extends State<HomeTabPage> {
 
         final restaurants = roleData['restaurants'] as List?;
         if (restaurants != null && restaurants.isNotEmpty) {
+          // 保存第一个餐厅信息到SharedPreferences
+          final firstRestaurant = restaurants[0];
+          final restaurantTypes = firstRestaurant['restaurant_types'] as List?;
+          final restaurantType = (restaurantTypes != null && restaurantTypes.isNotEmpty) 
+              ? restaurantTypes[0] 
+              : 'normal';
+          
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('selected_restaurant', jsonEncode({
+            'id': firstRestaurant['id'],
+            'type': restaurantType,
+            'name': firstRestaurant['name'],
+          }));
+          
+          print('💾 已保存餐厅信息: ID=${firstRestaurant['id']}, Type=$restaurantType, Name=${firstRestaurant['name']}');
+          
           for (var i = 0; i < restaurants.length; i++) {
             final restaurant = restaurants[i];
 
