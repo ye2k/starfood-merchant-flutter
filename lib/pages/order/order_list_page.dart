@@ -12,23 +12,24 @@ class OrderListPage extends StatefulWidget {
   State<OrderListPage> createState() => _OrderListPageState();
 }
 
-class _OrderListPageState extends State<OrderListPage> with SingleTickerProviderStateMixin {
+class _OrderListPageState extends State<OrderListPage>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final ApiService _apiService = ApiService();
-  
+
   // 订单状态类型
   final List<String> _tabLabels = ['全部', '待确认', '已确认', '已完成', '已取消'];
-  
+
   // 加载状态
   bool _isLoading = false;
-  
+
   // 订单数据
   List<Map<String, dynamic>> _allOrders = [];
-  
+
   // 餐厅信息
   String? _restaurantType;
   int? _restaurantId;
-  
+
   // 统计数据
   Map<String, int> _statistics = {
     'total': 0,
@@ -37,32 +38,38 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
     'completed': 0,
     'cancelled': 0,
   };
-  
+
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: _tabLabels.length, vsync: this);
     _loadRestaurantInfo();
   }
-  
+
   @override
   void dispose() {
     _tabController.dispose();
     super.dispose();
   }
-  
+
+  /// 公共方法：刷新订单列表
+  Future<void> refreshOrders() async {
+    await _loadOrders();
+  }
+
   /// 加载餐厅信息
   Future<void> _loadRestaurantInfo() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final restaurantInfoStr = prefs.getString('selected_restaurant');
-      
+
       if (restaurantInfoStr != null) {
         final restaurantInfo = jsonDecode(restaurantInfoStr);
         _restaurantType = restaurantInfo['type'];
         _restaurantId = restaurantInfo['id'];
-        
-        print('📍 当前餐厅：type=$_restaurantType, id=$_restaurantId, name=${restaurantInfo['name']}');
+
+        print(
+            '📍 当前餐厅：type=$_restaurantType, id=$_restaurantId, name=${restaurantInfo['name']}');
         await _loadOrders();
       } else {
         print('⚠️ 未找到餐厅信息，请先进入首页加载商家信息');
@@ -76,20 +83,20 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       print('加载餐厅信息失败: $e');
     }
   }
-  
+
   /// 加载订单列表
   Future<void> _loadOrders() async {
     if (_restaurantType == null || _restaurantId == null) return;
-    
+
     setState(() {
       _isLoading = true;
     });
-    
+
     try {
       print('📡 正在请求订单列表...');
       print('   restaurant_type: $_restaurantType');
       print('   restaurant_id: $_restaurantId');
-      
+
       final response = await _apiService.get(
         ApiConfig.merchantReservations,
         params: {
@@ -99,29 +106,31 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
           'page_size': 100,
         },
       );
-      
+
       print('✅ API响应: ${response.data}');
-      
+
       if (response.data['success'] == true) {
         final data = response.data['data'];
         final orders = List<Map<String, dynamic>>.from(data['orders'] ?? []);
         final stats = Map<String, int>.from(data['statistics'] ?? {});
-        
+
         print('📊 订单数量: ${orders.length}');
         print('📊 统计信息: $stats');
-        
+
         // 打印每个订单的详细信息
         for (var i = 0; i < orders.length && i < 3; i++) {
           final order = orders[i];
           print('\n订单 ${i + 1}:');
           print('  order_id: ${order['order_id']}');
-          print('  customer_name: ${order['customer_name']} (类型: ${order['customer_name'].runtimeType})');
-          print('  customer_phone: ${order['customer_phone']} (类型: ${order['customer_phone'].runtimeType})');
+          print(
+              '  customer_name: ${order['customer_name']} (类型: ${order['customer_name'].runtimeType})');
+          print(
+              '  customer_phone: ${order['customer_phone']} (类型: ${order['customer_phone'].runtimeType})');
           print('  status: ${order['status']}');
           print('  booking_date: ${order['booking_date']}');
           print('  booking_time: ${order['booking_time']}');
         }
-        
+
         setState(() {
           _allOrders = orders;
           _statistics = stats;
@@ -143,7 +152,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       });
     }
   }
-  
+
   /// 根据tab索引过滤订单
   List<Map<String, dynamic>> _getOrdersByStatus(int tabIndex) {
     if (tabIndex == 0) {
@@ -151,19 +160,24 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
     } else if (tabIndex == 1) {
       return _allOrders.where((order) => order['status'] == 'pending').toList();
     } else if (tabIndex == 2) {
-      return _allOrders.where((order) => order['status'] == 'confirmed').toList();
+      return _allOrders
+          .where((order) => order['status'] == 'confirmed')
+          .toList();
     } else if (tabIndex == 3) {
-      return _allOrders.where((order) => order['status'] == 'completed').toList();
+      return _allOrders
+          .where((order) => order['status'] == 'completed')
+          .toList();
     } else {
       // 已取消包含多种取消状态
-      return _allOrders.where((order) => 
-        order['status'] == 'cancelled_by_user' ||
-        order['status'] == 'cancelled_by_merchant' ||
-        order['status'] == 'cancelled_by_system'
-      ).toList();
+      return _allOrders
+          .where((order) =>
+              order['status'] == 'cancelled_by_user' ||
+              order['status'] == 'cancelled_by_merchant' ||
+              order['status'] == 'cancelled_by_system')
+          .toList();
     }
   }
-  
+
   /// 获取订单状态文本和颜色
   Map<String, dynamic> _getStatusInfo(String status) {
     switch (status) {
@@ -181,7 +195,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
         return {'text': '未知', 'color': Colors.grey};
     }
   }
-  
+
   /// 确认订单
   void _confirmOrder(int reservationId, String orderId) {
     showDialog(
@@ -205,7 +219,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       ),
     );
   }
-  
+
   /// 拒绝订单
   void _rejectOrder(int reservationId, String orderId) {
     final reasonController = TextEditingController();
@@ -243,7 +257,8 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                 return;
               }
               Navigator.pop(context);
-              await _updateOrderStatus(reservationId, 'reject', reason: reasonController.text);
+              await _updateOrderStatus(reservationId, 'reject',
+                  reason: reasonController.text);
             },
             child: const Text(
               '确定',
@@ -254,24 +269,25 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       ),
     );
   }
-  
+
   /// 更新订单状态
-  Future<void> _updateOrderStatus(int reservationId, String action, {String? reason}) async {
+  Future<void> _updateOrderStatus(int reservationId, String action,
+      {String? reason}) async {
     try {
       final data = {
         'reservation_id': reservationId,
         'action': action,
       };
-      
+
       if (reason != null) {
         data['reason'] = reason;
       }
-      
+
       final response = await _apiService.post(
         ApiConfig.merchantReservationsUpdate,
         data: data,
       );
-      
+
       if (response.data['success'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(response.data['message'])),
@@ -290,7 +306,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       );
     }
   }
-  
+
   /// 查看订单详情
   void _viewOrderDetail(Map<String, dynamic> order) {
     showModalBottomSheet(
@@ -343,10 +359,12 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                     _buildDetailRow('预约日期', order['booking_date'] ?? ''),
                     _buildDetailRow('预约时间', order['booking_time'] ?? ''),
                     _buildDetailRow('用餐人数', '${order['guest_count'] ?? 0}人'),
-                    _buildDetailRow('订单状态', _getStatusInfo(order['status'] ?? 'pending')['text']),
-                    
+                    _buildDetailRow('订单状态',
+                        _getStatusInfo(order['status'] ?? 'pending')['text']),
+
                     // 菜品列表
-                    if (order['dishes'] != null && (order['dishes'] as List).isNotEmpty) ...[
+                    if (order['dishes'] != null &&
+                        (order['dishes'] as List).isNotEmpty) ...[
                       SizedBox(height: 8.h),
                       Text(
                         '预定菜品',
@@ -357,8 +375,10 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                         ),
                       ),
                       SizedBox(height: 12.h),
-                      ...((order['dishes'] as List).map((dish) => _buildDishItem(dish)).toList()),
-                      
+                      ...((order['dishes'] as List)
+                          .map((dish) => _buildDishItem(dish))
+                          .toList()),
+
                       // 总金额
                       Divider(height: 24.h),
                       Row(
@@ -381,7 +401,8 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                           ),
                         ],
                       ),
-                      if (order['paid_amount'] != null && order['paid_amount'] > 0) ...[
+                      if (order['paid_amount'] != null &&
+                          order['paid_amount'] > 0) ...[
                         SizedBox(height: 8.h),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -406,7 +427,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                       ],
                       SizedBox(height: 16.h),
                     ],
-                    
+
                     if ((order['note'] ?? '').toString().isNotEmpty)
                       _buildDetailRow('备注信息', order['note'] ?? ''),
                     _buildDetailRow('下单时间', order['create_time'] ?? ''),
@@ -419,7 +440,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       ),
     );
   }
-  
+
   Widget _buildDetailRow(String label, String value) {
     return Padding(
       padding: EdgeInsets.only(bottom: 16.h),
@@ -450,7 +471,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       ),
     );
   }
-  
+
   Widget _buildDishItem(Map<String, dynamic> dish) {
     return Container(
       margin: EdgeInsets.only(bottom: 8.h),
@@ -477,7 +498,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
             ),
           ),
           SizedBox(width: 12.w),
-          
+
           // 菜品信息
           Expanded(
             child: Column(
@@ -498,8 +519,10 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                   SizedBox(height: 2.h),
                   Text(
                     [
-                      if ((dish['specifications'] ?? '').toString().isNotEmpty) dish['specifications'],
-                      if ((dish['remarks'] ?? '').toString().isNotEmpty) dish['remarks'],
+                      if ((dish['specifications'] ?? '').toString().isNotEmpty)
+                        dish['specifications'],
+                      if ((dish['remarks'] ?? '').toString().isNotEmpty)
+                        dish['remarks'],
                     ].join(' · '),
                     style: TextStyle(
                       fontSize: 12.sp,
@@ -512,9 +535,9 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
               ],
             ),
           ),
-          
+
           SizedBox(width: 12.w),
-          
+
           // 数量和价格
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -559,22 +582,31 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
           ),
         ),
         centerTitle: true,
-        bottom: TabBar(
-          controller: _tabController,
-          isScrollable: true,
-          labelColor: const Color(0xFFFF6B6B),
-          unselectedLabelColor: Colors.grey[600],
-          labelStyle: TextStyle(
-            fontSize: 15.sp,
-            fontWeight: FontWeight.w600,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TabBar(
+              controller: _tabController,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              padding: EdgeInsets.zero,
+              labelPadding: EdgeInsets.symmetric(horizontal: 16.w),
+              labelColor: const Color(0xFFFF6B6B),
+              unselectedLabelColor: Colors.grey[600],
+              labelStyle: TextStyle(
+                fontSize: 15.sp,
+                fontWeight: FontWeight.w600,
+              ),
+              unselectedLabelStyle: TextStyle(
+                fontSize: 15.sp,
+                fontWeight: FontWeight.normal,
+              ),
+              indicatorColor: const Color(0xFFFF6B6B),
+              indicatorWeight: 3,
+              tabs: _tabLabels.map((label) => Tab(text: label)).toList(),
+            ),
           ),
-          unselectedLabelStyle: TextStyle(
-            fontSize: 15.sp,
-            fontWeight: FontWeight.normal,
-          ),
-          indicatorColor: const Color(0xFFFF6B6B),
-          indicatorWeight: 3,
-          tabs: _tabLabels.map((label) => Tab(text: label)).toList(),
         ),
       ),
       body: TabBarView(
@@ -586,7 +618,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       ),
     );
   }
-  
+
   Widget _buildOrderList(int tabIndex) {
     // 显示加载状态
     if (_isLoading) {
@@ -594,9 +626,9 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
         child: CircularProgressIndicator(),
       );
     }
-    
+
     final orders = _getOrdersByStatus(tabIndex);
-    
+
     if (orders.isEmpty) {
       return Center(
         child: Column(
@@ -619,7 +651,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
         ),
       );
     }
-    
+
     return ListView.builder(
       padding: EdgeInsets.all(12.w),
       itemCount: orders.length,
@@ -629,10 +661,10 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
       },
     );
   }
-  
+
   Widget _buildOrderCard(Map<String, dynamic> order) {
     final statusInfo = _getStatusInfo(order['status'] ?? 'pending');
-    
+
     return Container(
       margin: EdgeInsets.only(bottom: 12.h),
       decoration: BoxDecoration(
@@ -668,7 +700,8 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                   ),
                 ),
                 Container(
-                  padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
                   decoration: BoxDecoration(
                     color: statusInfo['color'].withOpacity(0.1),
                     borderRadius: BorderRadius.circular(12.r),
@@ -685,7 +718,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
               ],
             ),
           ),
-          
+
           // 订单信息
           Padding(
             padding: EdgeInsets.all(16.w),
@@ -695,7 +728,8 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                 // 顾客信息
                 Row(
                   children: [
-                    Icon(Icons.person_outline, size: 20.sp, color: Colors.grey[600]),
+                    Icon(Icons.person_outline,
+                        size: 20.sp, color: Colors.grey[600]),
                     SizedBox(width: 8.w),
                     Text(
                       order['customer_name'] ?? '匿名用户',
@@ -715,13 +749,14 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                     ),
                   ],
                 ),
-                
+
                 SizedBox(height: 12.h),
-                
+
                 // 预约时间
                 Row(
                   children: [
-                    Icon(Icons.access_time, size: 20.sp, color: Colors.grey[600]),
+                    Icon(Icons.access_time,
+                        size: 20.sp, color: Colors.grey[600]),
                     SizedBox(width: 8.w),
                     Text(
                       '${order['booking_date'] ?? ''} ${order['booking_time'] ?? ''}',
@@ -732,13 +767,14 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                     ),
                   ],
                 ),
-                
+
                 SizedBox(height: 12.h),
-                
+
                 // 用餐人数
                 Row(
                   children: [
-                    Icon(Icons.people_outline, size: 20.sp, color: Colors.grey[600]),
+                    Icon(Icons.people_outline,
+                        size: 20.sp, color: Colors.grey[600]),
                     SizedBox(width: 8.w),
                     Text(
                       '${order['guest_count'] ?? 0}人',
@@ -749,61 +785,99 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                     ),
                   ],
                 ),
-                
+
                 // 菜品预览（如果有）
-                if (order['dishes'] != null && (order['dishes'] as List).isNotEmpty) ...[
+                if (order['dishes'] != null &&
+                    (order['dishes'] as List).isNotEmpty) ...[
                   SizedBox(height: 12.h),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 菜品图片缩略图（最多显示3个）
+                      // 菜品列表（最多显示3个）
                       ...(order['dishes'] as List).take(3).map((dish) {
                         return Container(
-                          width: 50.w,
-                          height: 50.w,
-                          margin: EdgeInsets.only(right: 8.w),
-                          decoration: BoxDecoration(
-                            color: Colors.grey[300],
-                            borderRadius: BorderRadius.circular(8.r),
-                          ),
-                          child: Icon(
-                            Icons.restaurant,
-                            size: 24.sp,
-                            color: Colors.grey[600],
+                          width: 60.w,
+                          margin: EdgeInsets.only(right: 12.w),
+                          child: Column(
+                            children: [
+                              // 菜品图标
+                              Container(
+                                width: 50.w,
+                                height: 50.w,
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[300],
+                                  borderRadius: BorderRadius.circular(8.r),
+                                ),
+                                child: Icon(
+                                  Icons.restaurant,
+                                  size: 24.sp,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                              SizedBox(height: 4.h),
+                              // 菜品名称
+                              Text(
+                                dish['dish_name'] ?? '',
+                                style: TextStyle(
+                                  fontSize: 11.sp,
+                                  color: Colors.grey[800],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                              ),
+                              // 数量
+                              Text(
+                                '× ${dish['quantity'] ?? 1} 份',
+                                style: TextStyle(
+                                  fontSize: 10.sp,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                            ],
                           ),
                         );
                       }).toList(),
-                      
-                      // 菜品信息文本
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '共${(order['dishes'] as List).length}道菜',
-                              style: TextStyle(
-                                fontSize: 13.sp,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey[800],
+
+                      // 显示还有更多菜品
+                      if ((order['dishes'] as List).length > 3)
+                        Container(
+                          width: 60.w,
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 50.w,
+                                height: 50.w,
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[200],
+                                  borderRadius: BorderRadius.circular(8.r),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    '+${(order['dishes'] as List).length - 3}',
+                                    style: TextStyle(
+                                      fontSize: 16.sp,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.grey[700],
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                            SizedBox(height: 2.h),
-                            Text(
-                              (order['dishes'] as List).take(2).map((d) => d['dish_name']).join('、') +
-                                  ((order['dishes'] as List).length > 2 ? '...' : ''),
-                              style: TextStyle(
-                                fontSize: 12.sp,
-                                color: Colors.grey[600],
+                              SizedBox(height: 4.h),
+                              Text(
+                                '更多',
+                                style: TextStyle(
+                                  fontSize: 11.sp,
+                                  color: Colors.grey[600],
+                                ),
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ],
-                
+
                 // 备注（如果有）
                 if ((order['note'] ?? '').toString().isNotEmpty) ...[
                   SizedBox(height: 12.h),
@@ -816,7 +890,8 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.note_outlined, size: 16.sp, color: Colors.orange[700]),
+                        Icon(Icons.note_outlined,
+                            size: 16.sp, color: Colors.orange[700]),
                         SizedBox(width: 8.w),
                         Expanded(
                           child: Text(
@@ -834,7 +909,7 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
               ],
             ),
           ),
-          
+
           // 操作按钮
           Container(
             padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
@@ -849,7 +924,8 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(8.r),
                     ),
-                    padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
                   ),
                   child: Text(
                     '查看详情',
@@ -859,18 +935,20 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                     ),
                   ),
                 ),
-                
+
                 // 待确认状态显示操作按钮
                 if (order['status'] == 'pending') ...[
                   SizedBox(width: 8.w),
                   OutlinedButton(
-                    onPressed: () => _rejectOrder(order['id'], order['order_id']),
+                    onPressed: () =>
+                        _rejectOrder(order['id'], order['order_id']),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Color(0xFFFF5252)),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8.r),
                       ),
-                      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
                     ),
                     child: Text(
                       '拒绝',
@@ -882,13 +960,15 @@ class _OrderListPageState extends State<OrderListPage> with SingleTickerProvider
                   ),
                   SizedBox(width: 8.w),
                   ElevatedButton(
-                    onPressed: () => _confirmOrder(order['id'], order['order_id']),
+                    onPressed: () =>
+                        _confirmOrder(order['id'], order['order_id']),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF4CAF50),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8.r),
                       ),
-                      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
                       elevation: 0,
                     ),
                     child: Text(

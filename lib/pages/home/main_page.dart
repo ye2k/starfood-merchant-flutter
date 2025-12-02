@@ -14,14 +14,24 @@ class MainPage extends StatefulWidget {
 
 class _MainPageState extends State<MainPage> {
   int _currentIndex = 0;
-  
-  final List<Widget> _pages = [
-    const HomeTabPage(),
-    const OrderListPage(),
-    const ShopInfoPage(),
-    const DataPage(),
-    const SettingsPage(),
-  ];
+
+  // 订单页面的GlobalKey，用于调用刷新方法
+  final GlobalKey<State<OrderListPage>> _orderPageKey =
+      GlobalKey<State<OrderListPage>>();
+
+  late final List<Widget> _pages;
+
+  @override
+  void initState() {
+    super.initState();
+    _pages = [
+      const HomeTabPage(),
+      OrderListPage(key: _orderPageKey),
+      const ShopInfoPage(),
+      const DataPage(),
+      const SettingsPage(),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +44,15 @@ class _MainPageState extends State<MainPage> {
         currentIndex: _currentIndex,
         onTap: (index) {
           setState(() => _currentIndex = index);
+
+          // 如果点击订单tab，刷新订单数据
+          if (index == 1) {
+            final orderPageState = _orderPageKey.currentState;
+            if (orderPageState != null && orderPageState.mounted) {
+              // 使用dynamic类型来调用refreshOrders方法
+              (orderPageState as dynamic).refreshOrders();
+            }
+          }
         },
         type: BottomNavigationBarType.fixed,
         selectedItemColor: const Color(0xFFFF6B35),

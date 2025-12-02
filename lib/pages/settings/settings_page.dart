@@ -17,13 +17,13 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final AuthService _authService = AuthService();
   final ApiService _apiService = ApiService();
-  
+
   // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订
   String _businessStatus = 'booking_only';
-  
+
   // 今日营业时间
   List<Map<String, String>> _todayHours = [];
-  
+
   /// 获取营业状态显示文本
   String get _businessStatusText {
     switch (_businessStatus) {
@@ -37,7 +37,7 @@ class _SettingsPageState extends State<SettingsPage> {
         return '未知';
     }
   }
-  
+
   /// 获取营业状态颜色
   Color get _businessStatusColor {
     switch (_businessStatus) {
@@ -58,21 +58,23 @@ class _SettingsPageState extends State<SettingsPage> {
     // TODO: 从API获取当前营业状态
     _loadBusinessStatus();
   }
-  
+
   /// 加载营业状态
   Future<void> _loadBusinessStatus() async {
     try {
       final response = await _apiService.get(ApiConfig.businessHours);
       final responseData = response.data;
-      
-      if (responseData is Map && responseData['code'] == 200 && responseData['data'] != null) {
+
+      if (responseData is Map &&
+          responseData['code'] == 200 &&
+          responseData['data'] != null) {
         final data = responseData['data'];
         final businessHours = data['businessHours'] as Map?;
-        
+
         if (businessHours != null) {
           // 计算今日营业时间
           _todayHours = _calculateTodayHours(businessHours);
-          
+
           // 根据营业时间判断当前状态
           setState(() {
             _businessStatus = _calculateBusinessStatus();
@@ -84,21 +86,31 @@ class _SettingsPageState extends State<SettingsPage> {
       // 失败时保持默认状态
     }
   }
-  
+
   /// 计算今日营业时间
   List<Map<String, String>> _calculateTodayHours(Map businessHours) {
     final now = DateTime.now();
-    final weekdays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+    final weekdays = [
+      'monday',
+      'tuesday',
+      'wednesday',
+      'thursday',
+      'friday',
+      'saturday',
+      'sunday'
+    ];
     final todayKey = weekdays[now.weekday - 1];
-    
+
     final todayData = businessHours[todayKey];
-    
+
     if (todayData == null) return [];
-    
+
     if (todayData == '24hours') {
-      return [{'start': '00:00', 'end': '24:00'}];
+      return [
+        {'start': '00:00', 'end': '24:00'}
+      ];
     }
-    
+
     if (todayData is List) {
       return todayData.map<Map<String, String>>((slot) {
         return {
@@ -107,23 +119,23 @@ class _SettingsPageState extends State<SettingsPage> {
         };
       }).toList();
     }
-    
+
     return [];
   }
-  
+
   /// 计算营业状态
   String _calculateBusinessStatus() {
     if (_todayHours.isEmpty) {
       return 'closed'; // 今日不营业
     }
-    
+
     final now = DateTime.now();
     final currentTime = now.hour * 60 + now.minute; // 转换为分钟数
-    
+
     for (final slot in _todayHours) {
       final startTime = _timeToMinutes(slot['start']!);
       final endTime = _timeToMinutes(slot['end']!);
-      
+
       // 处理跨夜情况
       if (startTime <= endTime) {
         // 正常情况（如12:00-14:00）
@@ -137,45 +149,168 @@ class _SettingsPageState extends State<SettingsPage> {
         }
       }
     }
-    
+
     return 'booking_only'; // 不在营业时间内，仅接受预订
   }
-  
+
   /// 将时间字符串转换为分钟数
   int _timeToMinutes(String timeStr) {
     final parts = timeStr.split(':');
     if (parts.length != 2) return 0;
-    
+
     final hours = int.tryParse(parts[0]) ?? 0;
     final minutes = int.tryParse(parts[1]) ?? 0;
-    
+
     return hours * 60 + minutes;
   }
 
   void _handleLogout() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('确认退出'),
-        content: const Text('确定要退出登录吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              await _authService.logout();
-              Fluttertoast.showToast(msg: '已退出登录');
-              Get.offAllNamed(AppRoutes.login);
-            },
-            child: const Text(
-              '确定',
-              style: TextStyle(color: Colors.red),
+      barrierDismissible: true,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        elevation: 10,
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white,
+                Colors.grey.shade50,
+              ],
             ),
           ),
-        ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 图标
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.logout_rounded,
+                  size: 48,
+                  color: Colors.red.shade400,
+                ),
+              ),
+              const SizedBox(height: 20),
+
+              // 标题
+              const Text(
+                '确认退出',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF2D3748),
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              // 内容
+              Text(
+                '确定要退出登录吗？',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 15,
+                  color: Colors.grey.shade600,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 28),
+
+              // 按钮组
+              Row(
+                children: [
+                  // 取消按钮
+                  Expanded(
+                    child: Container(
+                      height: 48,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.grey.shade300,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => Navigator.pop(context),
+                          child: Center(
+                            child: Text(
+                              '取消',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey.shade700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+
+                  // 确定按钮
+                  Expanded(
+                    child: Container(
+                      height: 48,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.red.shade400,
+                            Colors.red.shade600,
+                          ],
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.red.shade200,
+                            blurRadius: 8,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () async {
+                            Navigator.pop(context);
+                            await _authService.logout();
+                            Fluttertoast.showToast(msg: '已退出登录');
+                            Get.offAllNamed(AppRoutes.login);
+                          },
+                          child: const Center(
+                            child: Text(
+                              '确定',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
