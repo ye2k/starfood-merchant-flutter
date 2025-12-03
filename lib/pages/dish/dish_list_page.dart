@@ -14,7 +14,7 @@ class DishListPage extends StatefulWidget {
   State<DishListPage> createState() => _DishListPageState();
 }
 
-class _DishListPageState extends State<DishListPage>
+class _DishListPageState extends State  <DishListPage>
     with TickerProviderStateMixin {
   // 一级Tab: 菜品/套餐
   late TabController _mainTabController;

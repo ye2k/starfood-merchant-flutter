@@ -1,8 +1,8 @@
 class ApiConfig {
   // 基础URL - 根据环境切换
   // static const String baseUrl = 'http://127.0.0.1:8000';
-  // static const baseUrl = 'http://192.168.1.12:8002/api/v1';
-  static const baseUrl = 'http://192.168.1.102:8002/api/v1';
+  static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+//   static const baseUrl = 'http://192.168.1.102:8002/api/v1';
 
   // 认证相关API - 复用用户端接口
   static const String merchantLogin = '/user/login/'; // 密码登录
@@ -34,6 +34,10 @@ class ApiConfig {
       '/restaurant/api/merchant/reservations/'; // 商家订单列表
   static const String merchantReservationsUpdate =
       '/restaurant/api/merchant/reservations/update/'; // 更新订单状态
+  static const String merchantDishesMenu =
+      '/restaurant/unified_menu/'; // 获取餐厅菜品列表
+  static const String merchantAddDishes =
+      '/restaurant/api/merchant/reservations/add-dishes/'; // 添加菜品
 
   // 业务相关API
   static const String orderList = '/platform_admin/orders/';

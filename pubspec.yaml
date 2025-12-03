@@ -49,6 +49,9 @@ dependencies:
   
   # 权限
   permission_handler: ^10.2.0
+  
+  # 电话拨打
+  url_launcher: ^6.1.10
 
 dev_dependencies:
   flutter_test:
