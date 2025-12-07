@@ -7,6 +7,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:starfood_merchant/services/api_service.dart';
 import 'package:starfood_merchant/config/api_config.dart';
+import 'package:starfood_merchant/pages/common/map_location_picker_page.dart';
 
 class ShopInfoFormPage extends StatefulWidget {
   final bool isEdit; // 是否编辑模式
@@ -39,6 +40,10 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   // 第一步：店铺基本信息
   final TextEditingController _shopNameController = TextEditingController();
   final TextEditingController _shopAddressController = TextEditingController();
+  double? _shopLatitude; // 店铺纬度
+  double? _shopLongitude; // 店铺经度
+  String? _shopCity; // 店铺所在城市
+  String? _shopDistrict; // 店铺所在区
   final TextEditingController _contactNameController = TextEditingController();
   final TextEditingController _contactPhoneController = TextEditingController();
   final TextEditingController _shopPhoneController = TextEditingController();
@@ -838,11 +843,11 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           isRequired: true,
         ),
 
-        // 店铺地址
-        _buildInputField(
+        // 店铺地址（点击打开地图选址）
+        _buildLocationPickerField(
           label: '店铺地址',
           controller: _shopAddressController,
-          hintText: '请输入店铺详细地址',
+          hintText: '点击选择店铺地址',
           helperText: '精确到楼栋、街道门牌',
           fieldName: 'detailed_address',
           isRequired: true,
@@ -4244,6 +4249,178 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         SizedBox(height: 20.h),
       ],
     );
+  }
+
+  // 地图选址输入框组件
+  Widget _buildLocationPickerField({
+    required String label,
+    required TextEditingController controller,
+    required String hintText,
+    String? helperText,
+    String? fieldName,
+    bool isRequired = false,
+  }) {
+    // 判断字段是否可编辑
+    final bool isEditable = fieldName == null || _isFieldEditable(fieldName);
+    final bool isDisabled = !isEditable;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RichText(
+          text: TextSpan(
+            style: TextStyle(
+              fontSize: 15.sp,
+              color: Colors.black87,
+              fontWeight: FontWeight.w600,
+            ),
+            children: [
+              TextSpan(text: label),
+              if (isRequired)
+                TextSpan(
+                  text: ' *',
+                  style: TextStyle(color: const Color(0xFFFF6B35)),
+                ),
+              if (isDisabled)
+                WidgetSpan(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: 8.w),
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 16.sp,
+                      color: Colors.green,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: 10.h),
+        GestureDetector(
+          onTap: isEditable ? _openMapLocationPicker : null,
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              color: isDisabled ? Color(0xFFF5F5F5) : Colors.grey[50],
+              border: Border.all(
+                color: isDisabled
+                    ? Colors.green.shade200
+                    : (isEditable && widget.isEdit
+                        ? Colors.orange.shade200
+                        : Colors.grey[200]!),
+                width: isDisabled ? 1 : (isEditable && widget.isEdit ? 2 : 1),
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.location_on,
+                  color:
+                      isDisabled ? Colors.grey[400] : const Color(0xFFFF6B35),
+                  size: 20.sp,
+                ),
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: Text(
+                    controller.text.isNotEmpty ? controller.text : hintText,
+                    style: TextStyle(
+                      fontSize: 16.sp,
+                      color: controller.text.isNotEmpty
+                          ? (isDisabled ? Colors.grey[600] : Colors.black87)
+                          : Colors.grey[400],
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (!isDisabled)
+                  Icon(
+                    Icons.chevron_right,
+                    color: Colors.grey[400],
+                    size: 24.sp,
+                  ),
+                if (isDisabled)
+                  Icon(Icons.check_circle, color: Colors.green, size: 20.sp),
+              ],
+            ),
+          ),
+        ),
+        if (helperText != null) ...[
+          SizedBox(height: 4.h),
+          Text(
+            helperText,
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.grey[500],
+            ),
+          ),
+        ],
+        // 显示经纬度信息（如果有）
+        if (_shopLatitude != null && _shopLongitude != null) ...[
+          SizedBox(height: 4.h),
+          Text(
+            '📍 经度: ${_shopLongitude!.toStringAsFixed(6)}, 纬度: ${_shopLatitude!.toStringAsFixed(6)}',
+            style: TextStyle(
+              fontSize: 11.sp,
+              color: Colors.grey[400],
+            ),
+          ),
+        ],
+        // 显示状态提示
+        if (isDisabled) ...[
+          SizedBox(height: 4.h),
+          Text(
+            '✓ 已审核通过',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.green,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ] else if (isEditable && widget.isEdit && fieldName != null) ...[
+          SizedBox(height: 4.h),
+          Text(
+            '⚠️ 请修改此项',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.orange,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+        SizedBox(height: 20.h),
+      ],
+    );
+  }
+
+  // 打开地图选址页面
+  Future<void> _openMapLocationPicker() async {
+    final result = await Get.to<Map<String, dynamic>>(
+      () => MapLocationPickerPage(
+        initialLatitude: _shopLatitude,
+        initialLongitude: _shopLongitude,
+        initialAddress: _shopAddressController.text,
+        initialCity: _shopCity,
+        initialDistrict: _shopDistrict,
+        initialDetailAddress: _shopAddressController.text,
+      ),
+    );
+
+    if (result != null) {
+      setState(() {
+        // 使用完整地址或详细地址
+        _shopAddressController.text =
+            result['fullAddress'] ?? result['detailAddress'] ?? '';
+        _shopLatitude = result['latitude'];
+        _shopLongitude = result['longitude'];
+        _shopCity = result['city'] ?? '';
+        _shopDistrict = result['district'] ?? '';
+      });
+      print('📍 选址结果: ${_shopAddressController.text}');
+      print('📍 经纬度: $_shopLongitude, $_shopLatitude');
+      print('📍 城市: $_shopCity, 区: $_shopDistrict');
+    }
   }
 
   // 底部按钮

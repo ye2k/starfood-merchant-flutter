@@ -4,10 +4,21 @@ import '../../services/api_service.dart';
 import '../../config/api_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
+import 'order_add_dish_page.dart';
+import '../../services/merchant_websocket_service.dart';
+import '../../controllers/notification_badge_controller.dart';
 
 class OrderListPage extends StatefulWidget {
-  const OrderListPage({super.key});
+  final NotificationBadgeController? badgeController;
+  final MerchantWebSocketService? wsService;
+
+  const OrderListPage({
+    super.key,
+    this.badgeController,
+    this.wsService,
+  });
 
   @override
   State<OrderListPage> createState() => _OrderListPageState();
@@ -17,6 +28,11 @@ class _OrderListPageState extends State<OrderListPage>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final ApiService _apiService = ApiService();
+
+  // 使用传入的共享 WebSocket 服务，如果没有则创建本地实例（向后兼容）
+  late final MerchantWebSocketService _wsService;
+  StreamSubscription? _wsSubscription;
+  StreamSubscription? _newOrderSubscription;
 
   // 订单状态类型
   final List<String> _tabLabels = ['全部', '待确认', '已确认', '已完成', '已取消'];
@@ -43,18 +59,61 @@ class _OrderListPageState extends State<OrderListPage>
   @override
   void initState() {
     super.initState();
+
+    // 使用传入的共享服务或创建新实例
+    _wsService = widget.wsService ?? MerchantWebSocketService();
+
     _tabController = TabController(length: _tabLabels.length, vsync: this);
     _loadRestaurantInfo();
+    _setupWebSocket();
+  }
+
+  /// 设置 WebSocket 监听
+  void _setupWebSocket() {
+    // 监听核销完成事件
+    _wsSubscription = _wsService.verificationCompleteStream.listen((data) {
+      print('🔔 [订单页] 收到核销完成事件: $data');
+      _showVerificationCompleteDialog(data);
+      _loadOrders(); // 刷新订单列表
+    });
+
+    // 只有当使用本地 WebSocket 服务时才监听新订单事件
+    // 如果使用共享服务，MainPage 已经处理了新订单通知
+    if (widget.wsService == null) {
+      _newOrderSubscription = _wsService.newOrderStream.listen((data) {
+        print('🆕 [订单页-本地] 收到新订单事件: $data');
+        _loadOrders(); // 刷新订单列表（会自动更新徽标）
+        _showNewOrderNotification(); // 显示新订单通知
+      });
+    } else {
+      print('📡 [订单页] 使用共享 WebSocket 服务，MainPage 负责处理新订单通知');
+    }
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _wsSubscription?.cancel();
+    _newOrderSubscription?.cancel();
+
+    // 只有当使用本地 WebSocket 服务时才 dispose
+    // 共享服务由 MainPage 管理
+    if (widget.wsService == null) {
+      _wsService.dispose();
+    }
+
     super.dispose();
   }
 
-  /// 公共方法：刷新订单列表
+  /// 公共方法：刷新订单列表（用户点击订单 Tab 时调用）
   Future<void> refreshOrders() async {
+    await _loadOrders();
+    // 注意：徽标会在 _loadOrders 中根据实际待确认订单数量自动更新
+  }
+
+  /// 公共方法：从 WebSocket 事件刷新订单列表（MainPage 调用）
+  Future<void> refreshOrdersFromWebSocket() async {
+    print('📱 [订单页] 收到 MainPage 的刷新请求');
     await _loadOrders();
   }
 
@@ -70,7 +129,17 @@ class _OrderListPageState extends State<OrderListPage>
         _restaurantId = restaurantInfo['id'];
 
         print(
-            '📍 当前餐厅：type=$_restaurantType, id=$_restaurantId, name=${restaurantInfo['name']}');
+            '📍 [订单页] 当前餐厅：type=$_restaurantType, id=$_restaurantId, name=${restaurantInfo['name']}');
+
+        // 只有使用本地 WebSocket 服务时才需要连接
+        // 共享服务已经由 MainPage 连接
+        if (widget.wsService == null) {
+          print('🔌 [订单页-本地] 连接 WebSocket');
+          await _wsService.connect(_restaurantId!);
+        } else {
+          print('📡 [订单页] 使用 MainPage 的共享 WebSocket 连接');
+        }
+
         await _loadOrders();
       } else {
         print('⚠️ 未找到餐厅信息，请先进入首页加载商家信息');
@@ -136,6 +205,20 @@ class _OrderListPageState extends State<OrderListPage>
           _allOrders = orders;
           _statistics = stats;
         });
+
+        // 更新徽标：显示需要处理的订单数量（待确认 + 已到店）
+        final pendingCount = stats['pending'] ?? 0;
+        final arrivedCount =
+            orders.where((order) => order['status'] == 'arrived').length;
+        final badgeCount = pendingCount + arrivedCount;
+
+        if (widget.badgeController != null) {
+          widget.badgeController!.setOrderBadgeCount(badgeCount);
+          print(
+              '✅ [订单页] 徽标已更新: $badgeCount (待确认: $pendingCount, 已到店: $arrivedCount)');
+        } else {
+          print('⚠️ [订单页] badgeController 为 null，无法更新徽标');
+        }
       } else {
         print('❌ API返回失败: ${response.data['message']}');
         ScaffoldMessenger.of(context).showSnackBar(
@@ -163,9 +246,8 @@ class _OrderListPageState extends State<OrderListPage>
     } else if (tabIndex == 2) {
       // 已确认包含：confirmed（已确认）和 arrived（已到店）
       return _allOrders
-          .where((order) => 
-              order['status'] == 'confirmed' || 
-              order['status'] == 'arrived')
+          .where((order) =>
+              order['status'] == 'confirmed' || order['status'] == 'arrived')
           .toList();
     } else if (tabIndex == 3) {
       return _allOrders
@@ -191,6 +273,8 @@ class _OrderListPageState extends State<OrderListPage>
         return {'text': '已确认', 'color': const Color(0xFF4CAF50)};
       case 'arrived':
         return {'text': '已到店', 'color': const Color(0xFF2196F3)};
+      case 'verifying':
+        return {'text': '核销中', 'color': const Color(0xFFFF6B35)};
       case 'completed':
         return {'text': '已完成', 'color': const Color(0xFF9E9E9E)};
       case 'cancelled_by_user':
@@ -241,7 +325,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 标题
               Text(
                 '确认预约',
@@ -253,7 +337,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 16.h),
-              
+
               // 订单编号卡片
               Container(
                 width: double.infinity,
@@ -311,7 +395,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 提示文字
               Text(
                 '确定接受这个订单吗？',
@@ -323,7 +407,7 @@ class _OrderListPageState extends State<OrderListPage>
                 textAlign: TextAlign.center,
               ),
               SizedBox(height: 24.h),
-              
+
               // 按钮组
               Row(
                 children: [
@@ -395,10 +479,10 @@ class _OrderListPageState extends State<OrderListPage>
       '店铺临时故障/停业',
       '其他',
     ];
-    
+
     String? selectedReason;
     final customReasonController = TextEditingController();
-    
+
     return await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -427,7 +511,7 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ),
                 SizedBox(height: 20.h),
-                
+
                 // 标题
                 Text(
                   '选择拒绝理由',
@@ -438,7 +522,7 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ),
                 SizedBox(height: 20.h),
-                
+
                 // 可滚动的理由列表
                 Flexible(
                   child: SingleChildScrollView(
@@ -463,7 +547,8 @@ class _OrderListPageState extends State<OrderListPage>
                                   ),
                                   decoration: BoxDecoration(
                                     color: selectedReason == reason
-                                        ? const Color(0xFFFF5252).withOpacity(0.1)
+                                        ? const Color(0xFFFF5252)
+                                            .withOpacity(0.1)
                                         : Colors.grey[50],
                                     borderRadius: BorderRadius.circular(10.r),
                                     border: Border.all(
@@ -505,7 +590,7 @@ class _OrderListPageState extends State<OrderListPage>
                               ),
                             );
                           }).toList(),
-                          
+
                           // 如果选择"其他"，显示输入框
                           if (selectedReason == '其他') ...[
                             SizedBox(height: 8.h),
@@ -524,7 +609,8 @@ class _OrderListPageState extends State<OrderListPage>
                                 ),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10.r),
-                                  borderSide: BorderSide(color: Colors.grey[300]!),
+                                  borderSide:
+                                      BorderSide(color: Colors.grey[300]!),
                                 ),
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(10.r),
@@ -536,14 +622,14 @@ class _OrderListPageState extends State<OrderListPage>
                               ),
                             ),
                           ],
-                          
+
                           SizedBox(height: 20.h),
                         ],
                       ),
                     ),
                   ),
                 ),
-                
+
                 // 底部确认按钮（固定在底部）
                 Container(
                   padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 16.h),
@@ -564,7 +650,7 @@ class _OrderListPageState extends State<OrderListPage>
                           );
                           return;
                         }
-                        
+
                         // 如果选择"其他"，需要检查自定义理由
                         if (selectedReason == '其他') {
                           if (customReasonController.text.trim().isEmpty) {
@@ -580,7 +666,8 @@ class _OrderListPageState extends State<OrderListPage>
                             );
                             return;
                           }
-                          Navigator.pop(context, customReasonController.text.trim());
+                          Navigator.pop(
+                              context, customReasonController.text.trim());
                         } else {
                           Navigator.pop(context, selectedReason);
                         }
@@ -616,7 +703,7 @@ class _OrderListPageState extends State<OrderListPage>
   void _rejectOrder(int reservationId, String orderId) {
     final reasonController = TextEditingController();
     String? selectedReason;
-    
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -643,7 +730,7 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ),
                   SizedBox(height: 20.h),
-                  
+
                   // 图标
                   Container(
                     width: 64.w,
@@ -659,7 +746,7 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ),
                   SizedBox(height: 16.h),
-                  
+
                   // 标题
                   Text(
                     '拒绝预约',
@@ -670,10 +757,11 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ),
                   SizedBox(height: 8.h),
-                  
+
                   // 订单编号
                   Container(
-                    padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
                     decoration: BoxDecoration(
                       color: Colors.grey[100],
                       borderRadius: BorderRadius.circular(6.r),
@@ -688,7 +776,7 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ),
                   SizedBox(height: 24.h),
-                  
+
                   // 内容区域
                   Padding(
                     padding: EdgeInsets.symmetric(horizontal: 24.w),
@@ -751,9 +839,9 @@ class _OrderListPageState extends State<OrderListPage>
                             ),
                           ),
                         ),
-                        
+
                         SizedBox(height: 16.h),
-                        
+
                         // 备注输入框
                         Text(
                           '备注（可选）',
@@ -789,9 +877,9 @@ class _OrderListPageState extends State<OrderListPage>
                             ),
                           ),
                         ),
-                        
+
                         SizedBox(height: 16.h),
-                        
+
                         // 退款提示
                         Container(
                           padding: EdgeInsets.all(12.w),
@@ -821,9 +909,9 @@ class _OrderListPageState extends State<OrderListPage>
                             ],
                           ),
                         ),
-                        
+
                         SizedBox(height: 24.h),
-                        
+
                         // 按钮组
                         Row(
                           children: [
@@ -858,19 +946,21 @@ class _OrderListPageState extends State<OrderListPage>
                                         backgroundColor: Colors.red,
                                         behavior: SnackBarBehavior.floating,
                                         shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(8.r),
+                                          borderRadius:
+                                              BorderRadius.circular(8.r),
                                         ),
                                       ),
                                     );
                                     return;
                                   }
-                                  
+
                                   // 组合理由：预设理由 + 备注
                                   String finalReason = selectedReason!;
                                   if (reasonController.text.trim().isNotEmpty) {
-                                    finalReason += '（${reasonController.text.trim()}）';
+                                    finalReason +=
+                                        '（${reasonController.text.trim()}）';
                                   }
-                                  
+
                                   Navigator.pop(context);
                                   await _updateOrderStatus(
                                     reservationId,
@@ -911,6 +1001,188 @@ class _OrderListPageState extends State<OrderListPage>
     );
   }
 
+  /// 显示核销完成弹窗
+  void _showVerificationCompleteDialog(Map<String, dynamic> data) {
+    final orderId = data['order_id'] ?? '';
+    final paidAmount = data['paid_amount'] ?? 0.0;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20.r),
+          ),
+          child: Container(
+            padding: EdgeInsets.all(24.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 成功图标
+                Container(
+                  width: 80.w,
+                  height: 80.w,
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check_circle,
+                    size: 60.sp,
+                    color: Colors.green,
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // 标题
+                Text(
+                  '支付完成',
+                  style: TextStyle(
+                    fontSize: 24.sp,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+
+                Text(
+                  '核销成功',
+                  style: TextStyle(
+                    fontSize: 18.sp,
+                    color: Colors.green,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: 16.h),
+
+                // 订单信息
+                Container(
+                  padding: EdgeInsets.all(16.w),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade50,
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '订单编号',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                          Text(
+                            orderId,
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 12.h),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '支付金额',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                          Text(
+                            '¥${paidAmount.toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: 24.h),
+
+                // 确认按钮
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                    child: Text(
+                      '确认',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 显示新订单通知
+  void _showNewOrderNotification() {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(
+              Icons.notifications_active,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                '您有新的订单！',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFFFF6B35),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        duration: const Duration(seconds: 3),
+        action: SnackBarAction(
+          label: '查看',
+          textColor: Colors.white,
+          onPressed: () {
+            // 切换到待确认 tab
+            _tabController.animateTo(1);
+          },
+        ),
+      ),
+    );
+  }
+
   /// 更新订单状态
   Future<void> _updateOrderStatus(int reservationId, String action,
       {String? reason}) async {
@@ -930,6 +1202,13 @@ class _OrderListPageState extends State<OrderListPage>
       );
 
       if (response.data['success'] == true) {
+        // ✅ 订单已处理（确认或拒绝），停止提示音
+        if (action == 'confirm' || action == 'reject') {
+          _wsService.markOrderAsHandled(reservationId);
+          print(
+              '🔕 [订单处理] 订单 $reservationId 已${action == 'confirm' ? '确认' : '拒绝'}，停止提示音');
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(response.data['message'])),
         );
@@ -944,6 +1223,70 @@ class _OrderListPageState extends State<OrderListPage>
       print('更新订单状态失败: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('操作失败: $e')),
+      );
+    }
+  }
+
+  /// 重新发送账单通知
+  Future<void> _resendBillNotification(Map<String, dynamic> order) async {
+    try {
+      // 显示加载提示
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              SizedBox(
+                width: 20.w,
+                height: 20.h,
+                child: const CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              ),
+              SizedBox(width: 12.w),
+              const Text('正在发送账单通知...'),
+            ],
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+
+      final response = await _apiService.post(
+        ApiConfig.resendBillNotification,
+        data: {
+          'reservation_id': order['id'],
+        },
+      );
+
+      if (response.data['success'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white, size: 20.sp),
+                SizedBox(width: 12.w),
+                const Text('账单已发送给用户'),
+              ],
+            ),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(response.data['message'] ?? '发送失败'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      print('发送账单通知失败: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('发送失败: $e'),
+          backgroundColor: Colors.red,
+        ),
       );
     }
   }
@@ -987,7 +1330,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 标题
               Text(
                 '确认到店',
@@ -999,7 +1342,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 16.h),
-              
+
               // 订单编号卡片
               Container(
                 width: double.infinity,
@@ -1057,7 +1400,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 提示文字
               Text(
                 '确认用户已到店？',
@@ -1069,7 +1412,7 @@ class _OrderListPageState extends State<OrderListPage>
                 textAlign: TextAlign.center,
               ),
               SizedBox(height: 16.h),
-              
+
               // 提示信息卡片
               Container(
                 width: double.infinity,
@@ -1108,7 +1451,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 24.h),
-              
+
               // 按钮组
               Row(
                 children: [
@@ -1199,7 +1542,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 16.h),
-              
+
               // 标题
               Text(
                 '核销结账',
@@ -1210,7 +1553,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 8.h),
-              
+
               // 订单编号
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
@@ -1228,7 +1571,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 提示文字
               Column(
                 children: [
@@ -1250,7 +1593,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ],
               ),
               SizedBox(height: 16.h),
-              
+
               // 输入框
               TextField(
                 controller: verifyCodeController,
@@ -1287,7 +1630,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 24.h),
-              
+
               // 按钮组
               Row(
                 children: [
@@ -1328,9 +1671,10 @@ class _OrderListPageState extends State<OrderListPage>
                           );
                           return;
                         }
-                        
+
                         // 验证手机号后四位
-                        final lastFour = phoneNumber.substring(phoneNumber.length - 4);
+                        final lastFour =
+                            phoneNumber.substring(phoneNumber.length - 4);
                         if (code != lastFour) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
@@ -1344,7 +1688,7 @@ class _OrderListPageState extends State<OrderListPage>
                           );
                           return;
                         }
-                        
+
                         Navigator.pop(context);
                         // 核销成功，完成订单
                         await _updateOrderStatus(reservationId, 'complete');
@@ -1376,32 +1720,20 @@ class _OrderListPageState extends State<OrderListPage>
     );
   }
 
-  /// 加菜功能
+  /// 加菜功能：跳转到菜品选择页面
   Future<void> _addDishes(int reservationId, String orderId) async {
-    try {
-      // 获取菜品列表
-      final response = await _apiService.get(
-        '${ApiConfig.merchantDishesMenu}$_restaurantId/',
-      );
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => OrderAddDishPage(
+          reservationId: reservationId,
+          orderId: orderId,
+        ),
+      ),
+    );
 
-      if (response['success'] == true) {
-        final List<dynamic> dishes = response['data']['dishes'] ?? [];
-        
-        if (dishes.isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('暂无可用菜品')),
-          );
-          return;
-        }
-
-        // 显示菜品选择弹窗
-        _showDishSelectionBottomSheet(reservationId, orderId, dishes);
-      }
-    } catch (e) {
-      print('获取菜品列表失败: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('获取菜品列表失败: $e')),
-      );
+    if (result == true) {
+      _loadOrders();
     }
   }
 
@@ -1436,7 +1768,7 @@ class _OrderListPageState extends State<OrderListPage>
                   borderRadius: BorderRadius.circular(2.r),
                 ),
               ),
-              
+
               // 头部
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 16.h),
@@ -1478,9 +1810,9 @@ class _OrderListPageState extends State<OrderListPage>
                   ],
                 ),
               ),
-              
+
               Divider(height: 1.h),
-              
+
               // 菜品列表
               Expanded(
                 child: ListView.separated(
@@ -1506,9 +1838,10 @@ class _OrderListPageState extends State<OrderListPage>
   }
 
   /// 构建菜品项
-  Widget _buildDishItem(Map<String, dynamic> dish, int reservationId, String orderId) {
+  Widget _buildDishItem(
+      Map<String, dynamic> dish, int reservationId, String orderId) {
     final bool isAvailable = dish['sale_status'] == 'on_sale';
-    
+
     return InkWell(
       onTap: isAvailable
           ? () => _confirmAddDish(dish, reservationId, orderId)
@@ -1541,7 +1874,7 @@ class _OrderListPageState extends State<OrderListPage>
                   : null,
             ),
             SizedBox(width: 16.w),
-            
+
             // 菜品信息
             Expanded(
               child: Column(
@@ -1555,7 +1888,7 @@ class _OrderListPageState extends State<OrderListPage>
                       color: isAvailable ? Colors.black87 : Colors.grey,
                     ),
                   ),
-                  if (dish['description'] != null) ..[
+                  if (dish['description'] != null) ...[
                     SizedBox(height: 4.h),
                     Text(
                       dish['description'],
@@ -1602,7 +1935,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ],
               ),
             ),
-            
+
             // 添加按钮
             if (isAvailable)
               Icon(
@@ -1617,9 +1950,10 @@ class _OrderListPageState extends State<OrderListPage>
   }
 
   /// 确认添加菜品
-  void _confirmAddDish(Map<String, dynamic> dish, int reservationId, String orderId) {
+  void _confirmAddDish(
+      Map<String, dynamic> dish, int reservationId, String orderId) {
     Navigator.pop(context); // 先关闭菜品列表
-    
+
     showDialog(
       context: context,
       builder: (context) => Dialog(
@@ -1657,7 +1991,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 标题
               Text(
                 '添加菜品',
@@ -1668,7 +2002,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 16.h),
-              
+
               // 菜品信息卡片
               Container(
                 width: double.infinity,
@@ -1708,7 +2042,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 提示文字
               Text(
                 '确认添加这个菜品到订单中吗？',
@@ -1719,7 +2053,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 24.h),
-              
+
               // 按钮组
               Row(
                 children: [
@@ -1802,7 +2136,7 @@ class _OrderListPageState extends State<OrderListPage>
         },
       );
 
-      if (response['success'] == true) {
+      if (response.data['success'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('已添加 ${dish['name']}'),
@@ -1813,7 +2147,7 @@ class _OrderListPageState extends State<OrderListPage>
             ),
           ),
         );
-        
+
         // 刷新订单列表
         _loadOrders();
       }
@@ -1853,7 +2187,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 24.h),
-              
+
               // 电话图标
               Container(
                 width: 64.w,
@@ -1869,7 +2203,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 20.h),
-              
+
               // 标题
               Text(
                 '呼叫用户电话',
@@ -1880,7 +2214,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 12.h),
-              
+
               // 电话号码
               Container(
                 padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
@@ -1899,7 +2233,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
               SizedBox(height: 32.h),
-              
+
               // 按钮组
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 24.w),
@@ -1989,7 +2323,7 @@ class _OrderListPageState extends State<OrderListPage>
   /// 查看订单详情
   void _viewOrderDetail(Map<String, dynamic> order) {
     final statusInfo = _getStatusInfo(order['status'] ?? 'pending');
-    
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -2012,7 +2346,7 @@ class _OrderListPageState extends State<OrderListPage>
                 borderRadius: BorderRadius.circular(2.r),
               ),
             ),
-            
+
             // 顶部标题栏
             Container(
               padding: EdgeInsets.fromLTRB(20.w, 16.h, 12.w, 16.h),
@@ -2039,7 +2373,7 @@ class _OrderListPageState extends State<OrderListPage>
                 ],
               ),
             ),
-            
+
             // 详情内容
             Expanded(
               child: SingleChildScrollView(
@@ -2098,27 +2432,27 @@ class _OrderListPageState extends State<OrderListPage>
                         ],
                       ),
                     ),
-                    
+
                     SizedBox(height: 20.h),
-                    
+
                     // 订单编号
                     _buildDetailRow('订单编号', order['order_id'] ?? ''),
-                    
+
                     // 顾客姓名（带尾号）
                     _buildDetailRow(
                       '顾客姓名',
                       '${order['customer_name'] ?? '匿名用户'} (尾号 ${(order['customer_phone'] ?? '').length >= 4 ? (order['customer_phone'] ?? '').substring((order['customer_phone'] ?? '').length - 4) : '****'})',
                     ),
-                    
+
                     // 联系电话（可点击）
                     _buildPhoneRow('联系电话', order['customer_phone'] ?? ''),
-                    
+
                     // 预约时间（合并日期和时间）
                     _buildDetailRow(
                       '预约时间',
                       '${order['booking_date'] ?? ''} ${order['booking_time'] ?? ''}',
                     ),
-                    
+
                     // 用餐人数
                     _buildDetailRow('用餐人数', '${order['guest_count'] ?? 0}人'),
 
@@ -2136,7 +2470,7 @@ class _OrderListPageState extends State<OrderListPage>
                       ),
                       SizedBox(height: 12.h),
                       ...((order['dishes'] as List)
-                          .map((dish) => _buildDishItem(dish))
+                          .map((dish) => _buildDishItemSimple(dish))
                           .toList()),
 
                       // 总金额
@@ -2195,12 +2529,57 @@ class _OrderListPageState extends State<OrderListPage>
                 ),
               ),
             ),
+
+            // 底部操作按钮区域（仅 verifying 状态显示）
+            if (order['status'] == 'verifying')
+              Container(
+                padding: EdgeInsets.all(20.w),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border(
+                    top: BorderSide(color: Colors.grey[200]!, width: 1),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 10,
+                      offset: const Offset(0, -2),
+                    ),
+                  ],
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _resendBillNotification(order);
+                    },
+                    icon: const Icon(Icons.send, color: Colors.white),
+                    label: Text(
+                      '发送账单',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF6B35),
+                      minimumSize: Size(double.infinity, 48.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                      elevation: 0,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
-  
+
   /// 获取状态图标
   IconData _getStatusIcon(String status) {
     switch (status) {
@@ -2210,6 +2589,8 @@ class _OrderListPageState extends State<OrderListPage>
         return Icons.check_circle_outline;
       case 'arrived':
         return Icons.person_pin_circle;
+      case 'verifying':
+        return Icons.receipt_long;
       case 'completed':
         return Icons.done_all;
       case 'cancelled_by_user':
@@ -2220,7 +2601,7 @@ class _OrderListPageState extends State<OrderListPage>
         return Icons.info_outline;
     }
   }
-  
+
   /// 构建电话行（可点击）
   Widget _buildPhoneRow(String label, String phoneNumber) {
     return Padding(
@@ -2298,7 +2679,7 @@ class _OrderListPageState extends State<OrderListPage>
     );
   }
 
-  Widget _buildDishItem(Map<String, dynamic> dish) {
+  Widget _buildDishItemSimple(Map<String, dynamic> dish) {
     return Container(
       margin: EdgeInsets.only(bottom: 8.h),
       padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
@@ -2569,7 +2950,8 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                     SizedBox(width: 8.w),
                     GestureDetector(
-                      onTap: () => _makePhoneCall(order['customer_phone'] ?? ''),
+                      onTap: () =>
+                          _makePhoneCall(order['customer_phone'] ?? ''),
                       child: Container(
                         padding: EdgeInsets.all(6.w),
                         decoration: BoxDecoration(
@@ -2822,7 +3204,7 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ),
                 ],
-                
+
                 // 已到店状态显示加菜和核销按钮
                 if (order['status'] == 'arrived') ...[
                   SizedBox(width: 8.w),
@@ -2871,6 +3253,31 @@ class _OrderListPageState extends State<OrderListPage>
                         fontSize: 14.sp,
                         color: Colors.white,
                       ),
+                    ),
+                  ),
+                ],
+
+                // 核销中状态显示发送账单按钮
+                if (order['status'] == 'verifying') ...[
+                  SizedBox(width: 8.w),
+                  ElevatedButton.icon(
+                    onPressed: () => _resendBillNotification(order),
+                    icon: const Icon(Icons.send, size: 18),
+                    label: Text(
+                      '发送账单',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.white,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF6B35),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                      elevation: 0,
                     ),
                   ),
                 ],

@@ -38,10 +38,16 @@ android {
         applicationId = "com.example.starfood_merchant_flutter"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
-        minSdk = flutter.minSdkVersion
+        minSdk = 21
         targetSdk = flutter.targetSdkVersion
         versionCode = flutterVersionCode.toInteger()
         versionName = flutterVersionName
+        
+        // 高德地图需要的 ndk 配置
+        // 添加 x86, x86_64 以支持模拟器调试
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+        }
     }
 
     buildTypes {
@@ -55,4 +61,11 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // 高德地图 SDK
+    implementation('com.amap.api:location:5.2.0')
+    implementation('com.amap.api:3dmap:8.1.0')
+    implementation('com.amap.api:search:5.0.0')
 }

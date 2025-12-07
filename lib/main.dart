@@ -3,17 +3,18 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:starfood_merchant/services/location_service.dart';
 import 'routes/app_routes.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   // 强制竖屏
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-  
+
   // 设置状态栏样式
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -21,7 +22,10 @@ void main() async {
       statusBarIconBrightness: Brightness.dark,
     ),
   );
-  
+
+  // 预先初始化定位服务（后台静默获取定位）
+  Get.put(LocationService(), permanent: true);
+
   runApp(const MerchantApp());
 }
 

@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../services/api_service.dart';
 import '../../config/api_config.dart';
 import '../shop/business_status_page.dart';
 import 'business_qualification_page.dart';
+import 'avatar_edit_page.dart';
 
 class AccountInfoPage extends StatefulWidget {
   const AccountInfoPage({super.key});
@@ -111,7 +113,23 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                               trailing: null,
                               showImage: true,
                               imageUrl: _getShopAvatar(),
-                              onTap: () {},
+                              onTap: () {
+                                // 点击行的其他区域，跳转到修改头像页面
+                                Get.to(() => AvatarEditPage(
+                                      currentAvatarUrl: _getShopAvatar(),
+                                      onAvatarUpdated: _loadMerchantInfo,
+                                    ));
+                              },
+                              onImageTap: () {
+                                // 点击头像图片，预览大图
+                                final imageUrl = _getShopAvatar();
+                                // 如果没有真实图片，使用随机占位图
+                                final displayUrl = (imageUrl != null &&
+                                        imageUrl.isNotEmpty)
+                                    ? imageUrl
+                                    : 'https://picsum.photos/1004/1004?random=1';
+                                _showImagePreview(displayUrl);
+                              },
                             ),
                             _buildListTileInCard(
                               title: '营业状态',
@@ -171,6 +189,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
     String? imageUrl,
     bool isLast = false,
     VoidCallback? onTap,
+    VoidCallback? onImageTap, // 新增：图片单独点击回调
   }) {
     return ListTile(
       contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
@@ -195,39 +214,49 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
             ),
             SizedBox(width: 6.w),
           ],
-          if (showImage && imageUrl != null) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.network(
-                imageUrl,
-                width: 50.w,
-                height: 50.w,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
+          if (showImage) ...[
+            GestureDetector(
+              onTap: onImageTap, // 图片单独点击事件
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: CachedNetworkImage(
+                  imageUrl:
+                      imageUrl ?? 'https://picsum.photos/1004/1004?random=1',
+                  width: 50.w,
+                  height: 50.w,
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => Container(
                     width: 50.w,
                     height: 50.w,
                     decoration: BoxDecoration(
                       color: Colors.grey[200],
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Icon(Icons.restaurant,
-                        color: Colors.grey[400], size: 24.sp),
-                  );
-                },
+                    child: const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                  errorWidget: (context, url, error) {
+                    // 如果原图加载失败，尝试加载随机占位图
+                    return CachedNetworkImage(
+                      imageUrl: 'https://picsum.photos/1004/1004?random=1',
+                      width: 50.w,
+                      height: 50.w,
+                      fit: BoxFit.cover,
+                      errorWidget: (context, url, error) => Container(
+                        width: 50.w,
+                        height: 50.w,
+                        decoration: BoxDecoration(
+                          color: Colors.grey[200],
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Icon(Icons.restaurant,
+                            color: Colors.grey[400], size: 24.sp),
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
-            SizedBox(width: 4.w),
-          ] else if (showImage) ...[
-            Container(
-              width: 50.w,
-              height: 50.w,
-              decoration: BoxDecoration(
-                color: Colors.grey[200],
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child:
-                  Icon(Icons.restaurant, color: Colors.grey[400], size: 24.sp),
             ),
             SizedBox(width: 4.w),
           ],
@@ -1163,5 +1192,57 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       print('解析营业时间失败: $e');
       return '未设置';
     }
+  }
+
+  /// 显示图片预览对话框
+  void _showImagePreview(String imageUrl) {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (context) => GestureDetector(
+        onTap: () => Navigator.pop(context),
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: EdgeInsets.zero,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // 图片
+              InteractiveViewer(
+                child: CachedNetworkImage(
+                  imageUrl: imageUrl,
+                  fit: BoxFit.contain,
+                  errorWidget: (context, url, error) => const Center(
+                    child: Icon(
+                      Icons.error_outline,
+                      color: Colors.white,
+                      size: 64,
+                    ),
+                  ),
+                  placeholder: (context, url) => const Center(
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              // 关闭按钮
+              Positioned(
+                top: 40.h,
+                right: 20.w,
+                child: IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(
+                    Icons.close,
+                    color: Colors.white,
+                    size: 30,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
