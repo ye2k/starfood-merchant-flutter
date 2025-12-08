@@ -10,6 +10,8 @@ import '../../config/api_config.dart';
 import '../shop/business_status_page.dart';
 import 'business_qualification_page.dart';
 import 'avatar_edit_page.dart';
+import 'restaurant_type_page.dart';
+import 'store_name_edit_page.dart';
 
 class AccountInfoPage extends StatefulWidget {
   const AccountInfoPage({super.key});
@@ -95,18 +97,16 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                             _buildListTileInCard(
                               title: '门店名称',
                               trailing: _merchantData!['username'] ?? '-',
-                              onTap: () {},
-                            ),
-                            _buildListTileInCard(
-                              title: '经营品类',
-                              trailing: _getMerchantTypeText(
-                                  _merchantData!['merchant_type']),
-                              onTap: () {},
+                              onTap: () {
+                                _navigateToStoreNameEditPage();
+                              },
                             ),
                             _buildListTileInCard(
                               title: '餐厅类型',
                               trailing: _getRestaurantTypesDisplay(),
-                              onTap: () {},
+                              onTap: () {
+                                _navigateToRestaurantTypePage();
+                              },
                             ),
                             _buildListTileInCard(
                               title: '店铺头像',
@@ -400,13 +400,6 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       color: Colors.white,
       child: Column(
         children: [
-          _buildListTileInCard(
-            title: '门店公告',
-            trailing: '设置公告',
-            onTap: () {
-              _showAnnouncementPage(restaurant);
-            },
-          ),
           _buildListTileInCard(
             title: '餐厅电话',
             trailing: restaurant['phone_number'] ?? '未设置',
@@ -1020,18 +1013,132 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
   /// 获取餐厅类型显示（显示数量）
   String _getRestaurantTypesDisplay() {
     final restaurants = _merchantData!['restaurants'] as List? ?? [];
-    final count = restaurants.length;
-
-    if (count == 0) {
+    if (restaurants.isEmpty) {
       return '暂无餐厅';
-    } else if (count == 1) {
-      // 如果只有一个餐厅，显示类型名称
-      final type = restaurants[0]['type'];
-      return _getRestaurantTypeName(type);
-    } else {
-      // 如果有多个餐厅，显示数量
-      return '$count';
     }
+
+    // 获取第一个餐厅的类型列表
+    final restaurant = restaurants[0];
+    final restaurantTypes = restaurant['restaurant_types'];
+    
+    if (restaurantTypes == null) {
+      // 兼容旧的 type 字段
+      final type = restaurant['type'];
+      return _getRestaurantTypeName(type);
+    }
+    
+    // 处理 restaurant_types 列表
+    List<String> typesList = [];
+    if (restaurantTypes is List) {
+      typesList = restaurantTypes.cast<String>();
+    } else if (restaurantTypes is String) {
+      // 如果是字符串，尝试解析
+      try {
+        final parsed = json.decode(restaurantTypes);
+        if (parsed is List) {
+          typesList = parsed.cast<String>();
+        }
+      } catch (e) {
+        typesList = [restaurantTypes];
+      }
+    }
+    
+    if (typesList.isEmpty) {
+      return '未设置';
+    }
+    
+    // 显示类型名称
+    final typeNames = typesList.map((code) => _getRestaurantTypeNameByCode(code)).toList();
+    if (typeNames.length <= 2) {
+      return typeNames.join('、');
+    } else {
+      return '${typeNames.take(2).join('、')}等${typeNames.length}种';
+    }
+  }
+
+  /// 根据类型代码获取中文名称
+  String _getRestaurantTypeNameByCode(String code) {
+    const typeNameMap = {
+      'michelin': '米其林餐厅',
+      'banquet': '酒宴',
+      'localfood': '当地传承美食',
+      'outdoor': '户外餐厅',
+      'nightsnack': '深夜美食',
+      'normal': '餐厅',
+      'fastfood': '快餐厅',
+    };
+    return typeNameMap[code] ?? code;
+  }
+
+  /// 跳转到门店名称编辑页面
+  void _navigateToStoreNameEditPage() {
+    final restaurants = _merchantData!['restaurants'] as List? ?? [];
+    
+    // 获取当前门店名称
+    String currentName = _merchantData!['username'] ?? '';
+    
+    // 获取餐厅ID和门头照
+    int? restaurantId;
+    List<String> storefrontImages = [];
+    
+    if (restaurants.isNotEmpty) {
+      final restaurant = restaurants[0];
+      restaurantId = restaurant['id'];
+      currentName = restaurant['name'] ?? currentName;
+      
+      // 获取门头照（storefront_images）
+      final images = restaurant['storefront_images'];
+      if (images != null) {
+        if (images is List) {
+          storefrontImages = images.cast<String>();
+        } else if (images is String) {
+          try {
+            final parsed = json.decode(images);
+            if (parsed is List) {
+              storefrontImages = parsed.cast<String>();
+            }
+          } catch (e) {
+            // 解析失败，忽略
+          }
+        }
+      }
+    }
+    
+    Get.to(() => StoreNameEditPage(
+      currentStoreName: currentName,
+      currentStorefrontImages: storefrontImages,
+      restaurantId: restaurantId,
+      onUpdated: _loadMerchantInfo,
+    ));
+  }
+
+  /// 跳转到餐厅类型页面
+  void _navigateToRestaurantTypePage() {
+    final restaurants = _merchantData!['restaurants'] as List? ?? [];
+    if (restaurants.isEmpty) {
+      Fluttertoast.showToast(msg: '暂无餐厅信息');
+      return;
+    }
+
+    // 获取第一个餐厅的类型列表
+    final restaurant = restaurants[0];
+    final restaurantTypes = restaurant['restaurant_types'];
+    
+    List<String> typesList = [];
+    if (restaurantTypes is List) {
+      typesList = restaurantTypes.cast<String>();
+    } else if (restaurantTypes is String) {
+      try {
+        final parsed = json.decode(restaurantTypes);
+        if (parsed is List) {
+          typesList = parsed.cast<String>();
+        }
+      } catch (e) {
+        typesList = [restaurantTypes];
+      }
+    }
+    
+    Get.to(() => RestaurantTypePage(restaurantTypes: typesList));
   }
 
   /// 格式化日期

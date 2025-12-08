@@ -501,6 +501,12 @@ class _AvatarEditPageState extends State<AvatarEditPage> {
   /// 选择并上传头像
   Future<void> _pickAndUploadAvatar() async {
     try {
+      // 先检查是否有正在审核中的头像
+      final canUpload = await _checkAvatarAuditStatus();
+      if (!canUpload) {
+        return;
+      }
+
       final ImagePicker picker = ImagePicker();
       final XFile? image = await picker.pickImage(
         source: ImageSource.gallery,
@@ -527,6 +533,32 @@ class _AvatarEditPageState extends State<AvatarEditPage> {
     }
   }
 
+  /// 检查头像审核状态，如果正在审核中则提示用户
+  Future<bool> _checkAvatarAuditStatus() async {
+    try {
+      final response = await _apiService.get(
+        '/merchant/api/merchant/avatar-audit-status/',
+      );
+
+      if (response.data['code'] == 200) {
+        final data = response.data['data'];
+        if (data != null) {
+          final status = data['status'];
+          // 如果状态是 pending 或 under_review，提示用户
+          if (status == 'pending' || status == 'under_review') {
+            Fluttertoast.showToast(msg: '正在审核中，请勿重复提交');
+            return false;
+          }
+        }
+      }
+      return true;
+    } catch (e) {
+      print('检查审核状态失败: $e');
+      // 如果检查失败，允许继续上传，让后端做最终判断
+      return true;
+    }
+  }
+
   /// 上传头像到服务器
   Future<void> _uploadAvatar(File imageFile) async {
     try {
@@ -542,19 +574,35 @@ class _AvatarEditPageState extends State<AvatarEditPage> {
         data: formData,
       );
 
-      if (response.data['success'] == true) {
-        Fluttertoast.showToast(msg: '✅ 头像上传成功');
+      final code = response.data['code'];
+      
+      if (code == 200) {
+        Fluttertoast.showToast(msg: '✅ 头像已提交审核');
         // 通知父页面刷新
         widget.onAvatarUpdated();
         // 返回上一页
         Navigator.pop(context);
+      } else if (code == 400) {
+        // 处理审核中的情况
+        final message = response.data['message'] ?? '上传失败';
+        Fluttertoast.showToast(msg: message);
       } else {
         Fluttertoast.showToast(
             msg: '❌ 上传失败：${response.data['message'] ?? '未知错误'}');
       }
     } catch (e) {
       print('上传头像失败: $e');
-      Fluttertoast.showToast(msg: '❌ 上传失败：$e');
+      // 检查是否是 DioException，提取更详细的错误信息
+      String errorMsg = '上传失败';
+      if (e is dio.DioException && e.response != null) {
+        final responseData = e.response?.data;
+        if (responseData is Map && responseData['message'] != null) {
+          errorMsg = responseData['message'];
+        }
+      } else {
+        errorMsg = '上传失败：$e';
+      }
+      Fluttertoast.showToast(msg: '❌ $errorMsg');
     } finally {
       setState(() {
         _isUploading = false;
