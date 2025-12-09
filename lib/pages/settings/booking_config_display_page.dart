@@ -124,15 +124,18 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
               // 解析桌号列表
               List<Map<String, dynamic>> tables = [];
               if (s['tables'] != null && s['tables'] is List) {
-                tables = (s['tables'] as List).map((t) {
-                  return {
-                    'id': t['id'] ?? '',
-                    'name': t['name'] ?? '',
-                    'is_available': t['is_available'] ?? true,
-                  };
-                }).toList().cast<Map<String, dynamic>>();
+                tables = (s['tables'] as List)
+                    .map((t) {
+                      return {
+                        'id': t['id'] ?? '',
+                        'name': t['name'] ?? '',
+                        'is_available': t['is_available'] ?? true,
+                      };
+                    })
+                    .toList()
+                    .cast<Map<String, dynamic>>();
               }
-              
+
               return {
                 'name': s['name'] ?? '',
                 'min_capacity': s['min_capacity'] ?? 2,
@@ -544,35 +547,101 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
 
   /// 构建人数配置卡片
   Widget _buildPartySizeCard() {
+    // 解析人数范围
+    int? minSize;
+    int? maxSize;
+    if (_partySizes.isNotEmpty) {
+      final numbers = _partySizes
+          .map((s) => int.tryParse(s.replaceAll('位', '')) ?? 0)
+          .where((n) => n > 0)
+          .toList();
+      if (numbers.isNotEmpty) {
+        numbers.sort();
+        minSize = numbers.first;
+        maxSize = numbers.last;
+      }
+    }
+
     return _buildDisplayCard(
-      title: '可预订人数',
+      title: '招待人数',
       icon: Icons.people,
       children: [
-        Wrap(
-          spacing: 8.w,
-          runSpacing: 8.h,
-          children: _partySizes.map((size) {
-            return Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFF6B35).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(20.r),
-                border: Border.all(
-                  color: const Color(0xFFFF6B35).withOpacity(0.3),
+        if (minSize != null && maxSize != null)
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+            decoration: BoxDecoration(
+              color: Colors.grey[50],
+              borderRadius: BorderRadius.circular(12.r),
+            ),
+            child: Row(
+              children: [
+                // 最小人数
+                _buildSizeTag(minSize, const Color(0xFF5B8DEF)),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.w),
+                  child: Text(
+                    '至',
+                    style: TextStyle(fontSize: 14.sp, color: Colors.grey[500]),
+                  ),
                 ),
-              ),
-              child: Text(
-                size,
-                style: TextStyle(
-                  fontSize: 13.sp,
-                  color: const Color(0xFFFF6B35),
-                  fontWeight: FontWeight.w500,
+                // 最大人数
+                _buildSizeTag(maxSize, const Color(0xFF4CAF50)),
+                SizedBox(width: 16.w),
+                // 可选数量
+                Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF6B35).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Text(
+                    '共${_partySizes.length}个',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: const Color(0xFFFF6B35),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ),
-              ),
-            );
-          }).toList(),
-        ),
+              ],
+            ),
+          )
+        else
+          Center(
+            child: Text(
+              '暂未配置招待人数',
+              style: TextStyle(fontSize: 13.sp, color: Colors.grey[400]),
+            ),
+          ),
       ],
+    );
+  }
+
+  /// 构建人数标签
+  Widget _buildSizeTag(int size, Color color) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: color.withOpacity(0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.1),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Text(
+        '$size位',
+        style: TextStyle(
+          fontSize: 16.sp,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
     );
   }
 
@@ -632,8 +701,8 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
                         SizedBox(height: 2.h),
                         Text(
                           '容纳 $minCapacity-$maxCapacity 人 · 共 $count ${name.toString().contains('包间') ? '间' : '桌'}',
-                          style:
-                              TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                          style: TextStyle(
+                              fontSize: 12.sp, color: Colors.grey[600]),
                         ),
                       ],
                     ),
@@ -641,35 +710,48 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
                 ],
               ),
               // 桌号列表
-              if (tables.isNotEmpty) ...[
-                SizedBox(height: 10.h),
-                Divider(height: 1, color: Colors.grey[200]),
-                SizedBox(height: 10.h),
-                Row(
-                  children: [
-                    Icon(Icons.table_restaurant, size: 14.sp, color: Colors.grey[500]),
-                    SizedBox(width: 4.w),
-                    Text(
-                      '桌号：',
-                      style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+              SizedBox(height: 10.h),
+              Divider(height: 1, color: Colors.grey[200]),
+              SizedBox(height: 10.h),
+              Row(
+                children: [
+                  Icon(Icons.table_restaurant,
+                      size: 14.sp, color: Colors.grey[500]),
+                  SizedBox(width: 4.w),
+                  Text(
+                    name.toString().contains('包间') ? '房间：' : '桌号：',
+                    style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                  ),
+                ],
+              ),
+              SizedBox(height: 8.h),
+              if (tables.isEmpty)
+                Container(
+                  padding: EdgeInsets.symmetric(vertical: 12.h),
+                  child: Center(
+                    child: Text(
+                      '暂无${name.toString().contains('包间') ? '房间' : '桌号'}信息',
+                      style:
+                          TextStyle(fontSize: 12.sp, color: Colors.grey[400]),
                     ),
-                  ],
-                ),
-                SizedBox(height: 8.h),
+                  ),
+                )
+              else
                 Wrap(
                   spacing: 6.w,
                   runSpacing: 6.h,
                   children: tables.map((table) {
                     final isAvailable = table['is_available'] ?? true;
                     return Container(
-                      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
                       decoration: BoxDecoration(
-                        color: isAvailable 
+                        color: isAvailable
                             ? const Color(0xFFFF6B35).withOpacity(0.1)
                             : Colors.grey[200],
                         borderRadius: BorderRadius.circular(15.r),
                         border: Border.all(
-                          color: isAvailable 
+                          color: isAvailable
                               ? const Color(0xFFFF6B35).withOpacity(0.3)
                               : Colors.grey[300]!,
                         ),
@@ -678,7 +760,7 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
                         table['name'] ?? '',
                         style: TextStyle(
                           fontSize: 12.sp,
-                          color: isAvailable 
+                          color: isAvailable
                               ? const Color(0xFFFF6B35)
                               : Colors.grey[500],
                           fontWeight: FontWeight.w500,
@@ -687,7 +769,6 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
                     );
                   }).toList(),
                 ),
-              ],
             ],
           ),
         );

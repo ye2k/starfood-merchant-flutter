@@ -21,6 +21,7 @@ class BookingConfigPage extends StatefulWidget {
 class _BookingConfigPageState extends State<BookingConfigPage> {
   final ApiService _apiService = ApiService();
   bool _isLoading = true;
+  bool _isSaving = false;
   Map<String, dynamic>? _configData;
 
   // 控制器
@@ -186,7 +187,7 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
                 .map((t) => TableInfo.fromJson(t))
                 .toList();
           }
-          
+
           return SeatArea(
             name: s['name'] ?? '',
             minCapacity: s['min_capacity'] ?? 2,
@@ -254,15 +255,29 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         actions: [
-          TextButton.icon(
-            onPressed: _saveConfig,
-            icon: const Icon(Icons.save, size: 18),
-            label: const Text('保存'),
-            style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFFF6B35),
-            ),
-          ),
+          _isSaving
+              ? Padding(
+                  padding: EdgeInsets.only(right: 16.w),
+                  child: SizedBox(
+                    width: 20.w,
+                    height: 20.w,
+                    child: const CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Color(0xFFFF6B35),
+                    ),
+                  ),
+                )
+              : TextButton.icon(
+                  onPressed: _saveConfig,
+                  icon: const Icon(Icons.save, size: 18),
+                  label: const Text('保存'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFFF6B35),
+                  ),
+                ),
         ],
       ),
       body: _isLoading
@@ -783,10 +798,23 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
   Widget _buildPartySizeCard() {
     final sizes = List<String>.from(_configData!['party_sizes']);
 
+    // 解析人数范围
+    int? minSize;
+    int? maxSize;
+    if (sizes.isNotEmpty) {
+      final numbers =
+          sizes.map((s) => int.tryParse(s.replaceAll('位', '')) ?? 0).toList();
+      numbers.sort();
+      minSize = numbers.first;
+      maxSize = numbers.last;
+    }
+
+    final hasData = sizes.isNotEmpty && minSize != null && maxSize != null;
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12.r),
+        borderRadius: BorderRadius.circular(16.r),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
@@ -799,22 +827,131 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildCardHeader(
-            '人数选项',
+            '招待人数',
             Icons.people,
-            action: IconButton(
-              icon: const Icon(Icons.add_circle, color: Color(0xFFFF6B35)),
-              onPressed: () => _showAddPartySizeDialog(),
-            ),
           ),
           Padding(
-            padding: EdgeInsets.all(16.w),
-            child: Wrap(
-              spacing: 8.w,
-              runSpacing: 8.h,
-              children: sizes.map((size) => _buildPartySizeChip(size)).toList(),
-            ),
+            padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 16.h),
+            child: hasData
+                ? _buildPartySizeRangeDisplay(minSize, maxSize, sizes.length)
+                : _buildPartySizeEmptyState(),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 构建人数范围显示
+  Widget _buildPartySizeRangeDisplay(int minSize, int maxSize, int count) {
+    return GestureDetector(
+      onTap: () => _showAddPartySizeDialog(),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+        decoration: BoxDecoration(
+          color: Colors.grey[50],
+          borderRadius: BorderRadius.circular(12.r),
+        ),
+        child: Row(
+          children: [
+            // 人数范围显示
+            Expanded(
+              child: Row(
+                children: [
+                  // 最小人数
+                  _buildSizeTag(minSize, const Color(0xFF5B8DEF)),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12.w),
+                    child: Text(
+                      '至',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.grey[500],
+                      ),
+                    ),
+                  ),
+                  // 最大人数
+                  _buildSizeTag(maxSize, const Color(0xFF4CAF50)),
+                  SizedBox(width: 16.w),
+                  // 可选数量
+                  Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF6B35).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Text(
+                      '共$count个',
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        color: const Color(0xFFFF6B35),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // 编辑图标
+            Icon(Icons.chevron_right, size: 20.sp, color: Colors.grey[400]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建人数标签
+  Widget _buildSizeTag(int size, Color color) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: color.withOpacity(0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.1),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Text(
+        '$size位',
+        style: TextStyle(
+          fontSize: 16.sp,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  /// 构建人数空状态
+  Widget _buildPartySizeEmptyState() {
+    return GestureDetector(
+      onTap: () => _showAddPartySizeDialog(),
+      child: Container(
+        padding: EdgeInsets.symmetric(vertical: 20.h, horizontal: 16.w),
+        decoration: BoxDecoration(
+          color: Colors.grey[50],
+          borderRadius: BorderRadius.circular(12.r),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.add_circle_outline,
+                color: const Color(0xFFFF6B35), size: 22.sp),
+            SizedBox(width: 8.w),
+            Text(
+              '点击配置招待人数范围',
+              style: TextStyle(
+                fontSize: 14.sp,
+                color: Colors.grey[600],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -908,7 +1045,8 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
                     SizedBox(height: 2.h),
                     Text(
                       '容纳 ${area.capacityText} · 共${area.count}${area.name.contains('包间') ? '间' : '桌'}',
-                      style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                      style:
+                          TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
                     ),
                   ],
                 ),
@@ -924,7 +1062,8 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.edit, size: 14.sp, color: const Color(0xFFFF6B35)),
+                      Icon(Icons.edit,
+                          size: 14.sp, color: const Color(0xFFFF6B35)),
                       SizedBox(width: 4.w),
                       Text('编辑',
                           style: TextStyle(
@@ -942,24 +1081,65 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
             ],
           ),
           // 桌号列表
-          if (area.tables.isNotEmpty) ...[
-            SizedBox(height: 10.h),
-            Divider(height: 1, color: Colors.grey[200]),
-            SizedBox(height: 10.h),
-            Row(
-              children: [
-                Icon(Icons.table_restaurant, size: 14.sp, color: Colors.grey[500]),
-                SizedBox(width: 4.w),
-                Text('桌号：', style: TextStyle(fontSize: 12.sp, color: Colors.grey[600])),
-              ],
-            ),
-            SizedBox(height: 8.h),
+          SizedBox(height: 10.h),
+          Divider(height: 1, color: Colors.grey[200]),
+          SizedBox(height: 10.h),
+          Row(
+            children: [
+              Icon(Icons.table_restaurant,
+                  size: 14.sp, color: Colors.grey[500]),
+              SizedBox(width: 4.w),
+              Text(
+                area.name.contains('包间') ? '房间：' : '桌号：',
+                style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+              ),
+              const Spacer(),
+              if (area.tables.isEmpty)
+                GestureDetector(
+                  onTap: () => _quickGenerateTables(index),
+                  child: Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                    decoration: BoxDecoration(
+                      color: Colors.blue[50],
+                      borderRadius: BorderRadius.circular(10.r),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.auto_fix_high,
+                            size: 12.sp, color: Colors.blue[600]),
+                        SizedBox(width: 4.w),
+                        Text(
+                          '快速生成',
+                          style: TextStyle(
+                              fontSize: 11.sp, color: Colors.blue[600]),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          SizedBox(height: 8.h),
+          if (area.tables.isEmpty)
+            Container(
+              padding: EdgeInsets.symmetric(vertical: 12.h),
+              child: Center(
+                child: Text(
+                  '暂无${area.name.contains('包间') ? '房间' : '桌号'}，点击"快速生成"或编辑添加',
+                  style: TextStyle(fontSize: 12.sp, color: Colors.grey[400]),
+                ),
+              ),
+            )
+          else
             Wrap(
               spacing: 6.w,
               runSpacing: 6.h,
               children: area.tables.map((table) {
                 return Container(
-                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
                   decoration: BoxDecoration(
                     color: table.isAvailable
                         ? const Color(0xFFFF6B35).withOpacity(0.1)
@@ -984,7 +1164,6 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
                 );
               }).toList(),
             ),
-          ],
         ],
       ),
     );
@@ -1053,6 +1232,50 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
           ),
         ],
       ),
+    );
+  }
+
+  /// 快速生成桌号
+  void _quickGenerateTables(int index) {
+    final area = _seatAreas[index];
+    final isPrivateRoom = area.name.contains('包间') ||
+        area.name.contains('VIP') ||
+        area.name.contains('厅') ||
+        area.name.contains('房');
+
+    // 根据区域名称生成前缀
+    String prefix;
+    final nameMatch = RegExp(r'^([A-Za-z])区?$').firstMatch(area.name);
+    if (nameMatch != null) {
+      prefix = nameMatch.group(1)!.toUpperCase();
+    } else if (isPrivateRoom) {
+      prefix = '${area.name}';
+    } else {
+      prefix = area.name;
+    }
+
+    // 生成桌号
+    final tables = <TableInfo>[];
+    for (int i = 1; i <= area.count; i++) {
+      tables.add(TableInfo(
+        id: 't_${DateTime.now().millisecondsSinceEpoch}_$i',
+        name: '$prefix$i',
+        isAvailable: true,
+      ));
+    }
+
+    setState(() {
+      _seatAreas[index] = SeatArea(
+        name: area.name,
+        minCapacity: area.minCapacity,
+        maxCapacity: area.maxCapacity,
+        count: area.count,
+        tables: tables,
+      );
+    });
+
+    Fluttertoast.showToast(
+      msg: '已生成 ${area.count} 个${isPrivateRoom ? '房间' : '桌号'}',
     );
   }
 
@@ -1504,20 +1727,33 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
 
   /// 显示批量添加人数对话框
   void _showAddPartySizeDialog() {
+    // 获取当前配置的人数范围
+    final sizes = List<String>.from(_configData!['party_sizes'] ?? []);
+    int? currentMin;
+    int? currentMax;
+    if (sizes.isNotEmpty) {
+      final numbers = sizes
+          .map((s) => int.tryParse(s.replaceAll('位', '')) ?? 0)
+          .where((n) => n > 0)
+          .toList();
+      if (numbers.isNotEmpty) {
+        numbers.sort();
+        currentMin = numbers.first;
+        currentMax = numbers.last;
+      }
+    }
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) => _BatchPartySizeConfigSheet(
+        initialMin: currentMin,
+        initialMax: currentMax,
         onConfirm: (List<String> newSizes) {
           setState(() {
-            final sizes = List<String>.from(_configData!['party_sizes']);
-            for (var size in newSizes) {
-              if (!sizes.contains(size)) {
-                sizes.add(size);
-              }
-            }
-            _configData!['party_sizes'] = sizes;
+            // 直接替换为新的人数范围
+            _configData!['party_sizes'] = newSizes;
           });
         },
       ),
@@ -1611,27 +1847,50 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
 
   /// 保存配置
   Future<void> _saveConfig() async {
+    if (_isSaving) return;
+
+    // 验证数据
+    final maxDays = int.tryParse(_maxAdvanceDaysController.text);
+    final depositRate = int.tryParse(_depositRateController.text);
+
+    if (maxDays == null || maxDays < 1) {
+      Fluttertoast.showToast(msg: '请输入有效的提前预订天数');
+      return;
+    }
+
+    if (depositRate == null || depositRate < 0 || depositRate > 100) {
+      Fluttertoast.showToast(msg: '定金比例必须在0-100之间');
+      return;
+    }
+
+    // 验证时段组
+    if (_timeSlotGroups.isEmpty) {
+      Fluttertoast.showToast(msg: '请至少添加一个可预订时段');
+      return;
+    }
+
+    // 验证座位区域
+    if (_seatAreas.isEmpty) {
+      Fluttertoast.showToast(msg: '请至少添加一个座位区域');
+      return;
+    }
+
+    // 验证人数配置
+    final partySizes = List<String>.from(_configData!['party_sizes'] ?? []);
+    if (partySizes.isEmpty) {
+      Fluttertoast.showToast(msg: '请配置招待人数范围');
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
     try {
-      // 验证数据
-      final maxDays = int.tryParse(_maxAdvanceDaysController.text);
-      final depositRate = int.tryParse(_depositRateController.text);
-
-      if (maxDays == null || maxDays < 1) {
-        Fluttertoast.showToast(msg: '请输入有效的提前预订天数');
-        return;
-      }
-
-      if (depositRate == null || depositRate < 0 || depositRate > 100) {
-        Fluttertoast.showToast(msg: '定金比例必须在0-100之间');
-        return;
-      }
-
       // 构建请求数据
       final requestData = {
         'is_active': _configData!['is_active'] ?? true,
         'max_advance_days': maxDays,
         'deposit_rate': depositRate / 100,
-        'party_sizes': _configData!['party_sizes'],
+        'party_sizes': partySizes,
         'available_times': _buildAvailableTimesData(),
         'seats': _buildSeatsData(),
         'services': _buildServicesData(),
@@ -1655,6 +1914,10 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
       }
     } catch (e) {
       Fluttertoast.showToast(msg: '保存失败：$e');
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 
@@ -1771,16 +2034,16 @@ class TableInfo {
   });
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'is_available': isAvailable,
-  };
+        'id': id,
+        'name': name,
+        'is_available': isAvailable,
+      };
 
   factory TableInfo.fromJson(Map<String, dynamic> json) => TableInfo(
-    id: json['id'] ?? '',
-    name: json['name'] ?? '',
-    isAvailable: json['is_available'] ?? true,
-  );
+        id: json['id'] ?? '',
+        name: json['name'] ?? '',
+        isAvailable: json['is_available'] ?? true,
+      );
 }
 
 // ==================== 座位区域数据模型 ====================
@@ -2500,8 +2763,14 @@ class _TimeRangeEditSheetState extends State<_TimeRangeEditSheet> {
 // ==================== 批量人数配置底部弹窗 ====================
 class _BatchPartySizeConfigSheet extends StatefulWidget {
   final Function(List<String>) onConfirm;
+  final int? initialMin;
+  final int? initialMax;
 
-  const _BatchPartySizeConfigSheet({required this.onConfirm});
+  const _BatchPartySizeConfigSheet({
+    required this.onConfirm,
+    this.initialMin,
+    this.initialMax,
+  });
 
   @override
   State<_BatchPartySizeConfigSheet> createState() =>
@@ -2510,11 +2779,8 @@ class _BatchPartySizeConfigSheet extends StatefulWidget {
 
 class _BatchPartySizeConfigSheetState
     extends State<_BatchPartySizeConfigSheet> {
-  int _minSize = 2;
-  int _maxSize = 10;
-  int _stepIndex = 0; // 0=1位, 1=2位, 2=5位
-
-  final List<int> _steps = [1, 2, 5];
+  late int _minSize;
+  late int _maxSize;
 
   late FixedExtentScrollController _minController;
   late FixedExtentScrollController _maxController;
@@ -2522,6 +2788,8 @@ class _BatchPartySizeConfigSheetState
   @override
   void initState() {
     super.initState();
+    _minSize = widget.initialMin ?? 2;
+    _maxSize = widget.initialMax ?? 10;
     _minController = FixedExtentScrollController(initialItem: _minSize - 1);
     _maxController = FixedExtentScrollController(initialItem: _maxSize - 1);
   }
@@ -2533,208 +2801,285 @@ class _BatchPartySizeConfigSheetState
     super.dispose();
   }
 
-  /// 生成人数选项
+  /// 生成人数选项（从最小到最大，每个都包含）
   List<String> _generateSizes() {
     if (_minSize > _maxSize) return [];
-
     final List<String> sizes = [];
-    int step = _steps[_stepIndex];
-
-    for (int i = _minSize; i <= _maxSize; i += step) {
+    for (int i = _minSize; i <= _maxSize; i++) {
       sizes.add('${i}位');
     }
-
     return sizes;
   }
 
   @override
   Widget build(BuildContext context) {
+    final isValid = _minSize <= _maxSize;
+    final count = isValid ? (_maxSize - _minSize + 1) : 0;
+
     return Container(
-      height: MediaQuery.of(context).size.height * 0.5,
+      height: MediaQuery.of(context).size.height * 0.45,
       decoration: const BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(20),
-          topRight: Radius.circular(20),
+          topLeft: Radius.circular(24),
+          topRight: Radius.circular(24),
         ),
       ),
       child: Column(
         children: [
+          // 顶部拖动条
+          Container(
+            margin: EdgeInsets.only(top: 12.h),
+            width: 40.w,
+            height: 4.h,
+            decoration: BoxDecoration(
+              color: Colors.grey[300],
+              borderRadius: BorderRadius.circular(2.r),
+            ),
+          ),
+
           // 头部
           Container(
-            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: Colors.grey[200]!),
-              ),
-            ),
+            padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 12.h),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 GestureDetector(
                   onTap: () => Navigator.pop(context),
-                  child: Icon(Icons.close, size: 24.sp),
+                  child: Container(
+                    padding: EdgeInsets.all(8.w),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[100],
+                      shape: BoxShape.circle,
+                    ),
+                    child:
+                        Icon(Icons.close, size: 20.sp, color: Colors.grey[600]),
+                  ),
                 ),
                 Column(
                   children: [
                     Text(
-                      '$_minSize位 - $_maxSize位',
+                      '招待人数范围',
                       style: TextStyle(
-                        fontSize: 18.sp,
-                        fontWeight: FontWeight.bold,
+                        fontSize: 17.sp,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black87,
                       ),
                     ),
                     SizedBox(height: 4.h),
-                    Text(
-                      '共${_generateSizes().length}个选项',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey,
+                    Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
+                      decoration: BoxDecoration(
+                        color: isValid
+                            ? const Color(0xFFFF6B35).withOpacity(0.1)
+                            : Colors.red[50],
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                      child: Text(
+                        isValid
+                            ? '$_minSize位 - $_maxSize位 · 共${count}个选项'
+                            : '请选择有效范围',
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          color: isValid ? const Color(0xFFFF6B35) : Colors.red,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 GestureDetector(
-                  onTap: () {
-                    final sizes = _generateSizes();
-                    if (sizes.isEmpty) {
-                      Fluttertoast.showToast(msg: '最小人数不能大于最大人数');
-                      return;
-                    }
-                    widget.onConfirm(sizes);
-                    Navigator.pop(context);
-                    Fluttertoast.showToast(msg: '已添加 ${sizes.length} 个人数选项');
-                  },
-                  child: Text(
-                    '确认',
-                    style: TextStyle(
-                      fontSize: 16.sp,
-                      color: const Color(0xFFFF6B35),
-                      fontWeight: FontWeight.w500,
+                  onTap: isValid
+                      ? () {
+                          final sizes = _generateSizes();
+                          widget.onConfirm(sizes);
+                          Navigator.pop(context);
+                          Fluttertoast.showToast(
+                              msg: '已添加 ${sizes.length} 个人数选项');
+                        }
+                      : null,
+                  child: Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                    decoration: BoxDecoration(
+                      gradient: isValid
+                          ? const LinearGradient(
+                              colors: [Color(0xFFFF6B35), Color(0xFFFF8F5A)],
+                            )
+                          : null,
+                      color: isValid ? null : Colors.grey[300],
+                      borderRadius: BorderRadius.circular(20.r),
+                      boxShadow: isValid
+                          ? [
+                              BoxShadow(
+                                color: const Color(0xFFFF6B35).withOpacity(0.3),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Text(
+                      '确认',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: isValid ? Colors.white : Colors.grey[500],
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
           ),
+
+          Divider(height: 1, color: Colors.grey[100]),
 
           // 人数选择器
           Expanded(
-            child: Row(
-              children: [
-                // 最小人数
-                Expanded(
-                  child: CupertinoPicker(
-                    scrollController: _minController,
-                    itemExtent: 40.h,
-                    onSelectedItemChanged: (index) {
-                      setState(() => _minSize = index + 1);
-                    },
-                    children: List.generate(50, (index) {
-                      return Center(
-                        child: Text(
-                          '${index + 1}位',
-                          style: TextStyle(fontSize: 20.sp),
-                        ),
-                      );
-                    }),
-                  ),
-                ),
-                // 至
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 16.w),
-                  child: Text(
-                    '至',
-                    style: TextStyle(
-                      fontSize: 18.sp,
-                      color: Colors.grey,
-                    ),
-                  ),
-                ),
-                // 最大人数
-                Expanded(
-                  child: CupertinoPicker(
-                    scrollController: _maxController,
-                    itemExtent: 40.h,
-                    onSelectedItemChanged: (index) {
-                      setState(() => _maxSize = index + 1);
-                    },
-                    children: List.generate(50, (index) {
-                      return Center(
-                        child: Text(
-                          '${index + 1}位',
-                          style: TextStyle(fontSize: 20.sp),
-                        ),
-                      );
-                    }),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // 步长选择
-          Container(
-            padding: EdgeInsets.all(16.w),
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: Colors.grey[200]!),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '步长',
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                SizedBox(height: 12.h),
-                Row(
-                  children: List.generate(3, (index) {
-                    final isSelected = _stepIndex == index;
-                    final labels = ['1位', '2位', '5位'];
-                    return Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => _stepIndex = index),
-                        child: Container(
-                          margin: EdgeInsets.symmetric(horizontal: 4.w),
-                          padding: EdgeInsets.symmetric(vertical: 10.h),
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24.w),
+              child: Row(
+                children: [
+                  // 最小人数
+                  Expanded(
+                    child: Column(
+                      children: [
+                        SizedBox(height: 12.h),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 16.w, vertical: 6.h),
                           decoration: BoxDecoration(
-                            color: isSelected
-                                ? Colors.blue.withOpacity(0.1)
-                                : Colors.grey[100],
-                            borderRadius: BorderRadius.circular(8.r),
-                            border: Border.all(
-                              color:
-                                  isSelected ? Colors.blue : Colors.transparent,
+                            color: Colors.blue[50],
+                            borderRadius: BorderRadius.circular(16.r),
+                          ),
+                          child: Text(
+                            '最少',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.blue[700],
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
-                          child: Center(
-                            child: Text(
-                              labels[index],
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                color:
-                                    isSelected ? Colors.blue : Colors.grey[700],
-                                fontWeight: isSelected
-                                    ? FontWeight.w500
-                                    : FontWeight.normal,
+                        ),
+                        SizedBox(height: 8.h),
+                        Expanded(
+                          child: CupertinoPicker(
+                            scrollController: _minController,
+                            itemExtent: 44.h,
+                            selectionOverlay: Container(
+                              decoration: BoxDecoration(
+                                border: Border.symmetric(
+                                  horizontal: BorderSide(
+                                      color: Colors.blue[200]!, width: 1),
+                                ),
                               ),
                             ),
+                            onSelectedItemChanged: (index) {
+                              setState(() => _minSize = index + 1);
+                            },
+                            children: List.generate(30, (index) {
+                              return Center(
+                                child: Text(
+                                  '${index + 1}位',
+                                  style: TextStyle(
+                                    fontSize: 20.sp,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                              );
+                            }),
                           ),
                         ),
-                      ),
-                    );
-                  }),
-                ),
-              ],
+                      ],
+                    ),
+                  ),
+                  // 至
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 20.w),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(12.w),
+                          decoration: BoxDecoration(
+                            color: Colors.grey[200],
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '至',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              color: Colors.grey[600],
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  // 最大人数
+                  Expanded(
+                    child: Column(
+                      children: [
+                        SizedBox(height: 12.h),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 16.w, vertical: 6.h),
+                          decoration: BoxDecoration(
+                            color: Colors.green[50],
+                            borderRadius: BorderRadius.circular(16.r),
+                          ),
+                          child: Text(
+                            '最多',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.green[700],
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 8.h),
+                        Expanded(
+                          child: CupertinoPicker(
+                            scrollController: _maxController,
+                            itemExtent: 44.h,
+                            selectionOverlay: Container(
+                              decoration: BoxDecoration(
+                                border: Border.symmetric(
+                                  horizontal: BorderSide(
+                                      color: Colors.green[200]!, width: 1),
+                                ),
+                              ),
+                            ),
+                            onSelectedItemChanged: (index) {
+                              setState(() => _maxSize = index + 1);
+                            },
+                            children: List.generate(30, (index) {
+                              return Center(
+                                child: Text(
+                                  '${index + 1}位',
+                                  style: TextStyle(
+                                    fontSize: 20.sp,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
 
-          SizedBox(height: MediaQuery.of(context).padding.bottom),
+          SizedBox(height: MediaQuery.of(context).padding.bottom + 16.h),
         ],
       ),
     );
@@ -2792,10 +3137,10 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
   /// 判断是否为包间类型区域
   bool get _isPrivateRoom {
     final name = _nameController.text.trim();
-    return name.contains('包间') || 
-           name.contains('VIP') || 
-           name.contains('厅') ||
-           name.contains('房');
+    return name.contains('包间') ||
+        name.contains('VIP') ||
+        name.contains('厅') ||
+        name.contains('房');
   }
 
   /// 自动生成桌号
@@ -2865,7 +3210,7 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
   void _editTableName(int index) {
     final table = _tables[index];
     final controller = TextEditingController(text: table.name);
-    
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -2934,252 +3279,96 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: const Color(0xFFF5F6FA),
       appBar: AppBar(
-        title: Text(widget.initialArea != null ? '编辑座位区域' : '添加座位区域'),
+        title: Text(
+          widget.initialArea != null ? '编辑座位区域' : '添加座位区域',
+          style: TextStyle(fontSize: 17.sp, fontWeight: FontWeight.w600),
+        ),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
         elevation: 0,
+        surfaceTintColor: Colors.transparent,
         actions: [
-          TextButton(
-            onPressed: _canConfirm ? _handleConfirm : null,
-            child: Text(
-              '保存',
-              style: TextStyle(
-                color: _canConfirm ? const Color(0xFFFF6B35) : Colors.grey[400],
-                fontWeight: FontWeight.w600,
+          Container(
+            margin: EdgeInsets.only(right: 12.w),
+            child: TextButton(
+              onPressed: _canConfirm ? _handleConfirm : null,
+              style: TextButton.styleFrom(
+                backgroundColor:
+                    _canConfirm ? const Color(0xFFFF6B35) : Colors.grey[300],
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20.r),
+                ),
+                padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 8.h),
+              ),
+              child: Text(
+                '保存',
+                style: TextStyle(
+                  color: _canConfirm ? Colors.white : Colors.grey[500],
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.sp,
+                ),
               ),
             ),
           ),
         ],
       ),
       body: SingleChildScrollView(
+        physics: const BouncingScrollPhysics(),
         child: Column(
           children: [
-            // 命名提示
+            // 命名提示 - 优化样式
             Container(
               margin: EdgeInsets.all(16.w),
-              padding: EdgeInsets.all(12.w),
+              padding: EdgeInsets.all(14.w),
               decoration: BoxDecoration(
-                color: Colors.blue[50],
-                borderRadius: BorderRadius.circular(8.r),
-                border: Border.all(color: Colors.blue[100]!),
+                gradient: LinearGradient(
+                  colors: [const Color(0xFFE8F4FD), const Color(0xFFF0F7FF)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(12.r),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.blue.withOpacity(0.08),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.lightbulb_outline, size: 18.sp, color: Colors.blue[600]),
-                  SizedBox(width: 8.w),
+                  Container(
+                    padding: EdgeInsets.all(6.w),
+                    decoration: BoxDecoration(
+                      color: Colors.amber[100],
+                      borderRadius: BorderRadius.circular(8.r),
+                    ),
+                    child: Text('💡', style: TextStyle(fontSize: 16.sp)),
+                  ),
+                  SizedBox(width: 12.w),
                   Expanded(
-                    child: Text(
-                      '💡 命名建议\n• 大厅按桌型分区：A区(小桌2-4人)、B区(大桌4-8人)\n• 使用字母命名可自动生成：A1, A2, B1...\n• 包间建议手动输入房间名',
-                      style: TextStyle(fontSize: 12.sp, color: Colors.blue[700], height: 1.5),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // 区域名称
-            Container(
-              color: Colors.white,
-              padding: EdgeInsets.all(16.w),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('区域名称',
-                      style: TextStyle(
-                          fontSize: 15.sp, fontWeight: FontWeight.w600)),
-                  SizedBox(height: 12.h),
-                  TextField(
-                    controller: _nameController,
-                    decoration: InputDecoration(
-                      hintText: '例如：A区、B区、包间',
-                      filled: true,
-                      fillColor: Colors.grey[100],
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(8.r),
-                          borderSide: BorderSide.none),
-                      contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12.w, vertical: 14.h),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  SizedBox(height: 12.h),
-                  // 大厅桌型快捷选项
-                  Text('大厅桌型', style: TextStyle(fontSize: 12.sp, color: Colors.grey[500])),
-                  SizedBox(height: 6.h),
-                  Wrap(
-                    spacing: 8.w,
-                    runSpacing: 8.h,
-                    children: ['A区', 'B区', 'C区', 'D区'].map((name) {
-                      final isSelected = _nameController.text == name;
-                      return GestureDetector(
-                        onTap: () =>
-                            setState(() => _nameController.text = name),
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 16.w, vertical: 8.h),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? const Color(0xFFFF6B35).withOpacity(0.1)
-                                : Colors.grey[100],
-                            borderRadius: BorderRadius.circular(20.r),
-                            border: Border.all(
-                              color: isSelected
-                                  ? const Color(0xFFFF6B35)
-                                  : Colors.transparent,
-                            ),
-                          ),
-                          child: Text(name,
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                color: isSelected
-                                    ? const Color(0xFFFF6B35)
-                                    : Colors.grey[600],
-                              )),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  SizedBox(height: 12.h),
-                  // 其他区域快捷选项
-                  Text('其他区域', style: TextStyle(fontSize: 12.sp, color: Colors.grey[500])),
-                  SizedBox(height: 6.h),
-                  Wrap(
-                    spacing: 8.w,
-                    runSpacing: 8.h,
-                    children: ['包间', '露台', '庭院', '雅座'].map((name) {
-                      final isSelected = _nameController.text == name;
-                      return GestureDetector(
-                        onTap: () =>
-                            setState(() => _nameController.text = name),
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 16.w, vertical: 8.h),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? const Color(0xFFFF6B35).withOpacity(0.1)
-                                : Colors.grey[100],
-                            borderRadius: BorderRadius.circular(20.r),
-                            border: Border.all(
-                              color: isSelected
-                                  ? const Color(0xFFFF6B35)
-                                  : Colors.transparent,
-                            ),
-                          ),
-                          child: Text(name,
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                color: isSelected
-                                    ? const Color(0xFFFF6B35)
-                                    : Colors.grey[600],
-                              )),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-
-            SizedBox(height: 12.h),
-
-            // 容纳人数
-            Container(
-              color: Colors.white,
-              padding: EdgeInsets.all(16.w),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text('容纳人数',
-                          style: TextStyle(
-                              fontSize: 15.sp, fontWeight: FontWeight.w600)),
-                      const Spacer(),
-                      if (_maxCapacity < _minCapacity)
-                        Row(children: [
-                          Icon(Icons.warning_amber_rounded,
-                              size: 14.sp, color: Colors.red),
-                          SizedBox(width: 4.w),
-                          Text('最大人数需≥最小人数',
-                              style: TextStyle(
-                                  fontSize: 12.sp, color: Colors.red)),
-                        ])
-                      else
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 12.w, vertical: 4.h),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFF6B35).withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(12.r),
-                          ),
-                          child: Text('$_minCapacity-$_maxCapacity人',
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                color: const Color(0xFFFF6B35),
-                                fontWeight: FontWeight.w600,
-                              )),
-                        ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-                  SizedBox(
-                    height: 140.h,
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(children: [
-                            Text('最少',
-                                style: TextStyle(
-                                    fontSize: 13.sp, color: Colors.grey[600])),
-                            SizedBox(height: 8.h),
-                            Expanded(
-                              child: CupertinoPicker(
-                                scrollController: _minController,
-                                itemExtent: 40.h,
-                                onSelectedItemChanged: (i) =>
-                                    setState(() => _minCapacity = i + 1),
-                                children: List.generate(
-                                    20,
-                                    (i) => Center(
-                                          child: Text('${i + 1}人',
-                                              style:
-                                                  TextStyle(fontSize: 18.sp)),
-                                        )),
-                              ),
-                            ),
-                          ]),
+                        Text(
+                          '命名建议',
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF1565C0),
+                          ),
                         ),
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 16.w),
-                          child: Text('至',
-                              style: TextStyle(
-                                  fontSize: 18.sp, color: Colors.grey)),
-                        ),
-                        Expanded(
-                          child: Column(children: [
-                            Text('最多',
-                                style: TextStyle(
-                                    fontSize: 13.sp, color: Colors.grey[600])),
-                            SizedBox(height: 8.h),
-                            Expanded(
-                              child: CupertinoPicker(
-                                scrollController: _maxController,
-                                itemExtent: 40.h,
-                                onSelectedItemChanged: (i) =>
-                                    setState(() => _maxCapacity = i + 1),
-                                children: List.generate(
-                                    20,
-                                    (i) => Center(
-                                          child: Text('${i + 1}人',
-                                              style:
-                                                  TextStyle(fontSize: 18.sp)),
-                                        )),
-                              ),
-                            ),
-                          ]),
+                        SizedBox(height: 6.h),
+                        Text(
+                          '• 大厅按桌型分区：A区(小桌2-4人)、B区(大桌4-8人)\n• 使用字母命名可自动生成：A1, A2, B1...\n• 包间建议手动输入房间名',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: const Color(0xFF1976D2),
+                            height: 1.6,
+                          ),
                         ),
                       ],
                     ),
@@ -3188,194 +3377,884 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
               ),
             ),
 
-            SizedBox(height: 12.h),
-
-            // 座位数量
+            // 区域名称卡片 - 优化样式
             Container(
-              color: Colors.white,
-              padding: EdgeInsets.all(16.w),
+              margin: EdgeInsets.symmetric(horizontal: 16.w),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16.r),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Text('座位数量',
-                          style: TextStyle(
-                              fontSize: 15.sp, fontWeight: FontWeight.w600)),
-                      const Spacer(),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 12.w, vertical: 4.h),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFF6B35).withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12.r),
-                        ),
-                        child: Text(
-                          '$_count${_nameController.text.contains('包间') ? '间' : '桌'}',
-                          style: TextStyle(
-                            fontSize: 14.sp,
+                  // 标题区域
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 12.h),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(8.w),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF6B35).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                          child: Icon(
+                            Icons.edit_location_alt,
+                            size: 20.sp,
                             color: const Color(0xFFFF6B35),
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
-                    ],
+                        SizedBox(width: 12.w),
+                        Text(
+                          '区域名称',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: 16.h),
-                  SizedBox(
-                    height: 120.h,
-                    child: CupertinoPicker(
-                      scrollController: _countController,
-                      itemExtent: 40.h,
-                      onSelectedItemChanged: (i) =>
-                          setState(() => _count = i + 1),
-                      children: List.generate(
-                          50,
-                          (i) => Center(
-                                child: Text('${i + 1}',
-                                    style: TextStyle(fontSize: 20.sp)),
-                              )),
+                  Divider(height: 1, color: Colors.grey[100]),
+                  Padding(
+                    padding: EdgeInsets.all(16.w),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 输入框
+                        TextField(
+                          controller: _nameController,
+                          style: TextStyle(
+                              fontSize: 15.sp, fontWeight: FontWeight.w500),
+                          decoration: InputDecoration(
+                            hintText: '请输入区域名称',
+                            hintStyle: TextStyle(
+                                color: Colors.grey[400], fontSize: 15.sp),
+                            filled: true,
+                            fillColor: const Color(0xFFF8F9FC),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12.r),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12.r),
+                              borderSide: BorderSide(
+                                  color: Colors.grey[200]!, width: 1),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12.r),
+                              borderSide: const BorderSide(
+                                  color: Color(0xFFFF6B35), width: 1.5),
+                            ),
+                            contentPadding: EdgeInsets.symmetric(
+                                horizontal: 16.w, vertical: 14.h),
+                            prefixIcon: Icon(Icons.badge_outlined,
+                                color: Colors.grey[400], size: 20.sp),
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                        SizedBox(height: 20.h),
+
+                        // 大厅桌型快捷选项
+                        Row(
+                          children: [
+                            Icon(Icons.table_restaurant,
+                                size: 14.sp, color: Colors.grey[500]),
+                            SizedBox(width: 6.w),
+                            Text(
+                              '大厅桌型',
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: Colors.grey[600],
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 10.h),
+                        Wrap(
+                          spacing: 10.w,
+                          runSpacing: 10.h,
+                          children: ['A区', 'B区', 'C区', 'D区'].map((name) {
+                            final isSelected = _nameController.text == name;
+                            return GestureDetector(
+                              onTap: () =>
+                                  setState(() => _nameController.text = name),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 20.w, vertical: 10.h),
+                                decoration: BoxDecoration(
+                                  gradient: isSelected
+                                      ? const LinearGradient(
+                                          colors: [
+                                            Color(0xFFFF6B35),
+                                            Color(0xFFFF8F5A)
+                                          ],
+                                        )
+                                      : null,
+                                  color: isSelected
+                                      ? null
+                                      : const Color(0xFFF5F6FA),
+                                  borderRadius: BorderRadius.circular(25.r),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? Colors.transparent
+                                        : Colors.grey[300]!,
+                                    width: 1,
+                                  ),
+                                  boxShadow: isSelected
+                                      ? [
+                                          BoxShadow(
+                                            color: const Color(0xFFFF6B35)
+                                                .withOpacity(0.3),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Text(
+                                  name,
+                                  style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : Colors.grey[700],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        SizedBox(height: 18.h),
+
+                        // 其他区域快捷选项
+                        Row(
+                          children: [
+                            Icon(Icons.meeting_room_outlined,
+                                size: 14.sp, color: Colors.grey[500]),
+                            SizedBox(width: 6.w),
+                            Text(
+                              '其他区域',
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: Colors.grey[600],
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: 10.h),
+                        Wrap(
+                          spacing: 10.w,
+                          runSpacing: 10.h,
+                          children: ['包间', '露台', '庭院', '雅座'].map((name) {
+                            final isSelected = _nameController.text == name;
+                            return GestureDetector(
+                              onTap: () =>
+                                  setState(() => _nameController.text = name),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 20.w, vertical: 10.h),
+                                decoration: BoxDecoration(
+                                  gradient: isSelected
+                                      ? const LinearGradient(
+                                          colors: [
+                                            Color(0xFFFF6B35),
+                                            Color(0xFFFF8F5A)
+                                          ],
+                                        )
+                                      : null,
+                                  color: isSelected
+                                      ? null
+                                      : const Color(0xFFF5F6FA),
+                                  borderRadius: BorderRadius.circular(25.r),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? Colors.transparent
+                                        : Colors.grey[300]!,
+                                    width: 1,
+                                  ),
+                                  boxShadow: isSelected
+                                      ? [
+                                          BoxShadow(
+                                            color: const Color(0xFFFF6B35)
+                                                .withOpacity(0.3),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Text(
+                                  name,
+                                  style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : Colors.grey[700],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
 
-            SizedBox(height: 12.h),
+            SizedBox(height: 16.h),
 
-            // 桌号管理
+            // 容纳人数卡片 - 优化样式
             Container(
-              color: Colors.white,
-              padding: EdgeInsets.all(16.w),
+              margin: EdgeInsets.symmetric(horizontal: 16.w),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16.r),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Icon(
-                        _isPrivateRoom ? Icons.meeting_room : Icons.table_restaurant, 
-                        size: 18.sp, 
-                        color: const Color(0xFFFF6B35),
-                      ),
-                      SizedBox(width: 6.w),
-                      Text(
-                        _isPrivateRoom ? '房间名称' : '桌号管理',
-                        style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600),
-                      ),
-                      const Spacer(),
-                      TextButton.icon(
-                        onPressed: _generateTables,
-                        icon: Icon(
-                          _isPrivateRoom ? Icons.add : Icons.auto_fix_high, 
-                          size: 16.sp,
+                  // 标题区域
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 12.h),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(8.w),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4CAF50).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                          child: Icon(
+                            Icons.groups,
+                            size: 20.sp,
+                            color: const Color(0xFF4CAF50),
+                          ),
                         ),
-                        label: Text(
-                          _isPrivateRoom ? '添加房间' : '自动生成', 
-                          style: TextStyle(fontSize: 13.sp),
+                        SizedBox(width: 12.w),
+                        Text(
+                          '容纳人数',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
                         ),
-                        style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFFFF6B35),
-                          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 8.h),
-                  Text(
-                    _isPrivateRoom 
-                        ? '请为每个房间设置名称，点击可编辑' 
-                        : '点击桌号可编辑名称，长按可切换启用/停用状态',
-                    style: TextStyle(fontSize: 12.sp, color: Colors.grey[500]),
-                  ),
-                  SizedBox(height: 12.h),
-                  
-                  if (_tables.isEmpty)
-                    Container(
-                      padding: EdgeInsets.all(24.w),
-                      decoration: BoxDecoration(
-                        color: Colors.grey[50],
-                        borderRadius: BorderRadius.circular(8.r),
-                        border: Border.all(color: Colors.grey[200]!, style: BorderStyle.solid),
-                      ),
-                      child: Center(
-                        child: Column(
-                          children: [
-                            Icon(
-                              _isPrivateRoom ? Icons.meeting_room : Icons.table_restaurant, 
-                              size: 40.sp, 
-                              color: Colors.grey[300],
-                            ),
-                            SizedBox(height: 8.h),
-                            Text(
-                              _isPrivateRoom ? '暂无房间' : '暂无桌号', 
-                              style: TextStyle(fontSize: 14.sp, color: Colors.grey[400]),
-                            ),
-                            SizedBox(height: 4.h),
-                            Text(
-                              _isPrivateRoom 
-                                  ? '点击"添加房间"按钮创建' 
-                                  : '点击"自动生成"按钮快速创建', 
-                              style: TextStyle(fontSize: 12.sp, color: Colors.grey[400]),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  else
-                    Wrap(
-                      spacing: 8.w,
-                      runSpacing: 8.h,
-                      children: _tables.asMap().entries.map((entry) {
-                        final index = entry.key;
-                        final table = entry.value;
-                        return GestureDetector(
-                          onTap: () => _editTableName(index),
-                          onLongPress: () => _toggleTableAvailable(index),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                        const Spacer(),
+                        if (_maxCapacity < _minCapacity)
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 10.w, vertical: 5.h),
                             decoration: BoxDecoration(
-                              color: table.isAvailable
-                                  ? const Color(0xFFFF6B35).withOpacity(0.1)
-                                  : Colors.grey[200],
+                              color: Colors.red[50],
                               borderRadius: BorderRadius.circular(20.r),
-                              border: Border.all(
-                                color: table.isAvailable
-                                    ? const Color(0xFFFF6B35).withOpacity(0.3)
-                                    : Colors.grey[300]!,
-                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  table.name,
-                                  style: TextStyle(
-                                    fontSize: 13.sp,
-                                    color: table.isAvailable
-                                        ? const Color(0xFFFF6B35)
-                                        : Colors.grey[500],
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
+                                Icon(Icons.warning_amber_rounded,
+                                    size: 14.sp, color: Colors.red),
                                 SizedBox(width: 4.w),
-                                Icon(
-                                  Icons.edit,
-                                  size: 12.sp,
-                                  color: table.isAvailable
-                                      ? const Color(0xFFFF6B35).withOpacity(0.6)
-                                      : Colors.grey[400],
+                                Text('请检查人数范围',
+                                    style: TextStyle(
+                                        fontSize: 12.sp, color: Colors.red)),
+                              ],
+                            ),
+                          )
+                        else
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 14.w, vertical: 6.h),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFFFF6B35), Color(0xFFFF8F5A)],
+                              ),
+                              borderRadius: BorderRadius.circular(20.r),
+                              boxShadow: [
+                                BoxShadow(
+                                  color:
+                                      const Color(0xFFFF6B35).withOpacity(0.3),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
                                 ),
                               ],
                             ),
+                            child: Text(
+                              '$_minCapacity-$_maxCapacity人',
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
-                        );
-                      }).toList(),
+                      ],
                     ),
+                  ),
+                  Divider(height: 1, color: Colors.grey[100]),
+                  Padding(
+                    padding: EdgeInsets.all(16.w),
+                    child: Container(
+                      padding: EdgeInsets.all(12.w),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8F9FC),
+                        borderRadius: BorderRadius.circular(16.r),
+                        border: Border.all(color: Colors.grey[200]!),
+                      ),
+                      child: SizedBox(
+                        height: 160.h,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  Container(
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: 16.w, vertical: 6.h),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blue[50],
+                                      borderRadius: BorderRadius.circular(16.r),
+                                    ),
+                                    child: Text(
+                                      '最少',
+                                      style: TextStyle(
+                                        fontSize: 13.sp,
+                                        color: Colors.blue[700],
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(height: 8.h),
+                                  Expanded(
+                                    child: CupertinoPicker(
+                                      scrollController: _minController,
+                                      itemExtent: 44.h,
+                                      selectionOverlay: Container(
+                                        decoration: BoxDecoration(
+                                          border: Border.symmetric(
+                                            horizontal: BorderSide(
+                                                color: Colors.blue[200]!,
+                                                width: 1),
+                                          ),
+                                        ),
+                                      ),
+                                      onSelectedItemChanged: (i) =>
+                                          setState(() => _minCapacity = i + 1),
+                                      children: List.generate(
+                                        20,
+                                        (i) => Center(
+                                          child: Text(
+                                            '${i + 1}人',
+                                            style: TextStyle(
+                                              fontSize: 18.sp,
+                                              fontWeight: FontWeight.w500,
+                                              color: Colors.black87,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Container(
+                              padding: EdgeInsets.symmetric(horizontal: 20.w),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: EdgeInsets.all(10.w),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey[200],
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Text(
+                                      '至',
+                                      style: TextStyle(
+                                        fontSize: 14.sp,
+                                        color: Colors.grey[600],
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  Container(
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: 16.w, vertical: 6.h),
+                                    decoration: BoxDecoration(
+                                      color: Colors.green[50],
+                                      borderRadius: BorderRadius.circular(16.r),
+                                    ),
+                                    child: Text(
+                                      '最多',
+                                      style: TextStyle(
+                                        fontSize: 13.sp,
+                                        color: Colors.green[700],
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(height: 8.h),
+                                  Expanded(
+                                    child: CupertinoPicker(
+                                      scrollController: _maxController,
+                                      itemExtent: 44.h,
+                                      selectionOverlay: Container(
+                                        decoration: BoxDecoration(
+                                          border: Border.symmetric(
+                                            horizontal: BorderSide(
+                                                color: Colors.green[200]!,
+                                                width: 1),
+                                          ),
+                                        ),
+                                      ),
+                                      onSelectedItemChanged: (i) =>
+                                          setState(() => _maxCapacity = i + 1),
+                                      children: List.generate(
+                                        20,
+                                        (i) => Center(
+                                          child: Text(
+                                            '${i + 1}人',
+                                            style: TextStyle(
+                                              fontSize: 18.sp,
+                                              fontWeight: FontWeight.w500,
+                                              color: Colors.black87,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
 
-            SizedBox(height: 24.h),
+            SizedBox(height: 16.h),
+
+            // 座位数量卡片 - 优化样式
+            Container(
+              margin: EdgeInsets.symmetric(horizontal: 16.w),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16.r),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 标题区域
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 12.h),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(8.w),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF9C27B0).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                          child: Icon(
+                            _isPrivateRoom
+                                ? Icons.meeting_room
+                                : Icons.event_seat,
+                            size: 20.sp,
+                            color: const Color(0xFF9C27B0),
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        Text(
+                          '座位数量',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 14.w, vertical: 6.h),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFF6B35), Color(0xFFFF8F5A)],
+                            ),
+                            borderRadius: BorderRadius.circular(20.r),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFFF6B35).withOpacity(0.3),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            '$_count${_isPrivateRoom ? '间' : '桌'}',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: Colors.grey[100]),
+                  Padding(
+                    padding: EdgeInsets.all(16.w),
+                    child: Container(
+                      padding: EdgeInsets.all(12.w),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8F9FC),
+                        borderRadius: BorderRadius.circular(16.r),
+                        border: Border.all(color: Colors.grey[200]!),
+                      ),
+                      child: SizedBox(
+                        height: 130.h,
+                        child: CupertinoPicker(
+                          scrollController: _countController,
+                          itemExtent: 48.h,
+                          selectionOverlay: Container(
+                            decoration: BoxDecoration(
+                              border: Border.symmetric(
+                                horizontal: BorderSide(
+                                    color: const Color(0xFFFF6B35)
+                                        .withOpacity(0.3),
+                                    width: 1.5),
+                              ),
+                            ),
+                          ),
+                          onSelectedItemChanged: (i) =>
+                              setState(() => _count = i + 1),
+                          children: List.generate(
+                            50,
+                            (i) => Center(
+                              child: Text(
+                                '${i + 1}',
+                                style: TextStyle(
+                                  fontSize: 24.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            SizedBox(height: 16.h),
+
+            // 桌号管理卡片 - 优化样式
+            Container(
+              margin: EdgeInsets.symmetric(horizontal: 16.w),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16.r),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 标题区域
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 12.h),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(8.w),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF6B35).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                          child: Icon(
+                            _isPrivateRoom
+                                ? Icons.meeting_room
+                                : Icons.table_restaurant,
+                            size: 20.sp,
+                            color: const Color(0xFFFF6B35),
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        Text(
+                          _isPrivateRoom ? '房间名称' : '桌号管理',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        const Spacer(),
+                        Container(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFF6B35), Color(0xFFFF8F5A)],
+                            ),
+                            borderRadius: BorderRadius.circular(20.r),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFFFF6B35).withOpacity(0.3),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: _generateTables,
+                              borderRadius: BorderRadius.circular(20.r),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 14.w, vertical: 8.h),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _isPrivateRoom
+                                          ? Icons.add
+                                          : Icons.auto_fix_high,
+                                      size: 16.sp,
+                                      color: Colors.white,
+                                    ),
+                                    SizedBox(width: 6.w),
+                                    Text(
+                                      _isPrivateRoom ? '添加房间' : '自动生成',
+                                      style: TextStyle(
+                                        fontSize: 13.sp,
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: Colors.grey[100]),
+                  Padding(
+                    padding: EdgeInsets.all(16.w),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 12.w, vertical: 8.h),
+                          decoration: BoxDecoration(
+                            color: Colors.grey[50],
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.info_outline,
+                                  size: 14.sp, color: Colors.grey[500]),
+                              SizedBox(width: 6.w),
+                              Expanded(
+                                child: Text(
+                                  _isPrivateRoom
+                                      ? '请为每个房间设置名称，点击可编辑'
+                                      : '点击桌号可编辑名称，长按可切换启用/停用状态',
+                                  style: TextStyle(
+                                      fontSize: 12.sp, color: Colors.grey[600]),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(height: 16.h),
+                        if (_tables.isEmpty)
+                          Container(
+                            padding: EdgeInsets.all(32.w),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8F9FC),
+                              borderRadius: BorderRadius.circular(16.r),
+                              border: Border.all(
+                                  color: Colors.grey[200]!,
+                                  style: BorderStyle.solid),
+                            ),
+                            child: Center(
+                              child: Column(
+                                children: [
+                                  Container(
+                                    padding: EdgeInsets.all(16.w),
+                                    decoration: BoxDecoration(
+                                      color: Colors.grey[100],
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      _isPrivateRoom
+                                          ? Icons.meeting_room
+                                          : Icons.table_restaurant,
+                                      size: 36.sp,
+                                      color: Colors.grey[400],
+                                    ),
+                                  ),
+                                  SizedBox(height: 12.h),
+                                  Text(
+                                    _isPrivateRoom ? '暂无房间' : '暂无桌号',
+                                    style: TextStyle(
+                                      fontSize: 15.sp,
+                                      color: Colors.grey[600],
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4.h),
+                                  Text(
+                                    _isPrivateRoom
+                                        ? '点击上方"添加房间"按钮创建'
+                                        : '点击上方"自动生成"按钮快速创建',
+                                    style: TextStyle(
+                                        fontSize: 12.sp,
+                                        color: Colors.grey[400]),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          Wrap(
+                            spacing: 10.w,
+                            runSpacing: 10.h,
+                            children: _tables.asMap().entries.map((entry) {
+                              final index = entry.key;
+                              final table = entry.value;
+                              return GestureDetector(
+                                onTap: () => _editTableName(index),
+                                onLongPress: () => _toggleTableAvailable(index),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 14.w, vertical: 10.h),
+                                  decoration: BoxDecoration(
+                                    gradient: table.isAvailable
+                                        ? LinearGradient(
+                                            colors: [
+                                              const Color(0xFFFF6B35)
+                                                  .withOpacity(0.1),
+                                              const Color(0xFFFF8F5A)
+                                                  .withOpacity(0.1),
+                                            ],
+                                          )
+                                        : null,
+                                    color: table.isAvailable
+                                        ? null
+                                        : Colors.grey[100],
+                                    borderRadius: BorderRadius.circular(25.r),
+                                    border: Border.all(
+                                      color: table.isAvailable
+                                          ? const Color(0xFFFF6B35)
+                                              .withOpacity(0.4)
+                                          : Colors.grey[300]!,
+                                      width: 1.5,
+                                    ),
+                                    boxShadow: table.isAvailable
+                                        ? [
+                                            BoxShadow(
+                                              color: const Color(0xFFFF6B35)
+                                                  .withOpacity(0.1),
+                                              blurRadius: 4,
+                                              offset: const Offset(0, 2),
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        table.name,
+                                        style: TextStyle(
+                                          fontSize: 13.sp,
+                                          color: table.isAvailable
+                                              ? const Color(0xFFFF6B35)
+                                              : Colors.grey[500],
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      SizedBox(width: 6.w),
+                                      Icon(
+                                        Icons.edit_outlined,
+                                        size: 14.sp,
+                                        color: table.isAvailable
+                                            ? const Color(0xFFFF6B35)
+                                                .withOpacity(0.7)
+                                            : Colors.grey[400],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            SizedBox(height: 32.h),
           ],
         ),
       ),
