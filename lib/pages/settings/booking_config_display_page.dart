@@ -121,11 +121,24 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
       if (seats is List) {
         return seats
             .map((s) {
+              // 解析桌号列表
+              List<Map<String, dynamic>> tables = [];
+              if (s['tables'] != null && s['tables'] is List) {
+                tables = (s['tables'] as List).map((t) {
+                  return {
+                    'id': t['id'] ?? '',
+                    'name': t['name'] ?? '',
+                    'is_available': t['is_available'] ?? true,
+                  };
+                }).toList().cast<Map<String, dynamic>>();
+              }
+              
               return {
                 'name': s['name'] ?? '',
                 'min_capacity': s['min_capacity'] ?? 2,
                 'max_capacity': s['max_capacity'] ?? 8,
                 'count': s['count'] ?? 1,
+                'tables': tables,
               };
             })
             .toList()
@@ -573,6 +586,7 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
         final minCapacity = area['min_capacity'];
         final maxCapacity = area['max_capacity'];
         final count = area['count'];
+        final tables = area['tables'] as List<Map<String, dynamic>>? ?? [];
 
         return Container(
           margin: EdgeInsets.only(bottom: 10.h),
@@ -582,44 +596,98 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
             borderRadius: BorderRadius.circular(8.r),
             border: Border.all(color: Colors.grey[200]!),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 40.w,
-                height: 40.w,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8.r),
-                ),
-                child: Icon(
-                  name.toString().contains('包间')
-                      ? Icons.meeting_room
-                      : Icons.chair,
-                  color: const Color(0xFFFF6B35),
-                  size: 22.sp,
-                ),
-              ),
-              SizedBox(width: 12.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: TextStyle(
-                        fontSize: 15.sp,
-                        fontWeight: FontWeight.w600,
-                      ),
+              // 区域信息行
+              Row(
+                children: [
+                  Container(
+                    width: 40.w,
+                    height: 40.w,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF6B35).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8.r),
                     ),
-                    SizedBox(height: 2.h),
+                    child: Icon(
+                      name.toString().contains('包间')
+                          ? Icons.meeting_room
+                          : Icons.chair,
+                      color: const Color(0xFFFF6B35),
+                      size: 22.sp,
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: TextStyle(
+                            fontSize: 15.sp,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(height: 2.h),
+                        Text(
+                          '容纳 $minCapacity-$maxCapacity 人 · 共 $count ${name.toString().contains('包间') ? '间' : '桌'}',
+                          style:
+                              TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              // 桌号列表
+              if (tables.isNotEmpty) ...[
+                SizedBox(height: 10.h),
+                Divider(height: 1, color: Colors.grey[200]),
+                SizedBox(height: 10.h),
+                Row(
+                  children: [
+                    Icon(Icons.table_restaurant, size: 14.sp, color: Colors.grey[500]),
+                    SizedBox(width: 4.w),
                     Text(
-                      '容纳 $minCapacity-$maxCapacity 人 · 共 $count ${name.toString().contains('包间') ? '间' : '桌'}',
-                      style:
-                          TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                      '桌号：',
+                      style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
                     ),
                   ],
                 ),
-              ),
+                SizedBox(height: 8.h),
+                Wrap(
+                  spacing: 6.w,
+                  runSpacing: 6.h,
+                  children: tables.map((table) {
+                    final isAvailable = table['is_available'] ?? true;
+                    return Container(
+                      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                      decoration: BoxDecoration(
+                        color: isAvailable 
+                            ? const Color(0xFFFF6B35).withOpacity(0.1)
+                            : Colors.grey[200],
+                        borderRadius: BorderRadius.circular(15.r),
+                        border: Border.all(
+                          color: isAvailable 
+                              ? const Color(0xFFFF6B35).withOpacity(0.3)
+                              : Colors.grey[300]!,
+                        ),
+                      ),
+                      child: Text(
+                        table['name'] ?? '',
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          color: isAvailable 
+                              ? const Color(0xFFFF6B35)
+                              : Colors.grey[500],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
             ],
           ),
         );

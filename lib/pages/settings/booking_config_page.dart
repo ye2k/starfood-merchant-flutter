@@ -111,7 +111,8 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
               isEnabled: true),
         ];
         _seatAreas = [
-          SeatArea(name: '大厅', minCapacity: 2, maxCapacity: 8, count: 10)
+          SeatArea(name: 'A区', minCapacity: 2, maxCapacity: 4, count: 5),
+          SeatArea(name: 'B区', minCapacity: 4, maxCapacity: 8, count: 3),
         ];
         _serviceOptions = [ServiceOption(name: '无需赠礼', description: '普通预约')];
         _configData = {
@@ -178,11 +179,20 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
     try {
       if (seats is List) {
         return seats.map((s) {
+          // 解析桌号列表
+          List<TableInfo> tables = [];
+          if (s['tables'] != null && s['tables'] is List) {
+            tables = (s['tables'] as List)
+                .map((t) => TableInfo.fromJson(t))
+                .toList();
+          }
+          
           return SeatArea(
             name: s['name'] ?? '',
             minCapacity: s['min_capacity'] ?? 2,
             maxCapacity: s['max_capacity'] ?? 8,
             count: s['count'] ?? 1,
+            tables: tables,
           );
         }).toList();
       }
@@ -868,63 +878,113 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
         borderRadius: BorderRadius.circular(8.r),
         border: Border.all(color: Colors.grey[200]!),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40.w,
-            height: 40.w,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFF6B35).withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8.r),
-            ),
-            child: Icon(
-              area.name.contains('包间') ? Icons.meeting_room : Icons.chair,
-              color: const Color(0xFFFF6B35),
-              size: 22.sp,
-            ),
-          ),
-          SizedBox(width: 12.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(area.name,
-                    style: TextStyle(
-                        fontSize: 15.sp, fontWeight: FontWeight.w600)),
-                SizedBox(height: 2.h),
-                Text(
-                  '容纳 ${area.capacityText} · 共${area.count}${area.name.contains('包间') ? '间' : '桌'}',
-                  style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+          // 区域信息行
+          Row(
+            children: [
+              Container(
+                width: 40.w,
+                height: 40.w,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF6B35).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(8.r),
                 ),
+                child: Icon(
+                  area.name.contains('包间') ? Icons.meeting_room : Icons.chair,
+                  color: const Color(0xFFFF6B35),
+                  size: 22.sp,
+                ),
+              ),
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(area.name,
+                        style: TextStyle(
+                            fontSize: 15.sp, fontWeight: FontWeight.w600)),
+                    SizedBox(height: 2.h),
+                    Text(
+                      '容纳 ${area.capacityText} · 共${area.count}${area.name.contains('包间') ? '间' : '桌'}',
+                      style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                    ),
+                  ],
+                ),
+              ),
+              GestureDetector(
+                onTap: () => _showEditSeatAreaDialog(index),
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF6B35).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(4.r),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.edit, size: 14.sp, color: const Color(0xFFFF6B35)),
+                      SizedBox(width: 4.w),
+                      Text('编辑',
+                          style: TextStyle(
+                              fontSize: 12.sp, color: const Color(0xFFFF6B35))),
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(width: 8.w),
+              GestureDetector(
+                onTap: () => _deleteSeatArea(index),
+                child: Icon(Icons.delete_outline,
+                    color: Colors.grey[400], size: 20.sp),
+              ),
+            ],
+          ),
+          // 桌号列表
+          if (area.tables.isNotEmpty) ...[
+            SizedBox(height: 10.h),
+            Divider(height: 1, color: Colors.grey[200]),
+            SizedBox(height: 10.h),
+            Row(
+              children: [
+                Icon(Icons.table_restaurant, size: 14.sp, color: Colors.grey[500]),
+                SizedBox(width: 4.w),
+                Text('桌号：', style: TextStyle(fontSize: 12.sp, color: Colors.grey[600])),
               ],
             ),
-          ),
-          GestureDetector(
-            onTap: () => _showEditSeatAreaDialog(index),
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFF6B35).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(4.r),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.edit, size: 14.sp, color: const Color(0xFFFF6B35)),
-                  SizedBox(width: 4.w),
-                  Text('编辑',
-                      style: TextStyle(
-                          fontSize: 12.sp, color: const Color(0xFFFF6B35))),
-                ],
-              ),
+            SizedBox(height: 8.h),
+            Wrap(
+              spacing: 6.w,
+              runSpacing: 6.h,
+              children: area.tables.map((table) {
+                return Container(
+                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 5.h),
+                  decoration: BoxDecoration(
+                    color: table.isAvailable
+                        ? const Color(0xFFFF6B35).withOpacity(0.1)
+                        : Colors.grey[200],
+                    borderRadius: BorderRadius.circular(15.r),
+                    border: Border.all(
+                      color: table.isAvailable
+                          ? const Color(0xFFFF6B35).withOpacity(0.3)
+                          : Colors.grey[300]!,
+                    ),
+                  ),
+                  child: Text(
+                    table.name,
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: table.isAvailable
+                          ? const Color(0xFFFF6B35)
+                          : Colors.grey[500],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
-          ),
-          SizedBox(width: 8.w),
-          GestureDetector(
-            onTap: () => _deleteSeatArea(index),
-            child: Icon(Icons.delete_outline,
-                color: Colors.grey[400], size: 20.sp),
-          ),
+          ],
         ],
       ),
     );
@@ -1620,6 +1680,7 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
         'min_capacity': area.minCapacity,
         'max_capacity': area.maxCapacity,
         'count': area.count,
+        'tables': area.tables.map((t) => t.toJson()).toList(),
       };
     }).toList();
   }
@@ -1697,21 +1758,69 @@ class ServiceOption {
   }
 }
 
+// ==================== 桌号数据模型 ====================
+class TableInfo {
+  String id;
+  String name;
+  bool isAvailable;
+
+  TableInfo({
+    required this.id,
+    required this.name,
+    this.isAvailable = true,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'is_available': isAvailable,
+  };
+
+  factory TableInfo.fromJson(Map<String, dynamic> json) => TableInfo(
+    id: json['id'] ?? '',
+    name: json['name'] ?? '',
+    isAvailable: json['is_available'] ?? true,
+  );
+}
+
 // ==================== 座位区域数据模型 ====================
 class SeatArea {
   String name; // 区域名称，如"大厅"、"包间"
   int minCapacity; // 最小人数
   int maxCapacity; // 最大人数
   int count; // 该区域座位数量
+  List<TableInfo> tables; // 桌号列表
 
   SeatArea({
     required this.name,
     required this.minCapacity,
     required this.maxCapacity,
     required this.count,
-  });
+    List<TableInfo>? tables,
+  }) : tables = tables ?? [];
 
   String get capacityText => '$minCapacity-$maxCapacity人';
+
+  /// 根据 count 自动生成桌号
+  void generateTables() {
+    // 保留已有的桌号（在 count 范围内）
+    final existingTables = tables.take(count).toList();
+    final newTables = <TableInfo>[];
+
+    for (int i = 0; i < count; i++) {
+      if (i < existingTables.length) {
+        newTables.add(existingTables[i]);
+      } else {
+        // 生成新桌号
+        newTables.add(TableInfo(
+          id: 't_${DateTime.now().millisecondsSinceEpoch}_$i',
+          name: '$name${i + 1}',
+          isAvailable: true,
+        ));
+      }
+    }
+    tables = newTables;
+  }
 }
 
 // ==================== 时段组数据模型 ====================
@@ -2647,6 +2756,7 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
   int _minCapacity = 2;
   int _maxCapacity = 8;
   int _count = 10;
+  List<TableInfo> _tables = [];
 
   late FixedExtentScrollController _minController;
   late FixedExtentScrollController _maxController;
@@ -2660,6 +2770,7 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
       _minCapacity = widget.initialArea!.minCapacity;
       _maxCapacity = widget.initialArea!.maxCapacity;
       _count = widget.initialArea!.count;
+      _tables = List.from(widget.initialArea!.tables);
     }
     _minController = FixedExtentScrollController(initialItem: _minCapacity - 1);
     _maxController = FixedExtentScrollController(initialItem: _maxCapacity - 1);
@@ -2678,6 +2789,136 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
   bool get _canConfirm =>
       _nameController.text.isNotEmpty && _maxCapacity >= _minCapacity;
 
+  /// 判断是否为包间类型区域
+  bool get _isPrivateRoom {
+    final name = _nameController.text.trim();
+    return name.contains('包间') || 
+           name.contains('VIP') || 
+           name.contains('厅') ||
+           name.contains('房');
+  }
+
+  /// 自动生成桌号
+  void _generateTables() {
+    final areaName = _nameController.text.trim();
+    if (areaName.isEmpty) {
+      Fluttertoast.showToast(msg: '请先输入区域名称');
+      return;
+    }
+
+    // 包间类型不自动生成，提示手动输入
+    if (_isPrivateRoom) {
+      Fluttertoast.showToast(msg: '包间建议手动输入房间名称');
+      // 生成空白占位，让用户编辑
+      final newTables = <TableInfo>[];
+      for (int i = 0; i < _count; i++) {
+        if (i < _tables.length && _tables[i].name.isNotEmpty) {
+          newTables.add(_tables[i]);
+        } else {
+          newTables.add(TableInfo(
+            id: 't_${DateTime.now().millisecondsSinceEpoch}_$i',
+            name: '${_isPrivateRoom ? "房间" : areaName}${i + 1}',
+            isAvailable: true,
+          ));
+        }
+      }
+      setState(() {
+        _tables = newTables;
+      });
+      return;
+    }
+
+    final existingTables = _tables.take(_count).toList();
+    final newTables = <TableInfo>[];
+
+    // 智能命名规则
+    String prefix;
+    if (RegExp(r'^[A-Za-z]区?$').hasMatch(areaName)) {
+      // 单字母或字母+区：A、B、A区、B区 → A1, A2...
+      prefix = areaName.replaceAll('区', '').toUpperCase();
+    } else if (RegExp(r'^[A-Za-z]$').hasMatch(areaName)) {
+      // 纯单字母：A、B、C → A1, A2...
+      prefix = areaName.toUpperCase();
+    } else {
+      // 其他：大厅 → 大厅1, 大厅2...
+      prefix = areaName;
+    }
+
+    for (int i = 0; i < _count; i++) {
+      if (i < existingTables.length) {
+        newTables.add(existingTables[i]);
+      } else {
+        newTables.add(TableInfo(
+          id: 't_${DateTime.now().millisecondsSinceEpoch}_$i',
+          name: '$prefix${i + 1}',
+          isAvailable: true,
+        ));
+      }
+    }
+    setState(() {
+      _tables = newTables;
+    });
+    Fluttertoast.showToast(msg: '已生成 $_count 个桌号');
+  }
+
+  /// 编辑单个桌号名称
+  void _editTableName(int index) {
+    final table = _tables[index];
+    final controller = TextEditingController(text: table.name);
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('编辑桌号'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: '请输入桌号名称',
+            filled: true,
+            fillColor: Colors.grey[100],
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8.r),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty) {
+                setState(() {
+                  _tables[index] = TableInfo(
+                    id: table.id,
+                    name: controller.text.trim(),
+                    isAvailable: table.isAvailable,
+                  );
+                });
+              }
+              Navigator.pop(context);
+            },
+            child: const Text('确定', style: TextStyle(color: Color(0xFFFF6B35))),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 切换桌号可用状态
+  void _toggleTableAvailable(int index) {
+    setState(() {
+      _tables[index] = TableInfo(
+        id: _tables[index].id,
+        name: _tables[index].name,
+        isAvailable: !_tables[index].isAvailable,
+      );
+    });
+  }
+
   void _handleConfirm() {
     if (!_canConfirm) return;
     final area = SeatArea(
@@ -2685,6 +2926,7 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
       minCapacity: _minCapacity,
       maxCapacity: _maxCapacity,
       count: _count,
+      tables: _tables,
     );
     Navigator.pop(context, area);
   }
@@ -2714,6 +2956,30 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
       body: SingleChildScrollView(
         child: Column(
           children: [
+            // 命名提示
+            Container(
+              margin: EdgeInsets.all(16.w),
+              padding: EdgeInsets.all(12.w),
+              decoration: BoxDecoration(
+                color: Colors.blue[50],
+                borderRadius: BorderRadius.circular(8.r),
+                border: Border.all(color: Colors.blue[100]!),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.lightbulb_outline, size: 18.sp, color: Colors.blue[600]),
+                  SizedBox(width: 8.w),
+                  Expanded(
+                    child: Text(
+                      '💡 命名建议\n• 大厅按桌型分区：A区(小桌2-4人)、B区(大桌4-8人)\n• 使用字母命名可自动生成：A1, A2, B1...\n• 包间建议手动输入房间名',
+                      style: TextStyle(fontSize: 12.sp, color: Colors.blue[700], height: 1.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
             // 区域名称
             Container(
               color: Colors.white,
@@ -2728,7 +2994,7 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
                   TextField(
                     controller: _nameController,
                     decoration: InputDecoration(
-                      hintText: '例如：大厅、包间、露台',
+                      hintText: '例如：A区、B区、包间',
                       filled: true,
                       fillColor: Colors.grey[100],
                       border: OutlineInputBorder(
@@ -2740,10 +3006,50 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
                     onChanged: (_) => setState(() {}),
                   ),
                   SizedBox(height: 12.h),
+                  // 大厅桌型快捷选项
+                  Text('大厅桌型', style: TextStyle(fontSize: 12.sp, color: Colors.grey[500])),
+                  SizedBox(height: 6.h),
                   Wrap(
                     spacing: 8.w,
                     runSpacing: 8.h,
-                    children: ['大厅', '包间', '露台', '庭院', '阳台', '雅座'].map((name) {
+                    children: ['A区', 'B区', 'C区', 'D区'].map((name) {
+                      final isSelected = _nameController.text == name;
+                      return GestureDetector(
+                        onTap: () =>
+                            setState(() => _nameController.text = name),
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 16.w, vertical: 8.h),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? const Color(0xFFFF6B35).withOpacity(0.1)
+                                : Colors.grey[100],
+                            borderRadius: BorderRadius.circular(20.r),
+                            border: Border.all(
+                              color: isSelected
+                                  ? const Color(0xFFFF6B35)
+                                  : Colors.transparent,
+                            ),
+                          ),
+                          child: Text(name,
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                color: isSelected
+                                    ? const Color(0xFFFF6B35)
+                                    : Colors.grey[600],
+                              )),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  SizedBox(height: 12.h),
+                  // 其他区域快捷选项
+                  Text('其他区域', style: TextStyle(fontSize: 12.sp, color: Colors.grey[500])),
+                  SizedBox(height: 6.h),
+                  Wrap(
+                    spacing: 8.w,
+                    runSpacing: 8.h,
+                    children: ['包间', '露台', '庭院', '雅座'].map((name) {
                       final isSelected = _nameController.text == name;
                       return GestureDetector(
                         onTap: () =>
@@ -2934,6 +3240,142 @@ class _SeatAreaEditPageState extends State<SeatAreaEditPage> {
                 ],
               ),
             ),
+
+            SizedBox(height: 12.h),
+
+            // 桌号管理
+            Container(
+              color: Colors.white,
+              padding: EdgeInsets.all(16.w),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        _isPrivateRoom ? Icons.meeting_room : Icons.table_restaurant, 
+                        size: 18.sp, 
+                        color: const Color(0xFFFF6B35),
+                      ),
+                      SizedBox(width: 6.w),
+                      Text(
+                        _isPrivateRoom ? '房间名称' : '桌号管理',
+                        style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600),
+                      ),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: _generateTables,
+                        icon: Icon(
+                          _isPrivateRoom ? Icons.add : Icons.auto_fix_high, 
+                          size: 16.sp,
+                        ),
+                        label: Text(
+                          _isPrivateRoom ? '添加房间' : '自动生成', 
+                          style: TextStyle(fontSize: 13.sp),
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xFFFF6B35),
+                          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    _isPrivateRoom 
+                        ? '请为每个房间设置名称，点击可编辑' 
+                        : '点击桌号可编辑名称，长按可切换启用/停用状态',
+                    style: TextStyle(fontSize: 12.sp, color: Colors.grey[500]),
+                  ),
+                  SizedBox(height: 12.h),
+                  
+                  if (_tables.isEmpty)
+                    Container(
+                      padding: EdgeInsets.all(24.w),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[50],
+                        borderRadius: BorderRadius.circular(8.r),
+                        border: Border.all(color: Colors.grey[200]!, style: BorderStyle.solid),
+                      ),
+                      child: Center(
+                        child: Column(
+                          children: [
+                            Icon(
+                              _isPrivateRoom ? Icons.meeting_room : Icons.table_restaurant, 
+                              size: 40.sp, 
+                              color: Colors.grey[300],
+                            ),
+                            SizedBox(height: 8.h),
+                            Text(
+                              _isPrivateRoom ? '暂无房间' : '暂无桌号', 
+                              style: TextStyle(fontSize: 14.sp, color: Colors.grey[400]),
+                            ),
+                            SizedBox(height: 4.h),
+                            Text(
+                              _isPrivateRoom 
+                                  ? '点击"添加房间"按钮创建' 
+                                  : '点击"自动生成"按钮快速创建', 
+                              style: TextStyle(fontSize: 12.sp, color: Colors.grey[400]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8.w,
+                      runSpacing: 8.h,
+                      children: _tables.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final table = entry.value;
+                        return GestureDetector(
+                          onTap: () => _editTableName(index),
+                          onLongPress: () => _toggleTableAvailable(index),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                            decoration: BoxDecoration(
+                              color: table.isAvailable
+                                  ? const Color(0xFFFF6B35).withOpacity(0.1)
+                                  : Colors.grey[200],
+                              borderRadius: BorderRadius.circular(20.r),
+                              border: Border.all(
+                                color: table.isAvailable
+                                    ? const Color(0xFFFF6B35).withOpacity(0.3)
+                                    : Colors.grey[300]!,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  table.name,
+                                  style: TextStyle(
+                                    fontSize: 13.sp,
+                                    color: table.isAvailable
+                                        ? const Color(0xFFFF6B35)
+                                        : Colors.grey[500],
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                SizedBox(width: 4.w),
+                                Icon(
+                                  Icons.edit,
+                                  size: 12.sp,
+                                  color: table.isAvailable
+                                      ? const Color(0xFFFF6B35).withOpacity(0.6)
+                                      : Colors.grey[400],
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                ],
+              ),
+            ),
+
+            SizedBox(height: 24.h),
           ],
         ),
       ),

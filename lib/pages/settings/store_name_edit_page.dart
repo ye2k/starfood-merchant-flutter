@@ -33,14 +33,62 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
   final ImagePicker _picker = ImagePicker();
 
   bool _isSubmitting = false;
+  bool _isLoading = true;
+  
+  // 门头照
   List<String> _storefrontImages = []; // 已有的门头照URL
-  List<File> _newImages = []; // 新选择的本地图片
+  List<File> _newStorefrontImages = []; // 新选择的门头照
+  
+  // 营业执照
+  List<String> _businessLicenseImages = []; // 已有的营业执照URL
+  List<File> _newBusinessLicenseImages = []; // 新选择的营业执照
+  
+  // 品牌授权书（选填）
+  List<File> _brandAuthImages = []; // 品牌授权书
 
   @override
   void initState() {
     super.initState();
     _nameController.text = widget.currentStoreName;
     _storefrontImages = widget.currentStorefrontImages ?? [];
+    _loadExistingData();
+  }
+  
+  /// 加载已有的证件和门头照数据
+  Future<void> _loadExistingData() async {
+    try {
+      final response = await _apiService.get('/merchant/restaurant-extended-info/');
+      
+      if (response.data['code'] == 200 && response.data['data'] != null) {
+        final data = response.data['data'];
+        
+        if (mounted) {
+          setState(() {
+            // 加载门头照
+            if (data['storefront_images'] != null) {
+              _storefrontImages = List<String>.from(data['storefront_images']);
+            }
+            
+            // 加载营业执照
+            if (data['business_license_image'] != null && 
+                data['business_license_image'].toString().isNotEmpty) {
+              _businessLicenseImages = [data['business_license_image']];
+            }
+            
+            _isLoading = false;
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() => _isLoading = false);
+        }
+      }
+    } catch (e) {
+      print('加载已有数据失败: $e');
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
@@ -69,7 +117,9 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      body: SingleChildScrollView(
+      body: _isLoading 
+        ? const Center(child: CircularProgressIndicator())
+        : SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         child: Padding(
           padding: EdgeInsets.all(20.w),
@@ -84,8 +134,16 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
               _buildStoreNameSection(),
               SizedBox(height: 32.h),
 
-              // 门头照上传
+              // 营业执照上传（必填）
+              _buildBusinessLicenseSection(),
+              SizedBox(height: 24.h),
+              
+              // 门头照上传（必填）
               _buildStorefrontSection(),
+              SizedBox(height: 24.h),
+              
+              // 品牌授权书（选填）
+              _buildBrandAuthSection(),
               SizedBox(height: 40.h),
 
               // 提交按钮
@@ -153,11 +211,55 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
                 ),
                 SizedBox(height: 6.h),
                 Text(
-                  '修改门店名称需要上传门头照（外立面照片）进行审核，审核通过后生效。',
+                  '修改门店名称需要提交以下材料进行审核：',
                   style: TextStyle(
                     fontSize: 13.sp,
                     color: const Color(0xFF795548),
                     height: 1.5,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                _buildNoticeItem('1. 营业执照复印件（必填）', '店铺名称须与营业执照一致'),
+                _buildNoticeItem('2. 门头照/外立面照片（必填）', '需包含店铺招牌'),
+                _buildNoticeItem('3. 品牌授权书（选填）', '如名称含品牌字样需提供'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建提示项
+  Widget _buildNoticeItem(String title, String subtitle) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 4.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.check_circle,
+            size: 14.sp,
+            color: const Color(0xFFFF9800),
+          ),
+          SizedBox(width: 6.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFF795548),
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 11.sp,
+                    color: const Color(0xFF9E9E9E),
                   ),
                 ),
               ],
@@ -256,6 +358,74 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
     );
   }
 
+  /// 构建营业执照上传区域
+  Widget _buildBusinessLicenseSection() {
+    return Container(
+      padding: EdgeInsets.all(20.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 4.w,
+                height: 18.h,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF6B35),
+                  borderRadius: BorderRadius.circular(2.r),
+                ),
+              ),
+              SizedBox(width: 10.w),
+              Text(
+                '营业执照',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF2D3142),
+                ),
+              ),
+              Text(
+                ' *',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  color: Colors.red,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 8.h),
+          Text(
+            '店铺名称必须与营业执照上的名称一致',
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: Colors.grey[600],
+            ),
+          ),
+          SizedBox(height: 16.h),
+          _buildImageUploadGrid(
+            existingImages: _businessLicenseImages,
+            newImages: _newBusinessLicenseImages,
+            maxCount: 1,
+            onPickImage: () => _pickImageFor('business_license'),
+            onRemoveExisting: (index) => setState(() => _businessLicenseImages.removeAt(index)),
+            onRemoveNew: (index) => setState(() => _newBusinessLicenseImages.removeAt(index)),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 构建门头照上传区域
   Widget _buildStorefrontSection() {
     return Container(
@@ -311,41 +481,129 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
             ),
           ),
           SizedBox(height: 16.h),
-
-          // 图片网格
-          _buildImageGrid(),
+          _buildImageUploadGrid(
+            existingImages: _storefrontImages,
+            newImages: _newStorefrontImages,
+            maxCount: 3,
+            onPickImage: () => _pickImageFor('storefront'),
+            onRemoveExisting: (index) => setState(() => _storefrontImages.removeAt(index)),
+            onRemoveNew: (index) => setState(() => _newStorefrontImages.removeAt(index)),
+          ),
         ],
       ),
     );
   }
 
-  /// 构建图片网格
-  Widget _buildImageGrid() {
-    final totalImages = _storefrontImages.length + _newImages.length;
-    final canAddMore = totalImages < 3;
+  /// 构建品牌授权书上传区域（选填）
+  Widget _buildBrandAuthSection() {
+    return Container(
+      padding: EdgeInsets.all(20.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 4.w,
+                height: 18.h,
+                decoration: BoxDecoration(
+                  color: Colors.grey[400],
+                  borderRadius: BorderRadius.circular(2.r),
+                ),
+              ),
+              SizedBox(width: 10.w),
+              Text(
+                '品牌授权书',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF2D3142),
+                ),
+              ),
+              SizedBox(width: 8.w),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                decoration: BoxDecoration(
+                  color: Colors.grey[200],
+                  borderRadius: BorderRadius.circular(4.r),
+                ),
+                child: Text(
+                  '选填',
+                  style: TextStyle(
+                    fontSize: 10.sp,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 8.h),
+          Text(
+            '如店名包含品牌名称，请提供品牌授权书',
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: Colors.grey[600],
+            ),
+          ),
+          SizedBox(height: 16.h),
+          _buildImageUploadGrid(
+            existingImages: [],
+            newImages: _brandAuthImages,
+            maxCount: 1,
+            onPickImage: () => _pickImageFor('brand_auth'),
+            onRemoveExisting: (index) {},
+            onRemoveNew: (index) => setState(() => _brandAuthImages.removeAt(index)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 通用图片上传网格
+  Widget _buildImageUploadGrid({
+    required List<String> existingImages,
+    required List<File> newImages,
+    required int maxCount,
+    required VoidCallback onPickImage,
+    required Function(int) onRemoveExisting,
+    required Function(int) onRemoveNew,
+  }) {
+    final totalImages = existingImages.length + newImages.length;
+    final canAddMore = totalImages < maxCount;
 
     return Wrap(
       spacing: 12.w,
       runSpacing: 12.h,
       children: [
         // 已有的网络图片
-        ..._storefrontImages.asMap().entries.map((entry) {
-          return _buildNetworkImageItem(entry.value, entry.key);
+        ...existingImages.asMap().entries.map((entry) {
+          return _buildNetworkImageItemGeneric(entry.value, () => onRemoveExisting(entry.key));
         }),
 
         // 新选择的本地图片
-        ..._newImages.asMap().entries.map((entry) {
-          return _buildLocalImageItem(entry.value, entry.key);
+        ...newImages.asMap().entries.map((entry) {
+          return _buildLocalImageItemGeneric(entry.value, () => onRemoveNew(entry.key));
         }),
 
         // 添加按钮
-        if (canAddMore) _buildAddButton(),
+        if (canAddMore) _buildAddButtonGeneric(onPickImage),
       ],
     );
   }
 
-  /// 构建网络图片项
-  Widget _buildNetworkImageItem(String url, int index) {
+  /// 通用网络图片项
+  Widget _buildNetworkImageItemGeneric(String url, VoidCallback onRemove) {
     return Stack(
       children: [
         GestureDetector(
@@ -355,10 +613,7 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
             height: 100.w,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12.r),
-              border: Border.all(
-                color: Colors.grey[300]!,
-                width: 1,
-              ),
+              border: Border.all(color: Colors.grey[300]!, width: 1),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(11.r),
@@ -367,39 +622,24 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
                 fit: BoxFit.cover,
                 placeholder: (context, url) => Container(
                   color: Colors.grey[200],
-                  child: const Center(
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
+                  child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
                 ),
                 errorWidget: (context, url, error) => Container(
                   color: Colors.grey[200],
-                  child: Icon(
-                    Icons.broken_image,
-                    color: Colors.grey[400],
-                    size: 32.sp,
-                  ),
+                  child: Icon(Icons.broken_image, color: Colors.grey[400], size: 32.sp),
                 ),
               ),
             ),
           ),
         ),
-        // 删除按钮
         Positioned(
-          top: 4.w,
-          right: 4.w,
+          top: 4.w, right: 4.w,
           child: GestureDetector(
-            onTap: () => _removeNetworkImage(index),
+            onTap: onRemove,
             child: Container(
               padding: EdgeInsets.all(4.w),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.6),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.close,
-                color: Colors.white,
-                size: 16.sp,
-              ),
+              decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), shape: BoxShape.circle),
+              child: Icon(Icons.close, color: Colors.white, size: 16.sp),
             ),
           ),
         ),
@@ -407,8 +647,8 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
     );
   }
 
-  /// 构建本地图片项
-  Widget _buildLocalImageItem(File file, int index) {
+  /// 通用本地图片项
+  Widget _buildLocalImageItemGeneric(File file, VoidCallback onRemove) {
     return Stack(
       children: [
         GestureDetector(
@@ -418,57 +658,33 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
             height: 100.w,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12.r),
-              border: Border.all(
-                color: const Color(0xFFFF6B35),
-                width: 2,
-              ),
+              border: Border.all(color: const Color(0xFFFF6B35), width: 2),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10.r),
-              child: Image.file(
-                file,
-                fit: BoxFit.cover,
-              ),
+              child: Image.file(file, fit: BoxFit.cover),
             ),
           ),
         ),
-        // 新图片标识
         Positioned(
-          bottom: 4.w,
-          left: 4.w,
+          bottom: 4.w, left: 4.w,
           child: Container(
             padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
             decoration: BoxDecoration(
               color: const Color(0xFFFF6B35),
               borderRadius: BorderRadius.circular(4.r),
             ),
-            child: Text(
-              '新',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 10.sp,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            child: Text('新', style: TextStyle(color: Colors.white, fontSize: 10.sp, fontWeight: FontWeight.bold)),
           ),
         ),
-        // 删除按钮
         Positioned(
-          top: 4.w,
-          right: 4.w,
+          top: 4.w, right: 4.w,
           child: GestureDetector(
-            onTap: () => _removeLocalImage(index),
+            onTap: onRemove,
             child: Container(
               padding: EdgeInsets.all(4.w),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.6),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.close,
-                color: Colors.white,
-                size: 16.sp,
-              ),
+              decoration: BoxDecoration(color: Colors.black.withOpacity(0.6), shape: BoxShape.circle),
+              child: Icon(Icons.close, color: Colors.white, size: 16.sp),
             ),
           ),
         ),
@@ -476,38 +692,24 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
     );
   }
 
-  /// 构建添加按钮
-  Widget _buildAddButton() {
+  /// 通用添加按钮
+  Widget _buildAddButtonGeneric(VoidCallback onTap) {
     return GestureDetector(
-      onTap: _pickImage,
+      onTap: onTap,
       child: Container(
         width: 100.w,
         height: 100.w,
         decoration: BoxDecoration(
           color: const Color(0xFFF8F9FD),
           borderRadius: BorderRadius.circular(12.r),
-          border: Border.all(
-            color: Colors.grey[300]!,
-            width: 1,
-            style: BorderStyle.solid,
-          ),
+          border: Border.all(color: Colors.grey[300]!, width: 1),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.add_photo_alternate_outlined,
-              color: Colors.grey[500],
-              size: 32.sp,
-            ),
+            Icon(Icons.add_photo_alternate_outlined, color: Colors.grey[500], size: 32.sp),
             SizedBox(height: 4.h),
-            Text(
-              '添加照片',
-              style: TextStyle(
-                fontSize: 12.sp,
-                color: Colors.grey[500],
-              ),
-            ),
+            Text('添加照片', style: TextStyle(fontSize: 12.sp, color: Colors.grey[500])),
           ],
         ),
       ),
@@ -516,8 +718,11 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
 
   /// 构建提交按钮
   Widget _buildSubmitButton() {
-    final isValid = _nameController.text.trim().isNotEmpty &&
-        (_storefrontImages.isNotEmpty || _newImages.isNotEmpty);
+    // 验证：名称 + 营业执照 + 门头照
+    final hasName = _nameController.text.trim().isNotEmpty;
+    final hasBusinessLicense = _businessLicenseImages.isNotEmpty || _newBusinessLicenseImages.isNotEmpty;
+    final hasStorefront = _storefrontImages.isNotEmpty || _newStorefrontImages.isNotEmpty;
+    final isValid = hasName && hasBusinessLicense && hasStorefront;
 
     return Container(
       width: double.infinity,
@@ -587,8 +792,8 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
     );
   }
 
-  /// 选择图片
-  Future<void> _pickImage() async {
+  /// 选择图片（根据类型）
+  Future<void> _pickImageFor(String type) async {
     try {
       final XFile? image = await _picker.pickImage(
         source: ImageSource.gallery,
@@ -599,26 +804,22 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
 
       if (image != null) {
         setState(() {
-          _newImages.add(File(image.path));
+          switch (type) {
+            case 'storefront':
+              _newStorefrontImages.add(File(image.path));
+              break;
+            case 'business_license':
+              _newBusinessLicenseImages.add(File(image.path));
+              break;
+            case 'brand_auth':
+              _brandAuthImages.add(File(image.path));
+              break;
+          }
         });
       }
     } catch (e) {
       Fluttertoast.showToast(msg: '选择图片失败：$e');
     }
-  }
-
-  /// 删除网络图片
-  void _removeNetworkImage(int index) {
-    setState(() {
-      _storefrontImages.removeAt(index);
-    });
-  }
-
-  /// 删除本地图片
-  void _removeLocalImage(int index) {
-    setState(() {
-      _newImages.removeAt(index);
-    });
   }
 
   /// 显示网络图片预览
@@ -712,8 +913,23 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
       return;
     }
 
-    if (_storefrontImages.isEmpty && _newImages.isEmpty) {
+    // 检查营业执照
+    if (_businessLicenseImages.isEmpty && _newBusinessLicenseImages.isEmpty) {
+      Fluttertoast.showToast(msg: '请上传营业执照');
+      return;
+    }
+
+    // 检查门头照
+    if (_storefrontImages.isEmpty && _newStorefrontImages.isEmpty) {
       Fluttertoast.showToast(msg: '请上传至少一张门头照');
+      return;
+    }
+
+    // 检查是否有变更
+    if (newName == widget.currentStoreName && 
+        _newStorefrontImages.isEmpty && 
+        _newBusinessLicenseImages.isEmpty) {
+      Fluttertoast.showToast(msg: '请修改门店名称或上传新的材料');
       return;
     }
 
@@ -738,38 +954,165 @@ class _StoreNameEditPageState extends State<StoreNameEditPage> {
         formData.fields.add(MapEntry('existing_storefront_images', url));
       }
       
-      // 添加新上传的图片
-      for (var i = 0; i < _newImages.length; i++) {
+      // 添加新上传的门头照
+      for (var i = 0; i < _newStorefrontImages.length; i++) {
         formData.files.add(MapEntry(
           'storefront_images',
           await dio.MultipartFile.fromFile(
-            _newImages[i].path,
+            _newStorefrontImages[i].path,
             filename: 'storefront_$i.jpg',
+          ),
+        ));
+      }
+      
+      // 添加已有的营业执照URL
+      for (var url in _businessLicenseImages) {
+        formData.fields.add(MapEntry('existing_business_license', url));
+      }
+      
+      // 添加新上传的营业执照
+      for (var i = 0; i < _newBusinessLicenseImages.length; i++) {
+        formData.files.add(MapEntry(
+          'business_license_images',
+          await dio.MultipartFile.fromFile(
+            _newBusinessLicenseImages[i].path,
+            filename: 'business_license_$i.jpg',
+          ),
+        ));
+      }
+      
+      // 添加品牌授权书（选填）
+      for (var i = 0; i < _brandAuthImages.length; i++) {
+        formData.files.add(MapEntry(
+          'brand_auth_images',
+          await dio.MultipartFile.fromFile(
+            _brandAuthImages[i].path,
+            filename: 'brand_auth_$i.jpg',
           ),
         ));
       }
 
       final response = await _apiService.post(
-        '/merchant/api/merchant/update-store-name/',
+        '/merchant/update-store-name/',
         data: formData,
       );
 
       if (response.data['code'] == 200) {
-        Fluttertoast.showToast(msg: '✅ 已提交审核，请等待审核结果');
-        widget.onUpdated?.call();
-        Navigator.pop(context);
+        // 显示成功弹窗
+        if (mounted) {
+          _showSuccessDialog();
+        }
       } else {
         Fluttertoast.showToast(
-          msg: '❌ 提交失败：${response.data['message'] ?? '未知错误'}',
+          msg: response.data['message'] ?? '提交失败',
         );
+      }
+    } on dio.DioException catch (e) {
+      print('提交审核失败: $e');
+      // 处理后端返回的错误信息
+      if (e.response?.data != null && e.response?.data['message'] != null) {
+        Fluttertoast.showToast(msg: e.response?.data['message']);
+      } else if (e.response?.statusCode == 400) {
+        Fluttertoast.showToast(msg: '正在审核中，请勿重复提交');
+      } else {
+        Fluttertoast.showToast(msg: '提交失败，请稍后重试');
       }
     } catch (e) {
       print('提交审核失败: $e');
-      Fluttertoast.showToast(msg: '❌ 提交失败：$e');
+      Fluttertoast.showToast(msg: '提交失败，请稍后重试');
     } finally {
-      setState(() {
-        _isSubmitting = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
     }
+  }
+
+  /// 显示提交成功弹窗
+  void _showSuccessDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(24.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 成功图标
+              Container(
+                width: 72.w,
+                height: 72.w,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F5E9),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: const Color(0xFF4CAF50),
+                  size: 40.sp,
+                ),
+              ),
+              SizedBox(height: 20.h),
+              
+              // 标题
+              Text(
+                '提交成功',
+                style: TextStyle(
+                  fontSize: 20.sp,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF2D3142),
+                ),
+              ),
+              SizedBox(height: 12.h),
+              
+              // 说明
+              Text(
+                '您的门店名称修改申请已提交\n预计1-3个工作日内审核完成',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.grey[600],
+                  height: 1.5,
+                ),
+              ),
+              SizedBox(height: 24.h),
+              
+              // 确定按钮
+              SizedBox(
+                width: double.infinity,
+                height: 48.h,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(context); // 关闭弹窗
+                    widget.onUpdated?.call();
+                    Navigator.pop(this.context); // 返回上一页
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFF6B35),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    elevation: 0,
+                  ),
+                  child: Text(
+                    '我知道了',
+                    style: TextStyle(
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

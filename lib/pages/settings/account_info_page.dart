@@ -12,6 +12,7 @@ import 'business_qualification_page.dart';
 import 'avatar_edit_page.dart';
 import 'restaurant_type_page.dart';
 import 'store_name_edit_page.dart';
+import 'store_address_edit_page.dart';
 
 class AccountInfoPage extends StatefulWidget {
   const AccountInfoPage({super.key});
@@ -917,8 +918,19 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
 
   /// 显示餐厅地址编辑页面
   void _showAddressEditPage(Map<String, dynamic> restaurant) {
-    Fluttertoast.showToast(msg: '餐厅地址编辑功能开发中');
-    // TODO: 跳转到地址编辑页面（需要地图选择）
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => StoreAddressEditPage(
+          currentProvince: restaurant['province']?.toString() ?? '',
+          currentCity: restaurant['city']?.toString() ?? '',
+          currentDistrict: restaurant['district']?.toString() ?? '',
+          currentDetailedAddress: restaurant['address']?.toString() ?? '',
+          restaurantId: restaurant['id'],
+          onUpdated: () => _loadMerchantInfo(),
+        ),
+      ),
+    );
   }
 
   /// 更新餐厅字段（通用方法）
