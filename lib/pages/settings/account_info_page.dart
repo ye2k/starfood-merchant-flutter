@@ -192,93 +192,104 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
     VoidCallback? onTap,
     VoidCallback? onImageTap, // 新增：图片单独点击回调
   }) {
-    return ListTile(
-      contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-      title: Text(
-        title,
-        style: TextStyle(
-          fontSize: 15.sp,
-          color: Colors.black87,
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+      child: InkWell(
+        onTap: onTap,
+        child: Row(
+          children: [
+            // 左侧标题，固定宽度不换行
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 15.sp,
+                color: Colors.black87,
+              ),
+            ),
+            SizedBox(width: 16.w),
+            // 右侧内容区域，使用Expanded占据剩余空间
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  if (showDot && trailingColor != null) ...[
+                    Container(
+                      width: 8.w,
+                      height: 8.w,
+                      decoration: BoxDecoration(
+                        color: trailingColor,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    SizedBox(width: 6.w),
+                  ],
+                  if (showImage) ...[
+                    GestureDetector(
+                      onTap: onImageTap, // 图片单独点击事件
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: CachedNetworkImage(
+                          imageUrl:
+                              imageUrl ?? 'https://picsum.photos/1004/1004?random=1',
+                          width: 50.w,
+                          height: 50.w,
+                          fit: BoxFit.cover,
+                          placeholder: (context, url) => Container(
+                            width: 50.w,
+                            height: 50.w,
+                            decoration: BoxDecoration(
+                              color: Colors.grey[200],
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Center(
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                          errorWidget: (context, url, error) {
+                            // 如果原图加载失败，尝试加载随机占位图
+                            return CachedNetworkImage(
+                              imageUrl: 'https://picsum.photos/1004/1004?random=1',
+                              width: 50.w,
+                              height: 50.w,
+                              fit: BoxFit.cover,
+                              errorWidget: (context, url, error) => Container(
+                                width: 50.w,
+                                height: 50.w,
+                                decoration: BoxDecoration(
+                                  color: Colors.grey[200],
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Icon(Icons.restaurant,
+                                    color: Colors.grey[400], size: 24.sp),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 4.w),
+                  ],
+                  if (trailing != null)
+                    Flexible(
+                      child: Text(
+                        trailing,
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: trailingColor ?? Colors.grey[600],
+                        ),
+                        textAlign: TextAlign.right,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  SizedBox(width: 4.w),
+                  Icon(Icons.chevron_right, color: Colors.grey[400], size: 20.sp),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showDot && trailingColor != null) ...[
-            Container(
-              width: 8.w,
-              height: 8.w,
-              decoration: BoxDecoration(
-                color: trailingColor,
-                shape: BoxShape.circle,
-              ),
-            ),
-            SizedBox(width: 6.w),
-          ],
-          if (showImage) ...[
-            GestureDetector(
-              onTap: onImageTap, // 图片单独点击事件
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: CachedNetworkImage(
-                  imageUrl:
-                      imageUrl ?? 'https://picsum.photos/1004/1004?random=1',
-                  width: 50.w,
-                  height: 50.w,
-                  fit: BoxFit.cover,
-                  placeholder: (context, url) => Container(
-                    width: 50.w,
-                    height: 50.w,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[200],
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                  errorWidget: (context, url, error) {
-                    // 如果原图加载失败，尝试加载随机占位图
-                    return CachedNetworkImage(
-                      imageUrl: 'https://picsum.photos/1004/1004?random=1',
-                      width: 50.w,
-                      height: 50.w,
-                      fit: BoxFit.cover,
-                      errorWidget: (context, url, error) => Container(
-                        width: 50.w,
-                        height: 50.w,
-                        decoration: BoxDecoration(
-                          color: Colors.grey[200],
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Icon(Icons.restaurant,
-                            color: Colors.grey[400], size: 24.sp),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            SizedBox(width: 4.w),
-          ],
-          if (trailing != null)
-            Flexible(
-              child: Text(
-                trailing,
-                style: TextStyle(
-                  fontSize: 14.sp,
-                  color: trailingColor ?? Colors.grey[600],
-                ),
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          SizedBox(width: 4.w),
-          Icon(Icons.chevron_right, color: Colors.grey[400], size: 20.sp),
-        ],
-      ),
-      onTap: onTap,
     );
   }
 
@@ -947,7 +958,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       }
 
       final response = await _apiService.post(
-        '/restaurant/api/restaurant/update-basic-info/',
+        '/merchant/update-basic-info/',
         data: {
           'restaurant_id': restaurantId,
           fieldName: value,
@@ -983,7 +994,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       }
 
       final response = await _apiService.post(
-        '/restaurant/api/restaurant/update-basic-info/',
+        '/merchant/update-basic-info/',
         data: {
           'restaurant_id': restaurantId,
           'is_parking_available': hasParking,

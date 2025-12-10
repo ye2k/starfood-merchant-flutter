@@ -1,12 +1,12 @@
 class ApiConfig {
   // 基础URL - 根据环境切换
   // static const String baseUrl = 'http://127.0.0.1:8000';
-  // static const baseUrl = 'http://192.168.1.12:8002/api/v1';
-  static const baseUrl = 'http://192.168.1.103:8002/api/v1';
+  static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+  // static const baseUrl = 'http://192.168.1.103:8002/api/v1';
 
   // WebSocket URL - 商家端订单通知
-  static const String websocketUrl = 'ws://192.168.1.103:8002/ws';
-  // static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
+  // static const String websocketUrl = 'ws://192.168.1.103:8002/ws';
+  static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
   // 认证相关API - 复用用户端接口
   static const String merchantLogin = '/user/login/'; // 密码登录
   static const String merchantPhoneLogin = '/user/login/'; // 手机验证码登录（复用登录接口）
@@ -31,18 +31,19 @@ class ApiConfig {
       '/merchant/check-phone/'; // 检查手机号是否为商家
   static const String switchRole = '/user/roles/switch/'; // 切换角色获取商家信息
   static const String businessHours = '/merchant/business-hours/'; // 营业时间管理
+  static const String businessStatus = '/merchant/business-status/'; // 营业状态管理
 
   // 订单管理相关
   static const String merchantReservations =
-      '/restaurant/api/merchant/reservations/'; // 商家订单列表
+      '/merchant/reservations/'; // 商家订单列表
   static const String merchantReservationsUpdate =
-      '/restaurant/api/merchant/reservations/update/'; // 更新订单状态
+      '/merchant/reservations/update/'; // 更新订单状态
   static const String merchantDishesMenu =
       '/restaurant/unified_menu/'; // 获取餐厅菜品列表
   static const String merchantAddDishes =
-      '/restaurant/api/merchant/reservations/add-dishes/'; // 添加菜品
+      '/merchant/reservations/add-dishes/'; // 添加菜品
   static const String resendBillNotification =
-      '/restaurant/api/merchant/reservations/resend-bill/'; // 重新发送账单通知
+      '/merchant/reservations/resend-bill/'; // 重新发送账单通知
 
   // 业务相关API
   static const String orderList = '/platform_admin/orders/';

@@ -31,7 +31,8 @@ class MapLocationPickerPage extends StatefulWidget {
   State<MapLocationPickerPage> createState() => _MapLocationPickerPageState();
 }
 
-class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
+class _MapLocationPickerPageState extends State<MapLocationPickerPage>
+    with WidgetsBindingObserver {
   AMapController? _mapController;
   final LocationService _locationService = Get.find<LocationService>();
 
@@ -68,11 +69,125 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
   // 定位是否完成（用于控制地图初始化）
   bool _locationReady = false;
 
+  // 地址搜索结果
+  List<Map<String, dynamic>> _addressSearchResults = [];
+  bool _isSearchingAddress = false;
+
+  // 详细地址输入框焦点
+  final FocusNode _detailAddressFocusNode = FocusNode();
+  String _lastSearchedAddress = '';
+
+  // 记录键盘状态
+  bool _isKeyboardVisible = false;
+
+  // 是否是程序自动移动地图（而非用户拖动）
+  bool _isProgrammaticMove = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initData();
     _initLocation();
+    // 监听详细地址输入框焦点变化
+    _detailAddressFocusNode.addListener(_onDetailAddressFocusChange);
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    // 监听键盘显示/隐藏
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+      final keyboardVisible = bottomInset > 0;
+      
+      if (_isKeyboardVisible && !keyboardVisible) {
+        // 键盘从显示变为隐藏，触发地址搜索
+        _onKeyboardHidden();
+      }
+      _isKeyboardVisible = keyboardVisible;
+    });
+  }
+
+  /// 键盘隐藏时触发
+  void _onKeyboardHidden() {
+    if (_detailAddressFocusNode.hasFocus) {
+      _detailAddressFocusNode.unfocus();
+    } else {
+      // 如果已经失去焦点，直接触发搜索
+      final currentText = _detailAddressController.text.trim();
+      if (currentText.isNotEmpty && currentText != _lastSearchedAddress) {
+        _lastSearchedAddress = currentText;
+        _searchAndLocateByAddress(currentText);
+      }
+    }
+  }
+
+  /// 详细地址输入框焦点变化
+  void _onDetailAddressFocusChange() {
+    if (!_detailAddressFocusNode.hasFocus) {
+      // 失去焦点时，如果内容有变化则搜索
+      final currentText = _detailAddressController.text.trim();
+      if (currentText.isNotEmpty && currentText != _lastSearchedAddress) {
+        _lastSearchedAddress = currentText;
+        _searchAndLocateByAddress(currentText);
+      }
+    }
+  }
+
+  /// 根据地址搜索并定位
+  Future<void> _searchAndLocateByAddress(String keyword) async {
+    if (keyword.isEmpty || _currentCity.isEmpty) return;
+
+    setState(() => _isSearchingAddress = true);
+
+    try {
+      final searchKeyword = '$_currentCity$_currentDistrict$keyword';
+      final url = Uri.parse(
+        'https://restapi.amap.com/v3/place/text?'
+        'key=${AMapConfig.webKey}'
+        '&keywords=$searchKeyword'
+        '&city=$_currentCity'
+        '&citylimit=true'
+        '&offset=5'
+        '&page=1'
+        '&extensions=all',
+      );
+
+      final response = await http.get(url);
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (data['status'] == '1' && data['pois'] != null) {
+          final results = List<Map<String, dynamic>>.from(data['pois']);
+          setState(() {
+            _addressSearchResults = results;
+          });
+
+          // 如果有搜索结果，移动到第一个结果的位置
+          if (results.isNotEmpty) {
+            final firstPoi = results.first;
+            final location = firstPoi['location']?.toString().split(',');
+            if (location != null && location.length == 2) {
+              final lng = double.tryParse(location[0]) ?? _currentLongitude;
+              final lat = double.tryParse(location[1]) ?? _currentLatitude;
+
+              setState(() {
+                _currentLatitude = lat;
+                _currentLongitude = lng;
+              });
+
+              _isProgrammaticMove = true;
+              _mapController?.moveCamera(CameraUpdate.newLatLng(LatLng(lat, lng)));
+            }
+          }
+        }
+      }
+    } catch (e) {
+      print('地址搜索失败: $e');
+    }
+
+    setState(() => _isSearchingAddress = false);
   }
 
   void _initData() {
@@ -362,9 +477,14 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
       );
     }
 
-    return Stack(
-      children: [
-        AMapWidget(
+    return GestureDetector(
+      onTap: () {
+        // 点击地图区域收起键盘，触发地址搜索
+        _detailAddressFocusNode.unfocus();
+      },
+      child: Stack(
+        children: [
+          AMapWidget(
           apiKey: AMapConfig.amapApiKeys,
           privacyStatement: AMapConfig.amapPrivacyStatement,
           initialCameraPosition: CameraPosition(
@@ -390,10 +510,20 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
             }
           },
           onCameraMoveEnd: (position) async {
+            // 如果是程序自动移动，不清空搜索结果
+            if (_isProgrammaticMove) {
+              setState(() {
+                _isMapDragging = false;
+                _isProgrammaticMove = false;
+              });
+              return;
+            }
             setState(() {
               _isMapDragging = false;
               _currentLatitude = position.target.latitude;
               _currentLongitude = position.target.longitude;
+              // 用户拖动结束时清空地址搜索结果，显示POI列表
+              _addressSearchResults = [];
             });
             await _reverseGeocode(
                 position.target.latitude, position.target.longitude);
@@ -411,20 +541,31 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
             ),
           ),
         ),
-        // POI列表悬浮弹窗（拖动时隐藏）
-        if (!_isMapDragging)
+        // POI列表悬浮弹窗（拖动时隐藏，没有地址搜索结果时显示）
+        if (!_isMapDragging && _addressSearchResults.isEmpty && !_isSearchingAddress)
           Positioned(
             left: 16.w,
             right: 16.w,
-            bottom: 16.h,
+            bottom: 10.h,
             child: _buildPOIList(),
+          ),
+        // 地址搜索结果（和POI列表同一位置）
+        if (!_isMapDragging && (_addressSearchResults.isNotEmpty || _isSearchingAddress))
+          Positioned(
+            left: 16.w,
+            right: 16.w,
+            bottom: 10.h,
+            child: _buildAddressSearchResultsInForm(),
           ),
         // 定位按钮
         Positioned(
           right: 16.w,
-          bottom: 140.h,
+          bottom: 100.h,
           child: GestureDetector(
-            onTap: _isRelocating ? null : _relocate,
+            onTap: () {
+              _detailAddressFocusNode.unfocus();
+              if (!_isRelocating) _relocate();
+            },
             child: Container(
               width: 36.w,
               height: 36.w,
@@ -451,13 +592,107 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
             ),
           ),
         ),
-      ],
+        ],
+      ),
     );
+  }
+
+  /// 地址搜索结果（和POI列表同样式）
+  Widget _buildAddressSearchResultsInForm() {
+    // 搜索中状态
+    if (_isSearchingAddress) {
+      return Container(
+        padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 16.w),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12.r),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.15),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 16.sp,
+              height: 16.sp,
+              child: const CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.blue,
+              ),
+            ),
+            SizedBox(width: 8.w),
+            Text('正在搜索地址...',
+                style: TextStyle(fontSize: 13.sp, color: Colors.grey[600])),
+          ],
+        ),
+      );
+    }
+
+    // 搜索结果列表（只显示2个）
+    final displayResults = _addressSearchResults.take(2).toList();
+    
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.15),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: displayResults.asMap().entries.map((entry) {
+          final index = entry.key;
+          final poi = entry.value;
+          return _buildPOIItem(
+            poi: poi,
+            isLast: index == displayResults.length - 1,
+            onTap: () => _selectAddressResult(poi),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  /// 选择地址搜索结果
+  void _selectAddressResult(Map<String, dynamic> poi) {
+    final location = poi['location']?.toString().split(',');
+    if (location != null && location.length == 2) {
+      final lng = double.tryParse(location[0]) ?? _currentLongitude;
+      final lat = double.tryParse(location[1]) ?? _currentLatitude;
+
+      final address = poi['address']?.toString() ?? '';
+      final name = poi['name']?.toString() ?? '';
+      final detailAddress = address.isNotEmpty ? '$address$name' : name;
+
+      setState(() {
+        _currentLatitude = lat;
+        _currentLongitude = lng;
+        _detailAddressController.text = detailAddress;
+        _lastSearchedAddress = detailAddress;
+        _addressSearchResults = [];
+      });
+
+      _isProgrammaticMove = true;
+      _mapController?.moveCamera(CameraUpdate.newLatLng(LatLng(lat, lng)));
+      _searchNearbyPOI();
+    }
   }
 
   /// POI列表（悬浮弹窗样式，只显示2个）
   Widget _buildPOIList() {
-    if (_poiList.isEmpty) return const SizedBox.shrink();
+    // 如果有地址搜索结果，隐藏POI列表
+    if (_addressSearchResults.isNotEmpty || _poiList.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     // 只取2个POI
     final displayList = _poiList.take(2).toList();
@@ -479,61 +714,75 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
         children: displayList.asMap().entries.map((entry) {
           final index = entry.key;
           final poi = entry.value;
-          return Container(
-            padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 16.w),
-            decoration: BoxDecoration(
-              border: index < displayList.length - 1
-                  ? Border(
-                      bottom: BorderSide(color: Colors.grey[200]!, width: 0.5))
-                  : null,
-            ),
-            child: Row(
+          return _buildPOIItem(
+            poi: poi,
+            isLast: index == displayList.length - 1,
+            onTap: () => _usePOI(poi),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  /// 统一的POI列表项组件
+  Widget _buildPOIItem({
+    required Map<String, dynamic> poi,
+    required bool isLast,
+    required VoidCallback onTap,
+  }) {
+    final name = poi['name']?.toString() ?? '';
+    final address =
+        '${poi['pname'] ?? ''}${poi['cityname'] ?? ''}${poi['adname'] ?? ''}${poi['address'] ?? ''}';
+
+    return Container(
+      padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 16.w),
+      decoration: BoxDecoration(
+        border: !isLast
+            ? Border(bottom: BorderSide(color: Colors.grey[200]!, width: 0.5))
+            : null,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        poi['name'] ?? '',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.black87,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      SizedBox(height: 4.h),
-                      Text(
-                        '${poi['pname'] ?? ''}${poi['cityname'] ?? ''}${poi['adname'] ?? ''}${poi['address'] ?? ''}',
-                        style:
-                            TextStyle(fontSize: 12.sp, color: Colors.grey[500]),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                Text(
+                  name,
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.black87,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                SizedBox(width: 12.w),
-                GestureDetector(
-                  onTap: () => _usePOI(poi),
-                  child: Container(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey[300]!),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '使用',
-                      style: TextStyle(fontSize: 12.sp, color: Colors.black87),
-                    ),
-                  ),
+                SizedBox(height: 4.h),
+                Text(
+                  address,
+                  style: TextStyle(fontSize: 12.sp, color: Colors.grey[500]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
-          );
-        }).toList(),
+          ),
+          SizedBox(width: 12.w),
+          GestureDetector(
+            onTap: onTap,
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey[300]!),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                '使用',
+                style: TextStyle(fontSize: 12.sp, color: Colors.black87),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -574,7 +823,10 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
   /// 所在城市
   Widget _buildCityField() {
     return GestureDetector(
-      onTap: _showAreaPicker,
+      onTap: () {
+        _detailAddressFocusNode.unfocus();
+        _showAreaPicker();
+      },
       child: Container(
         padding: EdgeInsets.symmetric(vertical: 12.h),
         decoration: BoxDecoration(
@@ -661,6 +913,7 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
         SizedBox(height: 8.h),
         TextField(
           controller: _detailAddressController,
+          focusNode: _detailAddressFocusNode,
           style: TextStyle(fontSize: 14.sp, color: Colors.black87),
           maxLines: 2,
           decoration: InputDecoration(
@@ -681,16 +934,19 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
             contentPadding: EdgeInsets.all(12.w),
             suffixIcon: _detailAddressController.text.isNotEmpty
                 ? IconButton(
-                    icon:
-                        Icon(Icons.clear, size: 18.sp, color: Colors.grey[400]),
+                    icon: Icon(Icons.clear,
+                        size: 18.sp, color: Colors.grey[400]),
                     onPressed: () {
                       _detailAddressController.clear();
-                      setState(() {});
+                      setState(() {
+                        _addressSearchResults = [];
+                        _lastSearchedAddress = '';
+                      });
                     },
                   )
                 : null,
           ),
-          onChanged: (_) => setState(() {}),
+          onChanged: (value) => setState(() {}),
         ),
       ],
     );
@@ -706,7 +962,12 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
       width: double.infinity,
       height: 48.h,
       child: ElevatedButton(
-        onPressed: isValid ? _confirmSelection : null,
+        onPressed: isValid
+            ? () {
+                _detailAddressFocusNode.unfocus();
+                _confirmSelection();
+              }
+            : null,
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.blue,
           disabledBackgroundColor: Colors.grey[300],
@@ -776,6 +1037,9 @@ class _MapLocationPickerPageState extends State<MapLocationPickerPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _detailAddressFocusNode.removeListener(_onDetailAddressFocusChange);
+    _detailAddressFocusNode.dispose();
     _detailAddressController.dispose();
     super.dispose();
   }

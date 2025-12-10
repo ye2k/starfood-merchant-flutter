@@ -537,7 +537,7 @@ class _AvatarEditPageState extends State<AvatarEditPage> {
   Future<bool> _checkAvatarAuditStatus() async {
     try {
       final response = await _apiService.get(
-        '/merchant/api/merchant/avatar-audit-status/',
+        '/merchant/avatar-audit-status/',
       );
 
       if (response.data['code'] == 200) {
@@ -570,7 +570,7 @@ class _AvatarEditPageState extends State<AvatarEditPage> {
       });
 
       final response = await _apiService.post(
-        '/merchant/api/merchant/update-avatar/',
+        '/merchant/update-avatar/',
         data: formData,
       );
 

@@ -18,8 +18,11 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
   // 加载状态
   bool _isLoading = true;
   
-  // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订
+  // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订, manually_stopped-商家手动停业
   String _businessStatus = 'booking_only';
+  
+  // 后端营业状态（区别于根据营业时间计算的状态）
+  String _backendStatus = 'operating';
   
   // 今日营业时间
   List<Map<String, String>> _todayHours = [];
@@ -85,25 +88,27 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
     }
   }
 
-  /// 加载商家信息
+  /// 加载商家信息和营业状态
   Future<void> _loadMerchantInfo() async {
     try {
-      final response = await _apiService.get(ApiConfig.switchRole);
+      // 获取营业状态（包含餐厅信息）
+      final response = await _apiService.get(ApiConfig.businessStatus);
       final responseData = response.data;
       
-      if (responseData is Map && responseData['code'] == 200 && responseData['data'] != null) {
+      if (responseData is Map && responseData['success'] == true && responseData['data'] != null) {
         final data = responseData['data'];
-        final restaurants = data['restaurants'] as List? ?? [];
+        _shopName = data['restaurant_name'] ?? '餐厅名称';
+        _backendStatus = data['status'] ?? 'operating';
         
-        if (restaurants.isNotEmpty) {
-          final restaurant = restaurants[0];
-          _shopName = restaurant['name'] ?? '餐厅名称';
-          
-          // 获取封面图
-          final coverImages = restaurant['cover_images'] as List? ?? [];
-          if (coverImages.isNotEmpty) {
-            _shopImageUrl = coverImages[0];
-          }
+        // 获取封面图
+        final coverImages = data['cover_images'] as List? ?? [];
+        if (coverImages.isNotEmpty) {
+          _shopImageUrl = coverImages[0];
+        }
+        
+        // 如果是商家手动停业状态，覆盖计算的状态
+        if (_backendStatus == 'manually_stopped') {
+          _businessStatus = 'manually_stopped';
         }
       }
     } catch (e) {
@@ -187,6 +192,8 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
         return '打烊了';
       case 'booking_only':
         return '仅接受预订';
+      case 'manually_stopped':
+        return '已停止营业';
       default:
         return '未知状态';
     }
@@ -201,6 +208,8 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
         return '本店已打烊，暂不接收订单。';
       case 'booking_only':
         return '本店已打烊，仅受收预订订单。';
+      case 'manually_stopped':
+        return '您已手动停止营业，需要手动恢复营业。';
       default:
         return '';
     }
@@ -215,6 +224,8 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
         return const Color(0xFFFF5252); // 红色
       case 'booking_only':
         return const Color(0xFF81C784); // 浅绿色
+      case 'manually_stopped':
+        return const Color(0xFFFF9800); // 橙色
       default:
         return Colors.grey;
     }
@@ -232,32 +243,293 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
 
   /// 停止营业
   void _stopBusiness() {
-    showDialog(
+    showModalBottomSheet(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('确认停止营业'),
-        content: const Text('停止后，门店将不再接收订单，不会自动恢复营业。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(20.r),
+            topRight: Radius.circular(20.r),
           ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              setState(() {
-                _businessStatus = 'closed';
-              });
-              // TODO: 调用API更新营业状态
-            },
-            child: const Text(
-              '确定',
-              style: TextStyle(color: Colors.red),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(24.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 顶部拖动条
+                Container(
+                  width: 40.w,
+                  height: 4.h,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2.r),
+                  ),
+                ),
+                SizedBox(height: 24.h),
+                // 警告图标
+                Container(
+                  width: 64.w,
+                  height: 64.w,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF9800).withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.pause_circle_outline,
+                    size: 36.sp,
+                    color: const Color(0xFFFF9800),
+                  ),
+                ),
+                SizedBox(height: 16.h),
+                // 标题
+                Text(
+                  '确认停止营业？',
+                  style: TextStyle(
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 12.h),
+                // 说明文字
+                Text(
+                  '停止营业后，门店将不再接收新订单。\n您需要手动恢复营业才能继续接单。',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Colors.grey[600],
+                    height: 1.5,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 24.h),
+                // 按钮区域
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          side: BorderSide(color: Colors.grey[300]!),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        child: Text(
+                          '取消',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          _updateBusinessStatus('manually_stopped');
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFFF9800),
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: Text(
+                          '确认停业',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
+  }
+
+  /// 恢复营业
+  void _resumeBusiness() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(20.r),
+            topRight: Radius.circular(20.r),
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: EdgeInsets.all(24.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40.w,
+                  height: 4.h,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2.r),
+                  ),
+                ),
+                SizedBox(height: 24.h),
+                Container(
+                  width: 64.w,
+                  height: 64.w,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF4CAF50).withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.play_circle_outline,
+                    size: 36.sp,
+                    color: const Color(0xFF4CAF50),
+                  ),
+                ),
+                SizedBox(height: 16.h),
+                Text(
+                  '恢复营业？',
+                  style: TextStyle(
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 12.h),
+                Text(
+                  '恢复营业后，门店将重新开始接收订单。',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Colors.grey[600],
+                    height: 1.5,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 24.h),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          side: BorderSide(color: Colors.grey[300]!),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        child: Text(
+                          '取消',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          _updateBusinessStatus('operating');
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4CAF50),
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: Text(
+                          '恢复营业',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 更新营业状态（调用API）
+  Future<void> _updateBusinessStatus(String newStatus) async {
+    try {
+      final response = await _apiService.post(
+        ApiConfig.businessStatus,
+        data: {'status': newStatus},
+      );
+      
+      if (response.data['success'] == true) {
+        setState(() {
+          _backendStatus = newStatus;
+          if (newStatus == 'manually_stopped') {
+            _businessStatus = 'manually_stopped';
+          } else if (newStatus == 'operating') {
+            // 恢复营业后，重新根据营业时间计算状态
+            _businessStatus = _calculateBusinessStatus();
+          }
+        });
+        Get.snackbar(
+          '操作成功',
+          response.data['message'] ?? '营业状态已更新',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.green.withOpacity(0.9),
+          colorText: Colors.white,
+          margin: EdgeInsets.all(16.w),
+          borderRadius: 12.r,
+        );
+      } else {
+        Get.snackbar(
+          '操作失败',
+          response.data['message'] ?? '更新失败',
+          snackPosition: SnackPosition.TOP,
+          backgroundColor: Colors.red.withOpacity(0.9),
+          colorText: Colors.white,
+          margin: EdgeInsets.all(16.w),
+          borderRadius: 12.r,
+        );
+      }
+    } catch (e) {
+      print('更新营业状态失败：$e');
+      Get.snackbar(
+        '网络错误',
+        '请检查网络连接',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: Colors.red.withOpacity(0.9),
+        colorText: Colors.white,
+        margin: EdgeInsets.all(16.w),
+        borderRadius: 12.r,
+      );
+    }
   }
 
   /// 编辑营业时间
@@ -291,7 +563,7 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
           onPressed: () => Get.back(),
         ),
         title: Text(
-          '营业状态2',
+          '营业状态',
           style: TextStyle(
             fontSize: 18.sp,
             fontWeight: FontWeight.w600,
@@ -513,7 +785,7 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
             ),
           ),
           
-          // 底部停止营业按钮
+          // 底部操作按钮
           Container(
             color: Colors.white,
             padding: EdgeInsets.all(16.w),
@@ -521,30 +793,47 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
               child: SizedBox(
                 width: double.infinity,
                 height: 48.h,
-                child: OutlinedButton(
-                  onPressed: _businessStatus == 'closed' ? null : _stopBusiness,
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(
-                      color: _businessStatus == 'closed'
-                          ? Colors.grey[300]!
-                          : Colors.grey[400]!,
-                      width: 1,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  child: Text(
-                    _businessStatus == 'closed' ? '已停止营业' : '停止营业',
-                    style: TextStyle(
-                      fontSize: 16.sp,
-                      fontWeight: FontWeight.w500,
-                      color: _businessStatus == 'closed'
-                          ? Colors.grey[400]
-                          : Colors.black87,
-                    ),
-                  ),
-                ),
+                child: _businessStatus == 'manually_stopped'
+                    // 恢复营业按钮（绿色）
+                    ? ElevatedButton(
+                        onPressed: _resumeBusiness,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4CAF50),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: Text(
+                          '恢复营业',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.white,
+                          ),
+                        ),
+                      )
+                    // 停止营业按钮（普通样式）
+                    : OutlinedButton(
+                        onPressed: _stopBusiness,
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(
+                            color: Colors.grey[400]!,
+                            width: 1,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        child: Text(
+                          '停止营业',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
               ),
             ),
           ),

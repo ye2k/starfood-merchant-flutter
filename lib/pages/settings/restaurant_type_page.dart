@@ -132,13 +132,13 @@ class RestaurantTypePage extends StatelessWidget {
                         color: Colors.black87,
                       ),
                     ),
-                    subtitle: Text(
-                      '类型代码: $typeCode',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey[500],
-                      ),
-                    ),
+                    // subtitle: Text(
+                    //   '类型代码: $typeCode',
+                    //   style: TextStyle(
+                    //     fontSize: 12.sp,
+                    //     color: Colors.grey[500],
+                    //   ),
+                    // ),
                   ),
                 );
               },

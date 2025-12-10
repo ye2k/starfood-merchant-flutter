@@ -18,8 +18,11 @@ class _SettingsPageState extends State<SettingsPage> {
   final AuthService _authService = AuthService();
   final ApiService _apiService = ApiService();
 
-  // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订
+  // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订, manually_stopped-商家手动停业
   String _businessStatus = 'booking_only';
+  
+  // 后端营业状态
+  String _backendStatus = 'operating';
 
   // 今日营业时间
   List<Map<String, String>> _todayHours = [];
@@ -33,6 +36,8 @@ class _SettingsPageState extends State<SettingsPage> {
         return '打烊了';
       case 'booking_only':
         return '仅接受预订';
+      case 'manually_stopped':
+        return '已停止营业';
       default:
         return '未知';
     }
@@ -47,6 +52,8 @@ class _SettingsPageState extends State<SettingsPage> {
         return const Color(0xFFFF5252); // 红色
       case 'booking_only':
         return const Color(0xFF81C784); // 浅绿色
+      case 'manually_stopped':
+        return const Color(0xFFFF9800); // 橙色
       default:
         return Colors.grey;
     }
@@ -62,25 +69,42 @@ class _SettingsPageState extends State<SettingsPage> {
   /// 加载营业状态
   Future<void> _loadBusinessStatus() async {
     try {
-      final response = await _apiService.get(ApiConfig.businessHours);
-      final responseData = response.data;
+      // 并行加载营业时间和后端状态
+      final results = await Future.wait([
+        _apiService.get(ApiConfig.businessHours),
+        _apiService.get(ApiConfig.businessStatus),
+      ]);
+      
+      final hoursResponse = results[0].data;
+      final statusResponse = results[1].data;
 
-      if (responseData is Map &&
-          responseData['code'] == 200 &&
-          responseData['data'] != null) {
-        final data = responseData['data'];
+      // 处理营业时间
+      if (hoursResponse is Map &&
+          hoursResponse['code'] == 200 &&
+          hoursResponse['data'] != null) {
+        final data = hoursResponse['data'];
         final businessHours = data['businessHours'] as Map?;
 
         if (businessHours != null) {
-          // 计算今日营业时间
           _todayHours = _calculateTodayHours(businessHours);
-
-          // 根据营业时间判断当前状态
-          setState(() {
-            _businessStatus = _calculateBusinessStatus();
-          });
         }
       }
+      
+      // 处理后端营业状态
+      if (statusResponse is Map &&
+          statusResponse['success'] == true &&
+          statusResponse['data'] != null) {
+        _backendStatus = statusResponse['data']['status'] ?? 'operating';
+      }
+
+      // 根据后端状态和营业时间判断显示状态
+      setState(() {
+        if (_backendStatus == 'manually_stopped') {
+          _businessStatus = 'manually_stopped';
+        } else {
+          _businessStatus = _calculateBusinessStatus();
+        }
+      });
     } catch (e) {
       print('加载营业状态失败：$e');
       // 失败时保持默认状态
