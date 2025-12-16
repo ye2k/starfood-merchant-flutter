@@ -2898,12 +2898,45 @@ class _OrderListPageState extends State<OrderListPage>
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  order['order_id'] ?? '未知订单',
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: Colors.grey[700],
-                    fontWeight: FontWeight.w500,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Text(
+                        order['order_id'] ?? '未知订单',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      SizedBox(width: 8.w),
+                      // 订单类型标签
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 8.w, vertical: 2.h),
+                        decoration: BoxDecoration(
+                          color: (order['order_type'] == 'immediate'
+                                  ? const Color(0xFF4CAF50)
+                                  : const Color(0xFFFF9800))
+                              .withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
+                        child: Text(
+                          order['order_type_display'] ??
+                              (order['order_type'] == 'immediate'
+                                  ? '立即就餐'
+                                  : '预约'),
+                          // '立即就餐',
+                          style: TextStyle(
+                            fontSize: 11.sp,
+                            color: order['order_type'] == 'immediate'
+                                ? const Color(0xFF4CAF50)
+                                : const Color(0xFFFF9800),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 Container(
