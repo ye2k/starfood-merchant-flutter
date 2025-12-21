@@ -45,8 +45,8 @@ class _MainPageState extends State<MainPage> {
         badgeController: _badgeController,
         wsService: _wsService, // 传递共享的 WebSocket 服务
       ),
-      const ShopInfoPage(),
-      const DataPage(),
+      // const ShopInfoPage(),
+      // const DataPage(),
       const SettingsPage(),
     ];
 
@@ -249,16 +249,16 @@ class _MainPageState extends State<MainPage> {
             ),
             label: '订单',
           ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.store_outlined),
-            activeIcon: Icon(Icons.store),
-            label: '店铺',
-          ),
-          const BottomNavigationBarItem(
-            icon: Icon(Icons.bar_chart_outlined),
-            activeIcon: Icon(Icons.bar_chart),
-            label: '数据',
-          ),
+          // const BottomNavigationBarItem(
+          //   icon: Icon(Icons.store_outlined),
+          //   activeIcon: Icon(Icons.store),
+          //   label: '店铺',
+          // ),
+          // const BottomNavigationBarItem(
+          //   icon: Icon(Icons.bar_chart_outlined),
+          //   activeIcon: Icon(Icons.bar_chart),
+          //   label: '数据',
+          // ),
           const BottomNavigationBarItem(
             icon: Icon(Icons.person_outline),
             activeIcon: Icon(Icons.person),

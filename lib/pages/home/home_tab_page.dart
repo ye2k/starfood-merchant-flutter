@@ -23,10 +23,26 @@ class _HomeTabPageState extends State<HomeTabPage> {
   Map<String, dynamic>? _merchantData;
   bool _isLoading = true;
 
+  // 营业状态相关
+  Map<String, dynamic>? _businessStatusData;
+  bool _isBusinessLoading = true;
+  bool _isUpdatingStatus = false;
+
+  // 今日统计数据
+  Map<String, dynamic>? _dailyStatsData;
+  bool _isDailyStatsLoading = true;
+
+  // 待处理订单数据
+  Map<String, dynamic>? _pendingOrdersData;
+  bool _isPendingOrdersLoading = true;
+
   @override
   void initState() {
     super.initState();
     _loadMerchantInfo();
+    _loadBusinessStatus();
+    _loadDailyStats();
+    _loadPendingOrders();
   }
 
   // 加载商家信息
@@ -65,19 +81,23 @@ class _HomeTabPageState extends State<HomeTabPage> {
           // 保存第一个餐厅信息到SharedPreferences
           final firstRestaurant = restaurants[0];
           final restaurantTypes = firstRestaurant['restaurant_types'] as List?;
-          final restaurantType = (restaurantTypes != null && restaurantTypes.isNotEmpty) 
-              ? restaurantTypes[0] 
-              : 'normal';
-          
+          final restaurantType =
+              (restaurantTypes != null && restaurantTypes.isNotEmpty)
+                  ? restaurantTypes[0]
+                  : 'normal';
+
           final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('selected_restaurant', jsonEncode({
-            'id': firstRestaurant['id'],
-            'type': restaurantType,
-            'name': firstRestaurant['name'],
-          }));
-          
-          print('💾 已保存餐厅信息: ID=${firstRestaurant['id']}, Type=$restaurantType, Name=${firstRestaurant['name']}');
-          
+          await prefs.setString(
+              'selected_restaurant',
+              jsonEncode({
+                'id': firstRestaurant['id'],
+                'type': restaurantType,
+                'name': firstRestaurant['name'],
+              }));
+
+          print(
+              '💾 已保存餐厅信息: ID=${firstRestaurant['id']}, Type=$restaurantType, Name=${firstRestaurant['name']}');
+
           for (var i = 0; i < restaurants.length; i++) {
             final restaurant = restaurants[i];
 
@@ -123,6 +143,113 @@ class _HomeTabPageState extends State<HomeTabPage> {
     }
   }
 
+  // 获取营业状态
+  Future<void> _loadBusinessStatus() async {
+    try {
+      setState(() => _isBusinessLoading = true);
+
+      final response = await _apiService.get(ApiConfig.businessStatus);
+
+      if (response.data['success'] == true) {
+        setState(() {
+          _businessStatusData = response.data['data'];
+          _isBusinessLoading = false;
+        });
+        print('✅ 营业状态获取成功: ${response.data['data']}');
+      } else {
+        setState(() => _isBusinessLoading = false);
+        print('❌ 获取营业状态失败: ${response.data['message']}');
+      }
+    } catch (e) {
+      setState(() => _isBusinessLoading = false);
+      print('❌ 获取营业状态出错: $e');
+    }
+  }
+
+  // 更新营业状态
+  Future<void> _updateBusinessStatus(bool isOperating) async {
+    try {
+      setState(() => _isUpdatingStatus = true);
+
+      final newStatus = isOperating ? 'operating' : 'manually_stopped';
+      final response = await _apiService.post(
+        ApiConfig.businessStatus,
+        data: {'status': newStatus},
+      );
+
+      if (response.data['success'] == true) {
+        setState(() {
+          _businessStatusData = response.data['data'];
+          _isUpdatingStatus = false;
+        });
+        Fluttertoast.showToast(
+          msg: response.data['message'] ?? '状态更新成功',
+          backgroundColor: Colors.green,
+        );
+        print('✅ 营业状态更新成功: ${response.data['data']}');
+      } else {
+        setState(() => _isUpdatingStatus = false);
+        Fluttertoast.showToast(
+          msg: response.data['message'] ?? '状态更新失败',
+          backgroundColor: Colors.red,
+        );
+      }
+    } catch (e) {
+      setState(() => _isUpdatingStatus = false);
+      Fluttertoast.showToast(
+        msg: '更新失败: $e',
+        backgroundColor: Colors.red,
+      );
+      print('❌ 更新营业状态出错: $e');
+    }
+  }
+
+  // 获取今日统计数据
+  Future<void> _loadDailyStats() async {
+    try {
+      setState(() => _isDailyStatsLoading = true);
+
+      final response = await _apiService.get(ApiConfig.dailyStats);
+
+      if (response.data['success'] == true) {
+        setState(() {
+          _dailyStatsData = response.data['data'];
+          _isDailyStatsLoading = false;
+        });
+        print('✅ 今日统计数据获取成功: ${response.data['data']}');
+      } else {
+        setState(() => _isDailyStatsLoading = false);
+        print('❌ 获取今日统计数据失败: ${response.data['message']}');
+      }
+    } catch (e) {
+      setState(() => _isDailyStatsLoading = false);
+      print('❌ 获取今日统计数据出错: $e');
+    }
+  }
+
+  // 获取待处理订单数据
+  Future<void> _loadPendingOrders() async {
+    try {
+      setState(() => _isPendingOrdersLoading = true);
+
+      final response = await _apiService.get(ApiConfig.pendingOrders);
+
+      if (response.data['success'] == true) {
+        setState(() {
+          _pendingOrdersData = response.data['data'];
+          _isPendingOrdersLoading = false;
+        });
+        print('✅ 待处理订单数据获取成功: ${response.data['data']}');
+      } else {
+        setState(() => _isPendingOrdersLoading = false);
+        print('❌ 获取待处理订单数据失败: ${response.data['message']}');
+      }
+    } catch (e) {
+      setState(() => _isPendingOrdersLoading = false);
+      print('❌ 获取待处理订单数据出错: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -164,7 +291,7 @@ class _HomeTabPageState extends State<HomeTabPage> {
   }
 
   Widget _buildShopStatusCard() {
-    if (_isLoading) {
+    if (_isLoading || _isBusinessLoading) {
       return Container(
         margin: EdgeInsets.all(16.w),
         padding: EdgeInsets.all(16.w),
@@ -180,14 +307,16 @@ class _HomeTabPageState extends State<HomeTabPage> {
       );
     }
 
-    final merchantName = _merchantData?['username'] ?? '我的餐厅';
-    final totalRestaurants = _merchantData?['total_restaurants'] ?? 0;
-    final isVerified = _merchantData?['is_verified'] ?? false;
-    final restaurants = _merchantData?['restaurants'] as List? ?? [];
+    final restaurantName = _businessStatusData?['restaurant_name'] ??
+        _merchantData?['username'] ??
+        '我的餐厅';
+    final status = _businessStatusData?['status'] ?? 'unknown';
+    final statusDisplay = _businessStatusData?['status_display'] ?? '未知状态';
+    final isOperating = status == 'operating';
 
     return Container(
       margin: EdgeInsets.all(16.w),
-      padding: EdgeInsets.all(16.w),
+      padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [Color(0xFFFF6B35), Color(0xFFFF8C42)],
@@ -204,143 +333,123 @@ class _HomeTabPageState extends State<HomeTabPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 店铺名称行
           Row(
             children: [
-              Container(
-                width: 60.w,
-                height: 60.w,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.store,
-                  color: Colors.white,
-                  size: 32.sp,
-                ),
+              Text(
+                '🍽️',
+                style: TextStyle(fontSize: 24.sp),
               ),
-              SizedBox(width: 16.w),
+              SizedBox(width: 8.w),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      merchantName,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 20.sp,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(height: 4.h),
-                    Row(
-                      children: [
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 8.w,
-                            vertical: 4.h,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.3),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            isVerified ? '已认证' : '未认证',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12.sp,
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 8.w),
-                        Text(
-                          '$totalRestaurants家餐厅',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.9),
-                            fontSize: 12.sp,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                child: Text(
+                  restaurantName,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              Switch(
-                value: restaurants.isNotEmpty &&
-                    restaurants.first['status'] == 'operating',
-                activeColor: Colors.white,
-                onChanged: (value) {
-                  // TODO: 切换营业状态
-                },
               ),
             ],
           ),
 
-          // 显示餐厅列表
-          if (restaurants.isNotEmpty) ...[
-            SizedBox(height: 16.h),
-            Divider(color: Colors.white.withOpacity(0.3)),
-            SizedBox(height: 8.h),
-            ...restaurants.take(3).map((restaurant) => Padding(
-                  padding: EdgeInsets.only(bottom: 8.h),
-                  child: Row(
-                    children: [
-                      Icon(Icons.restaurant,
-                          color: Colors.white.withOpacity(0.8), size: 16.sp),
-                      SizedBox(width: 8.w),
-                      Expanded(
-                        child: Text(
-                          '${restaurant['name']} (${restaurant['type']})',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.9),
-                            fontSize: 13.sp,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 6.w, vertical: 2.h),
-                        decoration: BoxDecoration(
-                          color: restaurant['status'] == 'operating'
-                              ? Colors.green.withOpacity(0.3)
-                              : Colors.grey.withOpacity(0.3),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          restaurant['status'] == 'operating' ? '营业中' : '休息中',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10.sp,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                )),
-            if (restaurants.length > 3)
-              TextButton(
-                onPressed: () {
-                  // TODO: 查看所有餐厅
-                },
-                child: Text(
-                  '查看全部 ${restaurants.length} 家餐厅 >',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.sp,
-                  ),
+          SizedBox(height: 12.h),
+
+          // 状态和开关行
+          Row(
+            children: [
+              Text(
+                '状态：',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16.sp,
                 ),
               ),
-          ],
+              Text(
+                isOperating ? '🟢' : '🔴',
+                style: TextStyle(fontSize: 16.sp),
+              ),
+              SizedBox(width: 4.w),
+              Text(
+                statusDisplay,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const Spacer(),
+              _isUpdatingStatus
+                  ? SizedBox(
+                      width: 20.w,
+                      height: 20.w,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Switch(
+                      value: isOperating,
+                      activeColor: Colors.white,
+                      inactiveTrackColor: Colors.white.withOpacity(0.3),
+                      onChanged: (value) {
+                        _updateBusinessStatus(value);
+                      },
+                    ),
+            ],
+          ),
+
+          SizedBox(height: 8.h),
+
+          // 营业时间行
+          Text(
+            '今日营业时间 10:00–22:00',
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.9),
+              fontSize: 14.sp,
+            ),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildTodayOverview() {
+    if (_isDailyStatsLoading) {
+      return Container(
+        margin: EdgeInsets.symmetric(horizontal: 16.w),
+        padding: EdgeInsets.all(16.w),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '今日数据',
+              style: TextStyle(
+                fontSize: 18.sp,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 16.h),
+            Center(
+              child: CircularProgressIndicator(
+                color: const Color(0xFFFF6B35),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final orderCount = _dailyStatsData?['order_count'] ?? 0;
+    final revenue = _dailyStatsData?['revenue'] ?? 0.0;
+
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 16.w),
       padding: EdgeInsets.all(16.w),
@@ -362,13 +471,12 @@ class _HomeTabPageState extends State<HomeTabPage> {
           Row(
             children: [
               Expanded(
-                child: _buildDataItem('订单量', '0', Icons.receipt_long),
+                child: _buildDataItem('订单量', '$orderCount', Icons.receipt_long),
               ),
+              SizedBox(width: 16.w),
               Expanded(
-                child: _buildDataItem('营业额', '¥0', Icons.attach_money),
-              ),
-              Expanded(
-                child: _buildDataItem('访客数', '0', Icons.people),
+                child: _buildDataItem('营业额', '¥${revenue.toStringAsFixed(2)}',
+                    Icons.attach_money),
               ),
             ],
           ),
@@ -430,19 +538,19 @@ class _HomeTabPageState extends State<HomeTabPage> {
       },
       {
         'icon': Icons.add_box,
-        'label': '发布活动',
+        'label': '参与活动',
         'onTap': () {},
       },
-      {
-        'icon': Icons.local_offer,
-        'label': '优惠券',
-        'onTap': () {},
-      },
-      {
-        'icon': Icons.assessment,
-        'label': '经营报告',
-        'onTap': () {},
-      },
+      // {
+      //   'icon': Icons.local_offer,
+      //   'label': '优惠券',
+      //   'onTap': () {},
+      // },
+      // {
+      //   'icon': Icons.assessment,
+      //   'label': '经营报告',
+      //   'onTap': () {},
+      // },
     ];
 
     return Container(
@@ -528,7 +636,9 @@ class _HomeTabPageState extends State<HomeTabPage> {
           _buildPendingItem(
             Icons.receipt_long,
             '待处理订单',
-            '0',
+            _isPendingOrdersLoading
+                ? '...'
+                : '${_pendingOrdersData?['pending_count'] ?? 0}',
             Colors.orange,
           ),
           Divider(height: 24.h),

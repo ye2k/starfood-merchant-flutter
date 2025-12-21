@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:async';
 import 'package:url_launcher/url_launcher.dart';
 import 'order_add_dish_page.dart';
+import 'order_edit_dishes_page.dart';
 import '../../services/merchant_websocket_service.dart';
 import '../../controllers/notification_badge_controller.dart';
 
@@ -35,7 +36,16 @@ class _OrderListPageState extends State<OrderListPage>
   StreamSubscription? _newOrderSubscription;
 
   // 订单状态类型
-  final List<String> _tabLabels = ['全部', '待确认', '已确认', '已完成', '已取消'];
+  final List<String> _tabLabels = [
+    '全部',
+    '待确认',
+    '已确认',
+    '已到店',
+    '就餐中',
+    '待支付',
+    '已完成',
+    '已取消'
+  ];
 
   // 加载状态
   bool _isLoading = false;
@@ -52,6 +62,9 @@ class _OrderListPageState extends State<OrderListPage>
     'total': 0,
     'pending': 0,
     'confirmed': 0,
+    'arrived': 0,
+    'dining': 0,
+    'verifying': 0,
     'completed': 0,
     'cancelled': 0,
   };
@@ -242,17 +255,29 @@ class _OrderListPageState extends State<OrderListPage>
     if (tabIndex == 0) {
       return _allOrders; // 全部
     } else if (tabIndex == 1) {
-      return _allOrders.where((order) => order['status'] == 'pending').toList();
-    } else if (tabIndex == 2) {
-      // 已确认包含：confirmed（已确认）和 arrived（已到店）
       return _allOrders
-          .where((order) =>
-              order['status'] == 'confirmed' || order['status'] == 'arrived')
-          .toList();
+          .where((order) => order['status'] == 'pending')
+          .toList(); // 待确认
+    } else if (tabIndex == 2) {
+      return _allOrders
+          .where((order) => order['status'] == 'confirmed')
+          .toList(); // 已确认
     } else if (tabIndex == 3) {
       return _allOrders
+          .where((order) => order['status'] == 'arrived')
+          .toList(); // 已到店
+    } else if (tabIndex == 4) {
+      return _allOrders
+          .where((order) => order['status'] == 'dining')
+          .toList(); // 就餐中
+    } else if (tabIndex == 5) {
+      return _allOrders
+          .where((order) => order['status'] == 'verifying')
+          .toList(); // 待支付
+    } else if (tabIndex == 6) {
+      return _allOrders
           .where((order) => order['status'] == 'completed')
-          .toList();
+          .toList(); // 已完成
     } else {
       // 已取消包含多种取消状态
       return _allOrders
@@ -273,8 +298,10 @@ class _OrderListPageState extends State<OrderListPage>
         return {'text': '已确认', 'color': const Color(0xFF4CAF50)};
       case 'arrived':
         return {'text': '已到店', 'color': const Color(0xFF2196F3)};
+      case 'dining':
+        return {'text': '就餐中', 'color': const Color(0xFF9C27B0)};
       case 'verifying':
-        return {'text': '核销中', 'color': const Color(0xFFFF6B35)};
+        return {'text': '待支付', 'color': const Color(0xFFFF6B35)};
       case 'completed':
         return {'text': '已完成', 'color': const Color(0xFF9E9E9E)};
       case 'cancelled_by_user':
@@ -1700,10 +1727,10 @@ class _OrderListPageState extends State<OrderListPage>
                               ),
                             ),
                             Text(
-                              '（必填）',
+                              '（选填）',
                               style: TextStyle(
                                 fontSize: 12.sp,
-                                color: Colors.red,
+                                color: Colors.grey[600],
                               ),
                             ),
                           ],
@@ -2232,19 +2259,7 @@ class _OrderListPageState extends State<OrderListPage>
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () async {
-                              // 如果有座位配置，桌号必填
-                              if (seatAreas.isNotEmpty &&
-                                  (selectedTable == null ||
-                                      selectedTable!.isEmpty)) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: const Text('请选择或输入桌号'),
-                                    backgroundColor: Colors.orange,
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
-                                return;
-                              }
+                              // 桌号为选填，可以不填
                               Navigator.pop(context);
                               await _updateOrderStatus(
                                 reservationId,
@@ -3295,6 +3310,13 @@ class _OrderListPageState extends State<OrderListPage>
 
                     if ((order['note'] ?? '').toString().isNotEmpty)
                       _buildDetailRow('备注信息', order['note'] ?? ''),
+
+                    if ((order['user_remark'] ?? '').toString().isNotEmpty)
+                      _buildDetailRow('用户备注', order['user_remark'] ?? ''),
+
+                    if ((order['merchant_remark'] ?? '').toString().isNotEmpty)
+                      _buildDetailRow('商家备注', order['merchant_remark'] ?? ''),
+
                     _buildDetailRow('下单时间', order['create_time'] ?? ''),
                   ],
                 ),
@@ -3360,8 +3382,10 @@ class _OrderListPageState extends State<OrderListPage>
         return Icons.check_circle_outline;
       case 'arrived':
         return Icons.person_pin_circle;
+      case 'dining':
+        return Icons.restaurant;
       case 'verifying':
-        return Icons.receipt_long;
+        return Icons.payment;
       case 'completed':
         return Icons.done_all;
       case 'cancelled_by_user':
@@ -3953,6 +3977,67 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ),
                 ],
+
+                // 备注指示器（如果有）
+                if ((order['user_remark'] ?? '').toString().isNotEmpty ||
+                    (order['merchant_remark'] ?? '').toString().isNotEmpty) ...[
+                  SizedBox(height: 8.h),
+                  Row(
+                    children: [
+                      if ((order['user_remark'] ?? '').toString().isNotEmpty)
+                        GestureDetector(
+                          onTap: () => _viewOrderDetailWithUserRemark(order),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 8.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: Colors.red[50],
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(
+                                  color: Colors.red[200]!, width: 0.5),
+                            ),
+                            child: Text(
+                              '有用户备注!',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: Colors.red[700],
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if ((order['user_remark'] ?? '').toString().isNotEmpty &&
+                          (order['merchant_remark'] ?? '')
+                              .toString()
+                              .isNotEmpty)
+                        SizedBox(width: 8.w),
+                      if ((order['merchant_remark'] ?? '')
+                          .toString()
+                          .isNotEmpty)
+                        GestureDetector(
+                          onTap: () => _showMerchantRemarkBottomSheet(order),
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 8.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: Colors.red[50],
+                              borderRadius: BorderRadius.circular(12.r),
+                              border: Border.all(
+                                  color: Colors.red[200]!, width: 0.5),
+                            ),
+                            child: Text(
+                              '有商家备注!',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: Colors.red[700],
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -4035,8 +4120,37 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 已到店状态显示加菜和核销按钮
+                // 已到店状态显示加菜按钮（等待点菜）
                 if (order['status'] == 'arrived') ...[
+                  SizedBox(width: 8.w),
+                  ElevatedButton.icon(
+                    onPressed: () => _addDishes(order['id'], order['order_id']),
+                    icon: Icon(
+                      Icons.restaurant_menu,
+                      size: 18.sp,
+                      color: Colors.white,
+                    ),
+                    label: Text(
+                      '点菜',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.white,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4CAF50),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                      elevation: 0,
+                    ),
+                  ),
+                ],
+
+                // 就餐中状态显示加菜和核销按钮
+                if (order['status'] == 'dining') ...[
                   SizedBox(width: 8.w),
                   OutlinedButton.icon(
                     onPressed: () => _addDishes(order['id'], order['order_id']),
@@ -4794,230 +4908,116 @@ class _OrderListPageState extends State<OrderListPage>
   }
 
   /// 修改菜品（进入编辑模式）
-  void _modifyDishes(Map<String, dynamic> order) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24.r),
+  Future<void> _modifyDishes(Map<String, dynamic> order) async {
+    final dishes = (order['dishes'] as List?)?.map((dish) {
+          return {
+            'dish_id': dish['dish_id'],
+            'dish_name': dish['dish_name'],
+            'price': dish['price'],
+            'quantity': dish['quantity'],
+            'image_url': dish['image_url'],
+          };
+        }).toList() ??
+        [];
+
+    if (dishes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('订单没有菜品信息'),
+          backgroundColor: Colors.orange,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12.r),
+          ),
         ),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        child: Container(
-          padding: EdgeInsets.all(24.w),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.white, Color(0xFFFAFAFA)],
-            ),
-            borderRadius: BorderRadius.circular(24.r),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.1),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 顶部图标
-              Container(
-                width: 80.w,
-                height: 80.w,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFFF9800), Color(0xFFF57C00)],
-                  ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFFF9800).withOpacity(0.3),
-                      blurRadius: 15,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  Icons.restaurant_menu_rounded,
-                  size: 36.sp,
-                  color: Colors.white,
-                ),
-              ),
-              SizedBox(height: 24.h),
+      );
+      return;
+    }
 
-              Text(
-                '修改菜品',
-                style: TextStyle(
-                  fontSize: 24.sp,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black87,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              SizedBox(height: 8.h),
+    // 确保 order 包含 restaurant_id
+    final orderWithRestaurantId = Map<String, dynamic>.from(order);
+    orderWithRestaurantId['restaurant_id'] = _restaurantId;
 
-              // 订单信息卡片
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.orange[50]!,
-                      Colors.orange[100]!.withOpacity(0.3),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: Colors.orange[200]!, width: 1),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.receipt_long_rounded,
-                      size: 18.sp,
-                      color: Colors.orange[700],
-                    ),
-                    SizedBox(width: 8.w),
-                    Text(
-                      '订单：${order['order_id'] ?? ''}',
-                      style: TextStyle(
-                        fontSize: 13.sp,
-                        color: Colors.orange[800],
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'monospace',
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 24.h),
-
-              // 功能说明
-              Container(
-                padding: EdgeInsets.all(20.w),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.orange[50]!,
-                      Colors.orange[25]!,
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: Colors.orange[100]!, width: 1),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      '即将进入菜品编辑模式',
-                      style: TextStyle(
-                        fontSize: 16.sp,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.orange[800],
-                      ),
-                    ),
-                    SizedBox(height: 12.h),
-                    Column(
-                      children: [
-                        _buildFeatureItem(Icons.add_circle_outline, '添加新菜品',
-                            Colors.orange[700]!),
-                        _buildFeatureItem(
-                            Icons.edit_outlined, '修改菜品数量', Colors.orange[700]!),
-                        _buildFeatureItem(Icons.remove_circle_outline, '删除已选菜品',
-                            Colors.orange[700]!),
-                        _buildFeatureItem(Icons.visibility_outlined, '查看菜品详情',
-                            Colors.orange[700]!),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 32.h),
-
-              // 按钮组
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 50.h,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16.r),
-                        border:
-                            Border.all(color: Colors.grey[300]!, width: 1.5),
-                      ),
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: TextButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16.r),
-                          ),
-                        ),
-                        child: Text(
-                          '取消',
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            color: Colors.grey[700],
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 16.w),
-                  Expanded(
-                    child: Container(
-                      height: 50.h,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFFFF9800), Color(0xFFF57C00)],
-                        ),
-                        borderRadius: BorderRadius.circular(16.r),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFFF9800).withOpacity(0.4),
-                            blurRadius: 8,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          // TODO: 导航到菜品编辑页面或调用加菜功能
-                          _addDishes(order['id'], order['order_id']);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
-                          shadowColor: Colors.transparent,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16.r),
-                          ),
-                        ),
-                        child: Text(
-                          '进入编辑',
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => OrderEditDishesPage(
+          order: orderWithRestaurantId,
+          dishes: dishes,
         ),
       ),
     );
+
+    if (result != null && mounted) {
+      final replacements = result['replacements'] as List<Map<String, dynamic>>;
+      final reason = result['reason'] as String;
+
+      try {
+        final success = await _updateOrderDishes(
+          order['id'],
+          replacements,
+          reason,
+        );
+
+        if (success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('换菜成功'),
+              backgroundColor: Colors.green,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12.r),
+              ),
+            ),
+          );
+          await _loadOrders();
+        }
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('换菜失败: $e'),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12.r),
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  /// 更新订单菜品API调用（换菜）
+  Future<bool> _updateOrderDishes(
+    int reservationId,
+    List<Map<String, dynamic>> replacements,
+    String reason,
+  ) async {
+    try {
+      print('📤 换菜请求: replacements=$replacements, reason=$reason');
+
+      final response = await _apiService.post(
+        '/merchant/reservations/update-dishes/',
+        data: {
+          'reservation_id': reservationId,
+          'replacements': replacements,
+          'reason': reason,
+        },
+      );
+
+      print('📥 换菜响应: ${response.data}');
+
+      if (response.data['success'] == true) {
+        print('✅ 换菜成功');
+        return true;
+      } else {
+        final message = response.data['message'] ?? '换菜失败';
+        throw Exception(message);
+      }
+    } catch (e) {
+      print('❌ 换菜失败: $e');
+      throw Exception('网络请求失败: $e');
+    }
   }
 
   Widget _buildFeatureItem(IconData icon, String text, Color color) {
@@ -5042,245 +5042,392 @@ class _OrderListPageState extends State<OrderListPage>
 
   /// 取消订单
   void _cancelOrder(Map<String, dynamic> order) {
-    showDialog(
+    String? selectedReason;
+    String? selectedCategory;
+    final customReasonController = TextEditingController();
+
+    // 取消原因分类及选项
+    final Map<String, List<String>> cancelReasons = {
+      '商家原因': [
+        '菜品售罄',
+        '后厨异常，无法制作',
+        '店铺临时停业',
+        '接单能力不足',
+        '商家操作失误',
+      ],
+      '用户原因': [
+        '用户要求取消',
+        '用户信息填写错误',
+        '无法联系用户',
+      ],
+      '不可抗力': [
+        '设备或系统异常',
+        '停电 / 断网',
+        '天气或政策原因',
+      ],
+      '其他': [
+        '其他原因（需填写说明）',
+      ],
+    };
+
+    showModalBottomSheet(
       context: context,
-      barrierDismissible: false,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24.r),
-        ),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        child: Container(
-          padding: EdgeInsets.all(24.w),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.white, Color(0xFFFAFAFA)],
-            ),
-            borderRadius: BorderRadius.circular(24.r),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.1),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 顶部警告图标
-              Container(
-                width: 80.w,
-                height: 80.w,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFF44336), Color(0xFFD32F2F)],
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 顶部指示条
+                Container(
+                  margin: EdgeInsets.only(top: 12.h),
+                  width: 40.w,
+                  height: 4.h,
+                  decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2.r),
                   ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFF44336).withOpacity(0.3),
-                      blurRadius: 15,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
                 ),
-                child: Icon(
-                  Icons.cancel_rounded,
-                  size: 36.sp,
-                  color: Colors.white,
-                ),
-              ),
-              SizedBox(height: 24.h),
+                SizedBox(height: 20.h),
 
-              Text(
-                '取消订单',
-                style: TextStyle(
-                  fontSize: 24.sp,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.red[700],
-                  letterSpacing: 0.5,
-                ),
-              ),
-              SizedBox(height: 8.h),
-
-              // 订单信息卡片
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.red[50]!,
-                      Colors.red[100]!.withOpacity(0.3),
-                    ],
+                // 顶部图标和标题
+                Container(
+                  width: 64.w,
+                  height: 64.w,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF5252).withOpacity(0.1),
+                    shape: BoxShape.circle,
                   ),
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: Colors.red[200]!, width: 1),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.receipt_long_rounded,
-                      size: 18.sp,
-                      color: Colors.red[700],
-                    ),
-                    SizedBox(width: 8.w),
-                    Text(
-                      '订单：${order['order_id'] ?? ''}',
-                      style: TextStyle(
-                        fontSize: 13.sp,
-                        color: Colors.red[800],
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'monospace',
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 24.h),
-
-              // 警告信息
-              Container(
-                padding: EdgeInsets.all(20.w),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.red[50]!,
-                      Colors.red[100]!.withOpacity(0.3),
-                    ],
+                  child: Icon(
+                    Icons.cancel_outlined,
+                    size: 32.sp,
+                    color: const Color(0xFFFF5252),
                   ),
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: Colors.red[200]!, width: 1.5),
                 ),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: EdgeInsets.all(8.w),
-                          decoration: BoxDecoration(
-                            color: Colors.red[100],
-                            shape: BoxShape.circle,
+                SizedBox(height: 16.h),
+
+                Text(
+                  '取消订单',
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+
+                // 订单编号
+                Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[100],
+                    borderRadius: BorderRadius.circular(6.r),
+                  ),
+                  child: Text(
+                    '订单：${order['order_id'] ?? ''}',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: Colors.grey[700],
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // 可滚动的取消原因列表
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 20.w),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '请选择取消原因（必选）',
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.black87,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.warning_rounded,
-                            color: Colors.red[700],
-                            size: 24.sp,
-                          ),
-                        ),
-                        SizedBox(width: 16.w),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '危险操作警告',
-                                style: TextStyle(
-                                  fontSize: 16.sp,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.red[800],
+                          SizedBox(height: 16.h),
+
+                          // 遍历每个分类
+                          ...cancelReasons.entries.map((categoryEntry) {
+                            final category = categoryEntry.key;
+                            final reasons = categoryEntry.value;
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // 分类标题
+                                Container(
+                                  margin: EdgeInsets.only(bottom: 10.h),
+                                  child: Text(
+                                    '【$category】',
+                                    style: TextStyle(
+                                      fontSize: 15.sp,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.grey[800],
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              SizedBox(height: 4.h),
-                              Text(
-                                '确定要取消此订单吗？\n此操作不可撤销！',
-                                style: TextStyle(
+
+                                // 该分类下的原因选项
+                                ...reasons.map((reason) {
+                                  return Container(
+                                    margin: EdgeInsets.only(bottom: 10.h),
+                                    child: InkWell(
+                                      onTap: () {
+                                        setState(() {
+                                          selectedReason = reason;
+                                          selectedCategory = category;
+                                        });
+                                      },
+                                      borderRadius: BorderRadius.circular(10.r),
+                                      child: Container(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 16.w,
+                                          vertical: 14.h,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: selectedReason == reason
+                                              ? const Color(0xFFFF5252)
+                                                  .withOpacity(0.1)
+                                              : Colors.grey[50],
+                                          borderRadius:
+                                              BorderRadius.circular(10.r),
+                                          border: Border.all(
+                                            color: selectedReason == reason
+                                                ? const Color(0xFFFF5252)
+                                                : Colors.grey[200]!,
+                                            width: selectedReason == reason
+                                                ? 2
+                                                : 1,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              selectedReason == reason
+                                                  ? Icons.radio_button_checked
+                                                  : Icons
+                                                      .radio_button_unchecked,
+                                              size: 20.sp,
+                                              color: selectedReason == reason
+                                                  ? const Color(0xFFFF5252)
+                                                  : Colors.grey[400],
+                                            ),
+                                            SizedBox(width: 12.w),
+                                            Expanded(
+                                              child: Text(
+                                                reason,
+                                                style: TextStyle(
+                                                  fontSize: 15.sp,
+                                                  color: selectedReason ==
+                                                          reason
+                                                      ? const Color(0xFFFF5252)
+                                                      : Colors.black87,
+                                                  fontWeight:
+                                                      selectedReason == reason
+                                                          ? FontWeight.w600
+                                                          : FontWeight.normal,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+
+                                SizedBox(height: 16.h),
+                              ],
+                            );
+                          }).toList(),
+
+                          // 如果选择"其他原因"，显示输入框
+                          if (selectedReason == '其他原因（需填写说明）') ...[
+                            SizedBox(height: 8.h),
+                            TextField(
+                              controller: customReasonController,
+                              autofocus: true,
+                              maxLines: 3,
+                              decoration: InputDecoration(
+                                hintText: '请详细说明其他原因...',
+                                hintStyle: TextStyle(
+                                  color: Colors.grey[400],
                                   fontSize: 14.sp,
-                                  color: Colors.red[700],
-                                  height: 1.4,
+                                ),
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 16.w,
+                                  vertical: 12.h,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10.r),
+                                  borderSide:
+                                      BorderSide(color: Colors.grey[300]!),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10.r),
+                                  borderSide: const BorderSide(
+                                    color: Color(0xFFFF5252),
+                                    width: 2,
+                                  ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: 32.h),
+                            ),
+                            SizedBox(height: 20.h),
+                          ],
 
-              // 按钮组
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 50.h,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16.r),
-                        border:
-                            Border.all(color: Colors.grey[300]!, width: 1.5),
-                      ),
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: TextButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16.r),
+                          // 危险警告提示
+                          Container(
+                            padding: EdgeInsets.all(12.w),
+                            decoration: BoxDecoration(
+                              color: Colors.orange[50],
+                              borderRadius: BorderRadius.circular(8.r),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(
+                                  Icons.warning_outlined,
+                                  size: 16.sp,
+                                  color: Colors.orange[700],
+                                ),
+                                SizedBox(width: 8.w),
+                                Expanded(
+                                  child: Text(
+                                    '确定要取消此订单吗？\n此操作不可撤销！',
+                                    style: TextStyle(
+                                      fontSize: 12.sp,
+                                      color: Colors.orange[900],
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        child: Text(
-                          '保留订单',
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            color: Colors.grey[700],
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 16.w),
-                  Expanded(
-                    child: Container(
-                      height: 50.h,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFFF44336), Color(0xFFD32F2F)],
-                        ),
-                        borderRadius: BorderRadius.circular(16.r),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFF44336).withOpacity(0.4),
-                            blurRadius: 8,
-                            offset: const Offset(0, 4),
-                          ),
+
+                          SizedBox(height: 20.h),
                         ],
                       ),
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          // 调用现有的拒绝订单方法
-                          _rejectOrder(order['id'], order['order_id']);
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
-                          shadowColor: Colors.transparent,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16.r),
+                    ),
+                  ),
+                ),
+
+                // 底部按钮（固定在底部）
+                Container(
+                  padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 16.h),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(context),
+                          style: OutlinedButton.styleFrom(
+                            padding: EdgeInsets.symmetric(vertical: 16.h),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12.r),
+                            ),
+                            side: BorderSide(color: Colors.grey[300]!),
                           ),
-                        ),
-                        child: Text(
-                          '确认取消',
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
+                          child: Text(
+                            '保留订单',
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              color: Colors.grey[700],
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ),
-                    ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            if (selectedReason == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text('请选择取消原因'),
+                                  backgroundColor: Colors.red,
+                                  behavior: SnackBarBehavior.floating,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8.r),
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+
+                            // 如果选择"其他原因"，需要检查自定义理由
+                            if (selectedReason == '其他原因（需填写说明）') {
+                              if (customReasonController.text.trim().isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: const Text('请填写其他原因说明'),
+                                    backgroundColor: Colors.red,
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8.r),
+                                    ),
+                                  ),
+                                );
+                                return;
+                              }
+                            }
+
+                            // 组合最终的取消原因
+                            String finalReason;
+                            if (selectedReason == '其他原因（需填写说明）') {
+                              finalReason =
+                                  '【其他】${customReasonController.text.trim()}';
+                            } else {
+                              finalReason =
+                                  '【$selectedCategory】$selectedReason';
+                            }
+
+                            Navigator.pop(context);
+                            await _updateOrderStatus(
+                              order['id'],
+                              'reject',
+                              reason: finalReason,
+                            );
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFF5252),
+                            padding: EdgeInsets.symmetric(vertical: 16.h),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12.r),
+                            ),
+                            elevation: 0,
+                          ),
+                          child: Text(
+                            '确认取消',
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -5290,7 +5437,7 @@ class _OrderListPageState extends State<OrderListPage>
   /// 编辑订单备注
   void _editOrderNote(Map<String, dynamic> order) {
     final TextEditingController controller = TextEditingController(
-      text: order['note']?.toString() ?? '',
+      text: order['merchant_remark']?.toString() ?? '',
     );
 
     showDialog(
@@ -5303,6 +5450,9 @@ class _OrderListPageState extends State<OrderListPage>
         elevation: 0,
         backgroundColor: Colors.transparent,
         child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.8,
+          ),
           padding: EdgeInsets.all(24.w),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
@@ -5319,230 +5469,256 @@ class _OrderListPageState extends State<OrderListPage>
               ),
             ],
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 顶部图标
-              Container(
-                width: 80.w,
-                height: 80.w,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFF44336), Color(0xFFD32F2F)],
-                  ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFFF44336).withOpacity(0.3),
-                      blurRadius: 15,
-                      offset: const Offset(0, 5),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 顶部图标
+                Container(
+                  width: 80.w,
+                  height: 80.w,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFF44336), Color(0xFFD32F2F)],
                     ),
-                  ],
-                ),
-                child: Icon(
-                  Icons.edit_note_rounded,
-                  size: 36.sp,
-                  color: Colors.white,
-                ),
-              ),
-              SizedBox(height: 24.h),
-
-              Text(
-                '订单备注',
-                style: TextStyle(
-                  fontSize: 24.sp,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.black87,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              SizedBox(height: 8.h),
-
-              // 订单信息卡片
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.red[50]!,
-                      Colors.red[100]!.withOpacity(0.3),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFF44336).withOpacity(0.3),
+                        blurRadius: 15,
+                        offset: const Offset(0, 5),
+                      ),
                     ],
                   ),
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: Colors.red[200]!, width: 1),
+                  child: Icon(
+                    Icons.edit_note_rounded,
+                    size: 36.sp,
+                    color: Colors.white,
+                  ),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.receipt_long_rounded,
-                      size: 18.sp,
-                      color: Colors.red[700],
+                SizedBox(height: 24.h),
+
+                Text(
+                  '订单备注',
+                  style: TextStyle(
+                    fontSize: 24.sp,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black87,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+
+                // 订单信息卡片
+                Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.red[50]!,
+                        Colors.red[100]!.withOpacity(0.3),
+                      ],
                     ),
-                    SizedBox(width: 8.w),
-                    Text(
-                      '订单：${order['order_id'] ?? ''}',
-                      style: TextStyle(
-                        fontSize: 13.sp,
-                        color: Colors.red[800],
-                        fontWeight: FontWeight.w600,
-                        fontFamily: 'monospace',
-                        letterSpacing: 0.5,
+                    borderRadius: BorderRadius.circular(16.r),
+                    border: Border.all(color: Colors.red[200]!, width: 1),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.receipt_long_rounded,
+                        size: 18.sp,
+                        color: Colors.red[700],
+                      ),
+                      SizedBox(width: 8.w),
+                      Text(
+                        '订单：${order['order_id'] ?? ''}',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          color: Colors.red[800],
+                          fontWeight: FontWeight.w600,
+                          fontFamily: 'monospace',
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(height: 28.h),
+
+                // 备注输入框
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.grey[50],
+                    borderRadius: BorderRadius.circular(16.r),
+                    border: Border.all(color: Colors.grey[200]!, width: 1),
+                  ),
+                  child: TextField(
+                    controller: controller,
+                    maxLines: 5,
+                    style: TextStyle(
+                      fontSize: 16.sp,
+                      color: Colors.black87,
+                      height: 1.4,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: '备注内容',
+                      labelStyle: TextStyle(
+                        color: Colors.grey[600],
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      hintText: '请输入订单备注信息...',
+                      hintStyle: TextStyle(
+                        color: Colors.grey[400],
+                        fontSize: 15.sp,
+                      ),
+                      prefixIcon: Container(
+                        margin: EdgeInsets.all(12.w),
+                        padding: EdgeInsets.all(8.w),
+                        decoration: BoxDecoration(
+                          color: Colors.red[100],
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        child: Icon(
+                          Icons.note_add_outlined,
+                          size: 20.sp,
+                          color: Colors.red[700],
+                        ),
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16.r),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16.r),
+                        borderSide: BorderSide(
+                          color: const Color(0xFFF44336),
+                          width: 2,
+                        ),
+                      ),
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 20.w,
+                        vertical: 16.h,
+                      ),
+                      filled: true,
+                      fillColor: Colors.grey[50],
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 32.h),
+
+                // 按钮组
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 50.h,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16.r),
+                          border:
+                              Border.all(color: Colors.grey[300]!, width: 1.5),
+                        ),
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          style: TextButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16.r),
+                            ),
+                          ),
+                          child: Text(
+                            '取消',
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              color: Colors.grey[700],
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 16.w),
+                    Expanded(
+                      child: Container(
+                        height: 50.h,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFF44336), Color(0xFFD32F2F)],
+                          ),
+                          borderRadius: BorderRadius.circular(16.r),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFF44336).withOpacity(0.4),
+                              blurRadius: 8,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            final newRemark = controller.text.trim();
+                            Navigator.pop(context);
+
+                            try {
+                              final success = await _updateOrderInfo(
+                                order['id'],
+                                'merchant_remark',
+                                {'merchant_remark': newRemark},
+                              );
+
+                              if (success) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: const Text('商家备注保存成功'),
+                                    backgroundColor: Colors.green,
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12.r),
+                                    ),
+                                  ),
+                                );
+                                await _loadOrders();
+                              }
+                            } catch (e) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('保存失败: $e'),
+                                  backgroundColor: Colors.red,
+                                  behavior: SnackBarBehavior.floating,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12.r),
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.transparent,
+                            elevation: 0,
+                            shadowColor: Colors.transparent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16.r),
+                            ),
+                          ),
+                          child: Text(
+                            '保存备注',
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ),
-              SizedBox(height: 28.h),
-
-              // 备注输入框
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.grey[50],
-                  borderRadius: BorderRadius.circular(16.r),
-                  border: Border.all(color: Colors.grey[200]!, width: 1),
-                ),
-                child: TextField(
-                  controller: controller,
-                  maxLines: 5,
-                  style: TextStyle(
-                    fontSize: 16.sp,
-                    color: Colors.black87,
-                    height: 1.4,
-                  ),
-                  decoration: InputDecoration(
-                    labelText: '备注内容',
-                    labelStyle: TextStyle(
-                      color: Colors.grey[600],
-                      fontSize: 14.sp,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    hintText: '请输入订单备注信息...',
-                    hintStyle: TextStyle(
-                      color: Colors.grey[400],
-                      fontSize: 15.sp,
-                    ),
-                    prefixIcon: Container(
-                      margin: EdgeInsets.all(12.w),
-                      padding: EdgeInsets.all(8.w),
-                      decoration: BoxDecoration(
-                        color: Colors.red[100],
-                        borderRadius: BorderRadius.circular(12.r),
-                      ),
-                      child: Icon(
-                        Icons.note_add_outlined,
-                        size: 20.sp,
-                        color: Colors.red[700],
-                      ),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16.r),
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16.r),
-                      borderSide: BorderSide(
-                        color: const Color(0xFFF44336),
-                        width: 2,
-                      ),
-                    ),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 20.w,
-                      vertical: 16.h,
-                    ),
-                    filled: true,
-                    fillColor: Colors.grey[50],
-                    alignLabelWithHint: true,
-                  ),
-                ),
-              ),
-              SizedBox(height: 32.h),
-
-              // 按钮组
-              Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: 50.h,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16.r),
-                        border:
-                            Border.all(color: Colors.grey[300]!, width: 1.5),
-                      ),
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        style: TextButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16.r),
-                          ),
-                        ),
-                        child: Text(
-                          '取消',
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            color: Colors.grey[700],
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 16.w),
-                  Expanded(
-                    child: Container(
-                      height: 50.h,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFFF44336), Color(0xFFD32F2F)],
-                        ),
-                        borderRadius: BorderRadius.circular(16.r),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFFF44336).withOpacity(0.4),
-                            blurRadius: 8,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: ElevatedButton(
-                        onPressed: () {
-                          // TODO: 实现保存备注的API调用
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: const Text('备注保存功能待实现'),
-                              backgroundColor: Colors.orange,
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                            ),
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          elevation: 0,
-                          shadowColor: Colors.transparent,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16.r),
-                          ),
-                        ),
-                        child: Text(
-                          '保存备注',
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -5577,5 +5753,202 @@ class _OrderListPageState extends State<OrderListPage>
       print('❌ 修改订单信息失败: $e');
       throw Exception('网络请求失败: $e');
     }
+  }
+
+  /// 点击用户备注跳转到订单详情页
+  void _viewOrderDetailWithUserRemark(Map<String, dynamic> order) {
+    _viewOrderDetail(order);
+  }
+
+  /// 显示商家备注底部弹窗
+  void _showMerchantRemarkBottomSheet(Map<String, dynamic> order) {
+    final TextEditingController remarkController = TextEditingController();
+    remarkController.text = order['merchant_remark'] ?? '';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        height: MediaQuery.of(context).size.height * 0.7,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+        ),
+        child: Column(
+          children: [
+            // 拖拽指示器
+            Container(
+              margin: EdgeInsets.only(top: 12.h),
+              width: 40.w,
+              height: 4.h,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2.r),
+              ),
+            ),
+
+            // 标题栏
+            Container(
+              padding: EdgeInsets.all(16.w),
+              child: Row(
+                children: [
+                  Text(
+                    '商家备注',
+                    style: TextStyle(
+                      fontSize: 18.sp,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  Spacer(),
+                  Text(
+                    '订单号：${order['order_id'] ?? ''}',
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      color: Colors.grey[600],
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            Divider(height: 1, color: Colors.grey[200]),
+
+            // 备注输入区域
+            Expanded(
+              child: Container(
+                padding: EdgeInsets.all(16.w),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '备注内容',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    SizedBox(height: 12.h),
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey[300]!),
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        child: TextField(
+                          controller: remarkController,
+                          maxLines: null,
+                          expands: true,
+                          textAlignVertical: TextAlignVertical.top,
+                          decoration: InputDecoration(
+                            hintText: '请输入商家备注...',
+                            hintStyle: TextStyle(
+                              color: Colors.grey[400],
+                              fontSize: 14.sp,
+                            ),
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.all(16.w),
+                          ),
+                          style: TextStyle(
+                            fontSize: 15.sp,
+                            color: Colors.black87,
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // 底部按钮
+            Container(
+              padding: EdgeInsets.all(16.w),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 1,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: Colors.grey[300]!),
+                        padding: EdgeInsets.symmetric(vertical: 14.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                      ),
+                      child: Text(
+                        '取消',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          color: Colors.grey[700],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        try {
+                          final success = await _updateOrderInfo(
+                            order['id'],
+                            'merchant_remark',
+                            {'merchant_remark': remarkController.text.trim()},
+                          );
+
+                          if (success) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('商家备注更新成功'),
+                                backgroundColor: Colors.green,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            // 刷新订单列表
+                            _loadOrders();
+                          }
+                        } catch (e) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('保存失败: $e'),
+                              backgroundColor: Colors.red,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue[600],
+                        padding: EdgeInsets.symmetric(vertical: 14.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        '保存备注',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

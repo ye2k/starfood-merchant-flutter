@@ -19,6 +19,8 @@ import '../pages/settings/settings_page.dart';
 import '../pages/dish/dish_list_page.dart';
 import '../pages/dish/dish_add_page.dart';
 import '../pages/dish/meal_set_add_page.dart';
+import '../pages/settings/order_settings_page.dart';
+import '../pages/settings/auto_accept_settings_page.dart';
 
 class AppRoutes {
   // 路由名称
@@ -42,6 +44,8 @@ class AppRoutes {
   static const String dishList = '/dish/list';
   static const String dishAdd = '/dish/add';
   static const String mealSetAdd = '/dish/meal-set/add';
+  static const String orderSettings = '/settings/order';
+  static const String autoAcceptSettings = '/settings/order/auto-accept';
 
   // 路由页面
   static final routes = [
@@ -124,6 +128,14 @@ class AppRoutes {
     GetPage(
       name: mealSetAdd,
       page: () => const MealSetAddPage(),
+    ),
+    GetPage(
+      name: orderSettings,
+      page: () => const OrderSettingsPage(),
+    ),
+    GetPage(
+      name: autoAcceptSettings,
+      page: () => const AutoAcceptSettingsPage(),
     ),
   ];
 }

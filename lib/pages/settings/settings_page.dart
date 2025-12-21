@@ -20,7 +20,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   // 营业状态：open-营业中, closed-打烊了, booking_only-仅接受预订, manually_stopped-商家手动停业
   String _businessStatus = 'booking_only';
-  
+
   // 后端营业状态
   String _backendStatus = 'operating';
 
@@ -74,7 +74,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _apiService.get(ApiConfig.businessHours),
         _apiService.get(ApiConfig.businessStatus),
       ]);
-      
+
       final hoursResponse = results[0].data;
       final statusResponse = results[1].data;
 
@@ -89,7 +89,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _todayHours = _calculateTodayHours(businessHours);
         }
       }
-      
+
       // 处理后端营业状态
       if (statusResponse is Map &&
           statusResponse['success'] == true &&
@@ -379,6 +379,14 @@ class _SettingsPageState extends State<SettingsPage> {
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               // TODO: 修改密码页面
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.settings),
+            title: const Text('订单设置'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Get.toNamed(AppRoutes.orderSettings);
             },
           ),
           ListTile(
