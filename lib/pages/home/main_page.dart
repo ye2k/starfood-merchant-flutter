@@ -39,7 +39,7 @@ class _MainPageState extends State<MainPage> {
   void initState() {
     super.initState();
     _pages = [
-      const HomeTabPage(),
+      HomeTabPage(onSwitchToOrderTab: switchToOrderTab),
       OrderListPage(
         key: _orderPageKey,
         badgeController: _badgeController,
@@ -140,6 +140,21 @@ class _MainPageState extends State<MainPage> {
 
     // 显示全局通知
     _showGlobalNotification('订单支付完成！', Icons.check_circle);
+  }
+
+  /// 切换到订单页面并指定内部标签
+  void switchToOrderTab({int? orderTabIndex}) {
+    setState(() => _currentIndex = 1);
+
+    // 等待界面更新后再切换订单页面内部标签
+    if (orderTabIndex != null) {
+      Future.delayed(const Duration(milliseconds: 100), () {
+        final orderPageState = _orderPageKey.currentState;
+        if (orderPageState != null && orderPageState.mounted) {
+          (orderPageState as dynamic).switchToTab(orderTabIndex);
+        }
+      });
+    }
   }
 
   /// 显示全局通知

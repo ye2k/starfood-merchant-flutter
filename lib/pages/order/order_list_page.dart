@@ -14,11 +14,13 @@ import '../../controllers/notification_badge_controller.dart';
 class OrderListPage extends StatefulWidget {
   final NotificationBadgeController? badgeController;
   final MerchantWebSocketService? wsService;
+  final int? initialTabIndex; // 添加初始标签索引参数
 
   const OrderListPage({
     super.key,
     this.badgeController,
     this.wsService,
+    this.initialTabIndex, // 可选的初始标签索引
   });
 
   @override
@@ -76,9 +78,20 @@ class _OrderListPageState extends State<OrderListPage>
     // 使用传入的共享服务或创建新实例
     _wsService = widget.wsService ?? MerchantWebSocketService();
 
-    _tabController = TabController(length: _tabLabels.length, vsync: this);
+    _tabController = TabController(
+      length: _tabLabels.length,
+      vsync: this,
+      initialIndex: widget.initialTabIndex ?? 0, // 使用传入的初始索引，默认为0
+    );
     _loadRestaurantInfo();
     _setupWebSocket();
+  }
+
+  /// 切换到指定标签
+  void switchToTab(int tabIndex) {
+    if (tabIndex >= 0 && tabIndex < _tabLabels.length) {
+      _tabController.animateTo(tabIndex);
+    }
   }
 
   /// 设置 WebSocket 监听
@@ -1283,26 +1296,6 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                   child: Column(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '订单编号',
-                            style: TextStyle(
-                              fontSize: 14.sp,
-                              color: Colors.grey.shade600,
-                            ),
-                          ),
-                          Text(
-                            orderId,
-                            style: TextStyle(
-                              fontSize: 14.sp,
-                              fontFamily: 'monospace',
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: 12.h),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
