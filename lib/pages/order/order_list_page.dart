@@ -1443,6 +1443,299 @@ class _OrderListPageState extends State<OrderListPage>
     }
   }
 
+  /// 完成订单
+  Future<void> _completeOrder(int reservationId, String orderId) async {
+    try {
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12.r),
+          ),
+          title: Text(
+            '完成订单',
+            style: TextStyle(
+              fontSize: 18.sp,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '确认完成此订单？',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(
+                '取消',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.of(context).pop();
+
+                // 显示加载提示
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Row(
+                      children: [
+                        SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.white,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        const Text('正在完成订单...'),
+                      ],
+                    ),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+
+                // 调用API完成订单 - 将订单状态改为completed
+                await _updateOrderStatus(reservationId, 'complete');
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4CAF50),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8.r),
+                ),
+              ),
+              child: Text(
+                '确定',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      print('完成订单失败: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('完成订单失败: $e')),
+      );
+    }
+  }
+
+  /// 发送账单
+  Future<void> _sendBill(int reservationId, String orderId) async {
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12.r),
+          ),
+          title: Text(
+            '发送账单',
+            style: TextStyle(
+              fontSize: 18.sp,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '确认向用户发送账单？',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.grey[600],
+                ),
+              ),
+              SizedBox(height: 8.h),
+              Text(
+                '发送后订单将转为待支付状态，用户将收到支付提醒',
+                style: TextStyle(
+                  fontSize: 12.sp,
+                  color: Colors.orange[700],
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                '取消',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.grey[600],
+                ),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(context);
+
+                // 显示加载提示
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Row(
+                      children: [
+                        SizedBox(
+                          width: 20.w,
+                          height: 20.h,
+                          child: const CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        const Text('正在发送账单...'),
+                      ],
+                    ),
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+
+                // 调用API发送账单 - 将订单状态改为verifying
+                await _updateOrderStatus(reservationId, 'send_bill');
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFFF6B35),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8.r),
+                ),
+              ),
+              child: Text(
+                '确认发送',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      print('发送账单失败: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('发送账单失败: $e')),
+      );
+    }
+  }
+
+  /// 构建财务信息显示
+  Widget _buildFinancialInfo(Map<String, dynamic> order) {
+    final finalAmount = (order['final_amount'] ?? 0.0).toDouble();
+    final paidAmount = (order['paid_amount'] ?? 0.0).toDouble();
+    final balance = finalAmount - paidAmount;
+    final isPaidFull = balance <= 0.01; // 考虑浮点数精度
+
+    String status;
+    Color statusColor;
+    if (isPaidFull) {
+      status = '已结清';
+      statusColor = Colors.green;
+    } else {
+      status = '未结清';
+      statusColor = Colors.orange;
+    }
+
+    return Container(
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: Colors.grey[200]!, width: 1),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.account_balance_wallet_outlined,
+            size: 16.sp,
+            color: Colors.grey[600],
+          ),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Row(
+              children: [
+                Text(
+                  '应收 ',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.grey[600],
+                  ),
+                ),
+                Text(
+                  '¥${finalAmount.toStringAsFixed(2)}',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.black87,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(width: 12.w),
+                Text(
+                  '已收 ',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.grey[600],
+                  ),
+                ),
+                Text(
+                  '¥${paidAmount.toStringAsFixed(2)}',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.green[700],
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 1.w,
+            height: 12.h,
+            color: Colors.grey[300],
+          ),
+          SizedBox(width: 8.w),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+            decoration: BoxDecoration(
+              color: statusColor.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12.r),
+              border:
+                  Border.all(color: statusColor.withOpacity(0.3), width: 0.5),
+            ),
+            child: Text(
+              status,
+              style: TextStyle(
+                fontSize: 11.sp,
+                color: statusColor,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 重新发送账单通知
   Future<void> _resendBillNotification(Map<String, dynamic> order) async {
     try {
@@ -3942,6 +4235,13 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
+                // 财务信息显示（仅在就餐中和待支付状态显示）
+                if (order['status'] == 'dining' ||
+                    order['status'] == 'verifying') ...[
+                  SizedBox(height: 12.h),
+                  _buildFinancialInfo(order),
+                ],
+
                 // 备注（如果有）
                 if ((order['note'] ?? '').toString().isNotEmpty) ...[
                   SizedBox(height: 12.h),
@@ -4169,12 +4469,19 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ),
                   SizedBox(width: 8.w),
+                  // 根据后端返回的action_button字段动态显示按钮
                   ElevatedButton(
-                    onPressed: () => _verifyOrder(
-                      order['id'],
-                      order['order_id'],
-                      order['customer_phone'] ?? '',
-                    ),
+                    onPressed: () {
+                      final actionButton = order['action_button'];
+                      if (actionButton != null &&
+                          actionButton['type'] == 'complete') {
+                        // 完成订单
+                        _completeOrder(order['id'], order['order_id']);
+                      } else {
+                        // 发送账单
+                        _sendBill(order['id'], order['order_id']);
+                      }
+                    },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFFFF6B35),
                       shape: RoundedRectangleBorder(
@@ -4185,7 +4492,11 @@ class _OrderListPageState extends State<OrderListPage>
                       elevation: 0,
                     ),
                     child: Text(
-                      '核销',
+                      // 动态显示按钮文字
+                      order['action_button'] != null &&
+                              order['action_button']['text'] != null
+                          ? order['action_button']['text']
+                          : '发送账单',
                       style: TextStyle(
                         fontSize: 14.sp,
                         color: Colors.white,
