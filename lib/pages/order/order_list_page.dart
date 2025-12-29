@@ -834,6 +834,20 @@ class _OrderListPageState extends State<OrderListPage>
                       isDestructive: true,
                       onTap: () {
                         Navigator.pop(context);
+                        final status = (order['status'] ?? '').toString();
+                        if (status != 'pending' && status != 'confirmed') {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: const Text('该状态暂不允许取消'),
+                              backgroundColor: Colors.orange,
+                              behavior: SnackBarBehavior.floating,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12.r),
+                              ),
+                            ),
+                          );
+                          return;
+                        }
                         _cancelOrder(order);
                       },
                     ),
@@ -4040,25 +4054,25 @@ class _OrderListPageState extends State<OrderListPage>
                       ),
                     ),
                     // 在已确认状态旁边显示更多按钮
-                    if (order['status'] == 'confirmed' ||
-                        order['status'] == 'arrived') ...[
-                      SizedBox(width: 6.w),
-                      GestureDetector(
-                        onTap: () => _showMoreOptionsBottomSheet(order),
-                        child: Container(
-                          padding: EdgeInsets.all(6.w),
-                          decoration: BoxDecoration(
-                            color: Colors.grey[100],
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.more_horiz,
-                            size: 16.sp,
-                            color: Colors.grey[600],
-                          ),
+                    // if (order['status'] == 'confirmed' ||
+                    //     order['status'] == 'arrived') ...[
+                    SizedBox(width: 6.w),
+                    GestureDetector(
+                      onTap: () => _showMoreOptionsBottomSheet(order),
+                      child: Container(
+                        padding: EdgeInsets.all(6.w),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[100],
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.more_horiz,
+                          size: 16.sp,
+                          color: Colors.grey[600],
                         ),
                       ),
-                    ],
+                    ),
+                    // ],
                   ],
                 ),
               ],
@@ -5346,6 +5360,21 @@ class _OrderListPageState extends State<OrderListPage>
 
   /// 取消订单
   void _cancelOrder(Map<String, dynamic> order) {
+    final status = (order['status'] ?? '').toString();
+    if (status != 'pending' && status != 'confirmed') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('该状态暂不允许取消'),
+          backgroundColor: Colors.orange,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12.r),
+          ),
+        ),
+      );
+      return;
+    }
+
     String? selectedReason;
     String? selectedCategory;
     final customReasonController = TextEditingController();
