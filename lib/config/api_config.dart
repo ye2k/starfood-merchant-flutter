@@ -1,8 +1,8 @@
 class ApiConfig {
   // 基础URL - 根据环境切换
   // static const String baseUrl = 'http://127.0.0.1:8000';
-  // static const baseUrl = 'http://192.168.1.12:8002/api/v1';
-  static const baseUrl = 'http://192.168.1.100:8002/api/v1';
+  static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+  // static const baseUrl = 'http://192.168.1.100:8002/api/v1';
 
   // WebSocket URL - 商家端订单通知
   static const String websocketUrl = 'ws://192.168.1.100:8002/ws';
