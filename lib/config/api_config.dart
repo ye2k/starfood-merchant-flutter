@@ -5,8 +5,8 @@ class ApiConfig {
   // static const baseUrl = 'http://192.168.1.100:8002/api/v1';
 
   // WebSocket URL - 商家端订单通知
-  static const String websocketUrl = 'ws://192.168.1.100:8002/ws';
-  // static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
+  // static const String websocketUrl = 'ws://192.168.1.100:8002/ws';
+  static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
   // 认证相关API - 复用用户端接口
   static const String merchantLogin = '/user/login/'; // 密码登录
   static const String merchantPhoneLogin = '/user/login/'; // 手机验证码登录（复用登录接口）
