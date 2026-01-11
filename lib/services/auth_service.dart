@@ -2,6 +2,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:starfood_merchant/config/api_config.dart';
 import 'package:starfood_merchant/services/api_service.dart';
+import 'package:starfood_merchant/utils/permission_helper.dart';
 
 class AuthService {
   static final AuthService _instance = AuthService._internal();
@@ -302,5 +303,8 @@ class AuthService {
     await prefs.remove(ApiConfig.merchantIdKey);
     await prefs.remove(ApiConfig.merchantInfoKey);
     await prefs.remove(ApiConfig.phoneKey);
+
+    // 清除权限状态
+    await PermissionHelper.clearPermissions();
   }
 }

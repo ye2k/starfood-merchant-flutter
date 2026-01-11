@@ -12,6 +12,7 @@ import '../../config/api_config.dart';
 import './application_pending_page.dart';
 import './application_rejected_page.dart';
 import './shop_info_form_page.dart';
+import '../../utils/permission_helper.dart';
 
 class VerifyCodePage extends StatefulWidget {
   const VerifyCodePage({Key? key}) : super(key: key);
@@ -119,8 +120,8 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
 
       if (result['success']) {
         Fluttertoast.showToast(msg: '登录成功');
-        // 登录成功后检查申请状态
-        await _checkApplicationStatus();
+        // 登录成功后根据用户权限决定跳转
+        await _handleLoginSuccess(result['data']);
       } else {
         Fluttertoast.showToast(msg: result['message'] ?? '验证失败');
         // 清空验证码
@@ -346,6 +347,59 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
         ),
       ),
     );
+  }
+
+  /// 处理登录成功后的跳转逻辑
+  Future<void> _handleLoginSuccess(Map<String, dynamic> loginData) async {
+    print('🔍 [DEBUG] 处理登录成功，用户数据: $loginData');
+
+    // 获取用户信息
+    final user = loginData['user'];
+    if (user == null) {
+      print('⚠️ [WARN] 用户数据为空，默认进入主页');
+      Get.offAllNamed(AppRoutes.main);
+      return;
+    }
+
+    // 检查用户权限信息
+    final isRestaurantAdmin = user['is_restaurant_admin'] ?? false;
+    final isRestaurantStaff = user['is_restaurant_staff'] ?? false;
+    final isWaiter = user['is_waiter'] ?? false;
+    final restaurantRoles = user['restaurant_roles'] ?? [];
+
+    print('🔍 [DEBUG] 权限检查结果:');
+    print('  - 是否管理员: $isRestaurantAdmin');
+    print('  - 是否员工: $isRestaurantStaff');
+    print('  - 是否服务员: $isWaiter');
+    print('  - 餐厅角色: $restaurantRoles');
+
+    // 🔐 初始化权限控制系统
+    final specificRole = (restaurantRoles as List).isNotEmpty
+        ? restaurantRoles.first['role'] ?? ''
+        : '';
+
+    await PermissionHelper.initializePermissions(
+      isAdmin: isRestaurantAdmin,
+      isStaff: isRestaurantStaff,
+      isWaiter: isWaiter,
+      specificRole: specificRole,
+    );
+
+    // 判断是否有任何餐厅相关权限
+    final hasAnyRestaurantPermission = isRestaurantAdmin ||
+        isRestaurantStaff ||
+        isWaiter ||
+        restaurantRoles.isNotEmpty;
+
+    if (hasAnyRestaurantPermission) {
+      // 用户已有餐厅权限（管理员、员工、服务员），直接进入商家主页
+      print('✅ [INFO] 用户有餐厅权限，直接进入商家主页');
+      Get.offAllNamed(AppRoutes.main);
+    } else {
+      // 用户没有餐厅权限，需要检查申请状态
+      print('ℹ️ [INFO] 用户无餐厅权限，检查申请状态');
+      await _checkApplicationStatus();
+    }
   }
 
   /// 检查申请状态并跳转到对应页面

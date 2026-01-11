@@ -10,6 +10,7 @@ import '../shop/business_status_page.dart';
 import '../../widgets/skeleton_loader.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import '../../utils/permission_helper.dart';
 
 class HomeTabPage extends StatefulWidget {
   final Function({int? orderTabIndex})? onSwitchToOrderTab;
@@ -48,11 +49,17 @@ class _HomeTabPageState extends State<HomeTabPage> {
   @override
   void initState() {
     super.initState();
+    _restorePermissions();
     _loadMerchantInfo();
     _loadBusinessStatus();
     _loadBusinessHours();
     _loadDailyStats();
     _loadPendingOrders();
+  }
+
+  /// 恢复权限状态
+  Future<void> _restorePermissions() async {
+    await PermissionHelper.restorePermissionsFromStorage();
   }
 
   // 加载商家信息
@@ -158,11 +165,15 @@ class _HomeTabPageState extends State<HomeTabPage> {
     try {
       setState(() => _isBusinessLoading = true);
 
+      // 🔐 员工可以查看营业状态，只是不能修改
       final response = await _apiService.get(ApiConfig.businessStatus);
 
       if (response.data['success'] == true) {
         setState(() {
           _businessStatusData = response.data['data'];
+          // 根据权限设置是否可编辑
+          _businessStatusData!['can_edit'] =
+              PermissionHelper.canEditBusinessStatus();
           _isBusinessLoading = false;
         });
         print('✅ 营业状态获取成功: ${response.data['data']}');
@@ -179,18 +190,51 @@ class _HomeTabPageState extends State<HomeTabPage> {
   // 获取营业时间
   Future<void> _loadBusinessHours() async {
     try {
+      // 🔐 员工可以查看营业时间，只是不能修改
       final response = await _apiService.get(ApiConfig.businessHours);
 
       if (response.data['code'] == 200 && response.data['data'] != null) {
         setState(() {
           _businessHoursData = response.data['data'];
+          // 根据权限设置是否可编辑
+          _businessHoursData!['can_edit'] =
+              PermissionHelper.canEditBusinessHours();
         });
         print('✅ 营业时间获取成功: ${response.data['data']}');
       } else {
         print('❌ 获取营业时间失败: ${response.data['message']}');
       }
     } catch (e) {
-      print('❌ 获取营业时间出错: $e');
+      setState(() {
+        // 如果API调用失败，设置默认营业时间
+        _businessHoursData = {
+          'businessHours': {
+            'monday': [
+              {'start': '10:00', 'end': '22:00'}
+            ],
+            'tuesday': [
+              {'start': '10:00', 'end': '22:00'}
+            ],
+            'wednesday': [
+              {'start': '10:00', 'end': '22:00'}
+            ],
+            'thursday': [
+              {'start': '10:00', 'end': '22:00'}
+            ],
+            'friday': [
+              {'start': '10:00', 'end': '22:00'}
+            ],
+            'saturday': [
+              {'start': '10:00', 'end': '22:00'}
+            ],
+            'sunday': [
+              {'start': '10:00', 'end': '22:00'}
+            ],
+          },
+          'can_edit': false, // 标记不可编辑
+        };
+      });
+      print('❌ 获取营业时间出错，使用默认时间: $e');
     }
   }
 
@@ -235,11 +279,28 @@ class _HomeTabPageState extends State<HomeTabPage> {
     try {
       setState(() => _isDailyStatsLoading = true);
 
+      // 🔐 检查权限：员工无权查看营收数据
+      if (!PermissionHelper.canViewRevenue()) {
+        // 员工用户：只显示订单量，隐藏营收数据
+        setState(() {
+          _dailyStatsData = {
+            'total_orders': 0, // 订单量可以显示（会从待处理订单API获取）
+            'total_revenue': 0, // 营收隐藏
+            'avg_order_value': 0, // 客单价隐藏
+            'can_view_revenue': false, // 标记无权限查看营收
+          };
+          _isDailyStatsLoading = false;
+        });
+        print('ℹ️ [权限控制] 员工权限，隐藏营收数据');
+        return;
+      }
+
       final response = await _apiService.get(ApiConfig.dailyStats);
 
       if (response.data['success'] == true) {
         setState(() {
           _dailyStatsData = response.data['data'];
+          _dailyStatsData!['can_view_revenue'] = true; // 管理员可查看营收
           _isDailyStatsLoading = false;
         });
         print('✅ 今日统计数据获取成功: ${response.data['data']}');
@@ -381,7 +442,13 @@ class _HomeTabPageState extends State<HomeTabPage> {
 
     return GestureDetector(
       onTap: () {
-        Get.to(() => const BusinessStatusPage());
+        // 🔐 检查权限：只有管理员可以进入营业状态编辑页面
+        if (PermissionHelper.canEditBusinessStatus()) {
+          Get.to(() => const BusinessStatusPage());
+        } else {
+          // 员工用户提示无权限
+          Fluttertoast.showToast(msg: '员工权限无法修改营业状态，如需修改请联系管理员');
+        }
       },
       child: Container(
         margin: EdgeInsets.symmetric(horizontal: 16.w),
@@ -497,6 +564,11 @@ class _HomeTabPageState extends State<HomeTabPage> {
     final orderCount = _dailyStatsData?['order_count'] ?? 0;
     final revenue = _dailyStatsData?['revenue'] ?? 0.0;
 
+    // 🔐 根据权限决定营业额显示内容
+    final revenueDisplay = PermissionHelper.canViewRevenue()
+        ? '¥${revenue.toStringAsFixed(2)}' // 管理员：显示真实营收
+        : '---'; // 员工：显示占位符
+
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 16.w),
       padding: EdgeInsets.all(20.w),
@@ -555,11 +627,16 @@ class _HomeTabPageState extends State<HomeTabPage> {
               SizedBox(width: 16.w),
               Expanded(
                 child: GestureDetector(
-                  onTap: () {
-                    widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
-                  },
-                  child: _buildDataItem('营业额', '¥${revenue.toStringAsFixed(2)}',
-                      Icons.attach_money),
+                  onTap: PermissionHelper.canViewRevenue()
+                      ? () {
+                          widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
+                        }
+                      : () {
+                          // 员工点击营业额时提示无权限
+                          Fluttertoast.showToast(msg: '员工权限无法查看营收数据');
+                        },
+                  child:
+                      _buildDataItem('营业额', revenueDisplay, Icons.attach_money),
                 ),
               ),
             ],
@@ -601,11 +678,13 @@ class _HomeTabPageState extends State<HomeTabPage> {
   }
 
   Widget _buildQuickActions() {
-    final actions = [
+    // 🔐 根据权限筛选可用的快捷功能
+    final allActions = [
       {
         'icon': Icons.restaurant_menu,
         'label': '菜品管理',
         'onTap': () => Get.toNamed(AppRoutes.dishList),
+        'permission': 'edit_dish_price', // 需要菜品编辑权限
       },
       {
         'icon': Icons.event_available,
@@ -626,23 +705,120 @@ class _HomeTabPageState extends State<HomeTabPage> {
             Fluttertoast.showToast(msg: '请先加载商家信息');
           }
         },
+        'permission': 'edit_business_hours', // 需要营业时间编辑权限
       },
       {
         'icon': Icons.add_box,
         'label': '参与活动',
-        'onTap': () {},
+        'onTap': () {
+          // 导航到商家活动参与页面
+          Get.toNamed(AppRoutes.merchantActivities);
+        },
+        'permission': 'view_marketing', // 需要营销活动权限
       },
-      // {
-      //   'icon': Icons.local_offer,
-      //   'label': '优惠券',
-      //   'onTap': () {},
-      // },
-      // {
-      //   'icon': Icons.assessment,
-      //   'label': '经营报告',
-      //   'onTap': () {},
-      // },
+      {
+        'icon': Icons.group,
+        'label': '成员管理',
+        'onTap': () {
+          Get.toNamed(AppRoutes.memberManagement);
+        },
+        'permission': 'access_member_management', // 需要成员管理权限
+      },
     ];
+
+    // 根据权限筛选出员工可以使用的功能
+    final actions = allActions.where((action) {
+      final permission = action['permission'] as String;
+      switch (permission) {
+        case 'edit_dish_price':
+          return PermissionHelper.canEditDishPrice();
+        case 'edit_business_hours':
+          return PermissionHelper.canEditBusinessHours();
+        case 'view_marketing':
+          return PermissionHelper.canViewMarketing();
+        case 'access_member_management':
+          return PermissionHelper.canAccessMemberManagement();
+        default:
+          return true;
+      }
+    }).toList();
+
+    // 🔍 如果员工没有任何快捷功能权限，显示提示
+    if (actions.isEmpty) {
+      return Container(
+        margin: EdgeInsets.symmetric(horizontal: 16.w),
+        padding: EdgeInsets.all(20.w),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.grey.withOpacity(0.08),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
+              spreadRadius: 0,
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: EdgeInsets.all(8.w),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF6B35).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    Icons.apps_outlined,
+                    color: const Color(0xFFFF6B35),
+                    size: 20.sp,
+                  ),
+                ),
+                SizedBox(width: 12.w),
+                Text(
+                  '快捷功能',
+                  style: TextStyle(
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 16.h),
+            Container(
+              padding: EdgeInsets.all(20.w),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8F9FA),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: Colors.grey[600],
+                    size: 20.sp,
+                  ),
+                  SizedBox(width: 8.w),
+                  Expanded(
+                    child: Text(
+                      '员工权限暂无可用的快捷功能\n如需使用相关功能，请联系管理员',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 16.w),

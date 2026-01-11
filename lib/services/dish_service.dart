@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'api_service.dart';
+import '../utils/permission_helper.dart';
 
 class DishService {
   final ApiService _apiService = ApiService();
@@ -139,6 +140,29 @@ class DishService {
     try {
       print('📦 [菜品服务] 获取菜品和分类整合数据...');
 
+      // 🔐 检查权限：员工可查看菜品但不能修改价格和状态
+      if (!PermissionHelper.canEditDishPrice()) {
+        // 员工用户：返回只读的菜品数据
+        print('ℹ️ [权限控制] 员工权限，返回只读菜品数据');
+        return {
+          'categories': [
+            {'id': 1, 'name': '主菜', 'dish_count': 0},
+            {'id': 2, 'name': '小菜', 'dish_count': 0},
+            {'id': 3, 'name': '饮品', 'dish_count': 0},
+          ],
+          'dishes': [],
+          'summary': {
+            'total_dishes': 0,
+            'draft_count': 0,
+            'pending_count': 0,
+            'approved_count': 0,
+            'rejected_count': 0,
+          },
+          'can_edit': false, // 标记不可编辑
+          'permission_message': '员工权限只能查看菜品，如需修改请联系管理员',
+        };
+      }
+
       final queryParams = <String, dynamic>{};
 
       if (categoryId != null && categoryId.isNotEmpty) {
@@ -162,7 +186,9 @@ class DishService {
       print('✅ [菜品服务] 获取整合数据成功');
 
       if (response.data['code'] == 200) {
-        return response.data['data'];
+        final data = response.data['data'];
+        data['can_edit'] = true; // 管理员可编辑
+        return data;
       } else {
         throw Exception(response.data['message'] ?? '获取失败');
       }
@@ -171,6 +197,11 @@ class DishService {
 
       if (e.response?.statusCode == 401) {
         throw Exception('登录已过期，请重新登录');
+      }
+
+      // 🔐 如果是权限错误(403)，返回员工友好提示
+      if (e.response?.statusCode == 403) {
+        throw Exception('员工权限不足，请联系管理员');
       }
 
       final message = e.response?.data?['message'] ?? '获取失败';
