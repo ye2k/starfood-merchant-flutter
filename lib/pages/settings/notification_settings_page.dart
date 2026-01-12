@@ -17,7 +17,6 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
   bool _vibrationEnabled = true;
   final AudioPlayer _audioPlayer = AudioPlayer();
   final ApiService _apiService = ApiService();
-  bool _isLoading = true;
   bool _soundEnabled = true;
   bool _notificationEnabled = true;
 
@@ -89,20 +88,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
                     title: '震动提醒',
                     subtitle: '新消息到达时震动提示',
                     value: _vibrationEnabled,
-                    onChanged: (value) {
-                      setState(() {
-                        _vibrationEnabled = value;
-                      });
-                      // 显示提示
-                      Get.snackbar(
-                        '震动提醒',
-                        value ? '已开启震动提醒' : '已关闭震动提醒',
-                        duration: const Duration(seconds: 2),
-                        backgroundColor: Colors.black87,
-                        colorText: Colors.white,
-                        snackPosition: SnackPosition.BOTTOM,
-                      );
-                    },
+                    onChanged: _updateVibrationSetting,
                   ),
                   _buildDivider(),
 
@@ -368,6 +354,117 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
         snackPosition: SnackPosition.BOTTOM,
       );
       print('音频播放错误: $e');
+    }
+  }
+
+  /// 加载通知设置
+  Future<void> _loadNotificationSettings() async {
+    try {
+      final response =
+          await _apiService.get('/merchant/notification-settings/get/');
+
+      if (response.data['success'] == true) {
+        final data = response.data['data'];
+        setState(() {
+          _vibrationEnabled = data['vibrate_enabled'] ?? true;
+          _soundEnabled = data['sound_enabled'] ?? true;
+          _notificationEnabled = data['notification_enabled'] ?? true;
+        });
+
+        print('✅ [通知设置] 加载成功: 震动=${_vibrationEnabled}, 铃声=${_soundEnabled}');
+      } else {
+        // API返回失败，使用默认值
+        setState(() {
+          _vibrationEnabled = true;
+          _soundEnabled = true;
+          _notificationEnabled = true;
+        });
+
+        print('⚠️ [通知设置] API返回失败，使用默认值');
+      }
+    } catch (e) {
+      // 网络错误或其他异常，使用默认值
+      setState(() {
+        _vibrationEnabled = true;
+        _soundEnabled = true;
+        _notificationEnabled = true;
+      });
+
+      print('❌ [通知设置] 加载失败: $e，使用默认值');
+
+      // 只在真正的错误时显示提示（不是404等预期错误）
+      if (!e.toString().contains('404')) {
+        Get.snackbar(
+          '提示',
+          '加载通知设置失败，已使用默认设置',
+          duration: const Duration(seconds: 2),
+          backgroundColor: Colors.orange,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM,
+        );
+      }
+    }
+  }
+
+  /// 更新震动设置
+  Future<void> _updateVibrationSetting(bool value) async {
+    try {
+      // 先更新UI
+      setState(() {
+        _vibrationEnabled = value;
+      });
+
+      // 调用API更新
+      final response = await _apiService
+          .post('/merchant/notification-settings/update/', data: {
+        'vibrate_enabled': value,
+        'sound_enabled': _soundEnabled,
+        'notification_enabled': _notificationEnabled,
+      });
+
+      if (response.data['success'] == true) {
+        print('✅ [震动设置] 更新成功: ${value}');
+
+        // 显示成功提示
+        Get.snackbar(
+          '震动提醒',
+          value ? '已开启震动提醒' : '已关闭震动提醒',
+          duration: const Duration(seconds: 2),
+          backgroundColor: Colors.black87,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM,
+        );
+      } else {
+        // API更新失败，回滚UI状态
+        setState(() {
+          _vibrationEnabled = !value;
+        });
+
+        Get.snackbar(
+          '更新失败',
+          response.data['message'] ?? '震动设置更新失败',
+          duration: const Duration(seconds: 2),
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+          snackPosition: SnackPosition.BOTTOM,
+        );
+      }
+    } catch (e) {
+      // 网络错误，回滚UI状态
+      setState(() {
+        _vibrationEnabled = !value;
+      });
+
+      print('❌ [震动设置] 更新失败: $e');
+
+      Get.snackbar(
+        '网络错误',
+        '震动设置更新失败，请检查网络连接',
+        duration: const Duration(seconds: 2),
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+        snackPosition: SnackPosition.BOTTOM,
+      );
     }
   }
 }
