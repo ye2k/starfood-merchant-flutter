@@ -72,7 +72,7 @@ class MemberService {
       }
 
       final requestData = {
-        'name': name.trim(),
+        'name': name.trim(), // 后端API期望name字段
         'phone': phone.trim(),
         'role': role.trim(),
       };

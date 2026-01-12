@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../services/api_service.dart';
 import '../../config/api_config.dart';
+import '../../utils/permission_helper.dart';
 
 class AutoAcceptSettingsPage extends StatefulWidget {
   const AutoAcceptSettingsPage({super.key});
@@ -162,6 +163,16 @@ class _AutoAcceptSettingsPageState extends State<AutoAcceptSettingsPage> {
   }
 
   Future<void> _toggleAutoAccept(bool value) async {
+    // 检查权限
+    if (!PermissionHelper.canEditOrderSettings()) {
+      Fluttertoast.showToast(
+        msg: '当前为员工账号，仅可查看',
+        backgroundColor: Colors.orange,
+        textColor: Colors.white,
+      );
+      return;
+    }
+
     try {
       final response = await _apiService.post(
         ApiConfig.autoAccept,
@@ -211,6 +222,23 @@ class _AutoAcceptSettingsPageState extends State<AutoAcceptSettingsPage> {
       ),
       body: ListView(
         children: [
+          // 员工权限提示
+          if (!PermissionHelper.isAdmin) ...[
+            Container(
+              width: double.infinity,
+              color: Colors.grey[50],
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                '当前为员工账号，仅可查看',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey[500],
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+
           // 1. 预约自动确认主开关
           _buildMainSwitch(),
 
@@ -269,8 +297,18 @@ class _AutoAcceptSettingsPageState extends State<AutoAcceptSettingsPage> {
                   const SizedBox(width: 8),
                   Switch(
                     value: _autoAcceptEnabled,
-                    onChanged: _toggleAutoAccept,
-                    activeColor: Colors.green,
+                    onChanged: PermissionHelper.canEditOrderSettings()
+                        ? _toggleAutoAccept
+                        : null,
+                    activeColor: PermissionHelper.canEditOrderSettings()
+                        ? Colors.green
+                        : Colors.grey,
+                    inactiveThumbColor: PermissionHelper.canEditOrderSettings()
+                        ? null
+                        : Colors.grey[400],
+                    inactiveTrackColor: PermissionHelper.canEditOrderSettings()
+                        ? null
+                        : Colors.grey[300],
                   ),
                 ],
               ),

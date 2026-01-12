@@ -73,7 +73,7 @@ class MerchantActivitiesPage extends StatelessWidget {
 
                 // 活动列表标题
                 Text(
-                  '可参与活动',
+                  '可参与活动1',
                   style: TextStyle(
                     fontSize: 18.sp,
                     fontWeight: FontWeight.bold,
@@ -128,7 +128,7 @@ class MerchantActivitiesPage extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: Colors.blue.shade200),
+        border: Border.all(color: Colors.white),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,10 +258,8 @@ class MerchantActivitiesPage extends StatelessWidget {
             color: Colors.white,
             borderRadius: BorderRadius.circular(12.r),
             border: Border.all(
-              color: isParticipating
-                  ? cardColor.withOpacity(0.3)
-                  : Colors.grey.shade200,
-              width: isParticipating ? 2 : 1,
+              color: Colors.white,
+              width: 1,
             ),
             boxShadow: [
               BoxShadow(

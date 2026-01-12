@@ -82,6 +82,13 @@ class ActivityController extends GetxController {
   /// 参与活动
   Future<bool> joinActivity(int activityId) async {
     try {
+      // 先检查当前是否已经参与
+      final activity = getActivityById(activityId);
+      if (activity != null && activity['isParticipating'] == true) {
+        Fluttertoast.showToast(msg: '已经参与该活动');
+        return true;
+      }
+
       final response = await _activityService.joinActivity(activityId);
 
       if (response.data['code'] == 200) {
@@ -93,12 +100,31 @@ class ActivityController extends GetxController {
         );
         return true;
       } else {
-        Fluttertoast.showToast(
-          msg: response.data['message'] ?? '参与活动失败',
-        );
+        // 特殊处理重复参与的情况
+        String errorMsg = response.data['message'] ?? '参与活动失败';
+        if (errorMsg.contains('已参与') ||
+            errorMsg.contains('重复') ||
+            errorMsg.contains('Duplicate')) {
+          // 如果后端返回重复参与错误，更新本地状态为已参与
+          _updateActivityParticipation(activityId, true);
+          Fluttertoast.showToast(msg: '您已参与该活动');
+          return true;
+        }
+
+        Fluttertoast.showToast(msg: errorMsg);
         return false;
       }
     } catch (e) {
+      String errorStr = e.toString();
+
+      // 检查是否是重复参与的数据库错误
+      if (errorStr.contains('Duplicate') || errorStr.contains('1062')) {
+        // 更新本地状态为已参与
+        _updateActivityParticipation(activityId, true);
+        Fluttertoast.showToast(msg: '您已参与该活动');
+        return true;
+      }
+
       Fluttertoast.showToast(msg: '网络错误，请检查网络连接');
       print('❌ [ActivityController] 参与活动失败: $e');
       return false;
@@ -191,5 +217,11 @@ class ActivityController extends GetxController {
     } catch (e) {
       return null;
     }
+  }
+
+  /// 强制同步活动状态（在状态不一致时使用）
+  Future<void> syncActivityStatus() async {
+    print('🔄 [ActivityController] 强制同步活动状态...');
+    await refreshActivities();
   }
 }

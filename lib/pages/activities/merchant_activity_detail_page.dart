@@ -40,7 +40,7 @@ class _MerchantActivityDetailPageState
             expandedHeight: 50.h,
             floating: false,
             pinned: true,
-            backgroundColor: themeColor,
+            backgroundColor: Colors.white,
             leading: IconButton(
               icon: const Icon(Icons.arrow_back_ios, color: Colors.black),
               onPressed: () => Get.back(),
@@ -261,9 +261,9 @@ class _MerchantActivityDetailPageState
       margin: EdgeInsets.all(16.w),
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
-        color: Colors.red.shade50,
+        color: Colors.orange.shade50,
         borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: Colors.red.shade300, width: 2),
+        border: Border.all(color: Colors.orange.shade300, width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,7 +272,7 @@ class _MerchantActivityDetailPageState
             children: [
               Icon(
                 Icons.warning,
-                color: Colors.red.shade700,
+                color: Colors.orange.shade700,
                 size: 20.w,
               ),
               SizedBox(width: 8.w),
@@ -281,7 +281,7 @@ class _MerchantActivityDetailPageState
                 style: TextStyle(
                   fontSize: 16.sp,
                   fontWeight: FontWeight.bold,
-                  color: Colors.red.shade700,
+                  color: Colors.orange.shade700,
                 ),
               ),
             ],
@@ -291,14 +291,14 @@ class _MerchantActivityDetailPageState
             width: double.infinity,
             padding: EdgeInsets.all(12.w),
             decoration: BoxDecoration(
-              color: Colors.red.shade100,
+              color: Colors.orange.shade100,
               borderRadius: BorderRadius.circular(8.r),
             ),
             child: Text(
               '⚠️ 开启后，活动当天将自动生效\n请确保可承受优惠成本',
               style: TextStyle(
                 fontSize: 14.sp,
-                color: Colors.red.shade700,
+                color: Colors.orange.shade700,
                 fontWeight: FontWeight.w500,
                 height: 1.5,
               ),
@@ -317,89 +317,213 @@ class _MerchantActivityDetailPageState
         isParticipating ? Colors.red : _parseColor(widget.activity['color']);
 
     Get.dialog(
-      AlertDialog(
-        title: Text(
-          actionTitle,
-          style: TextStyle(
-            fontSize: 18.sp,
-            fontWeight: FontWeight.bold,
-          ),
+      Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20.r),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '活动名称：${widget.activity['title']}',
-              style: TextStyle(fontSize: 14.sp),
-            ),
-            SizedBox(height: 8.h),
-            Text(
-              '优惠力度：${widget.activity['discount']}',
-              style: TextStyle(fontSize: 14.sp),
-            ),
-            SizedBox(height: 16.h),
-            if (!isParticipating) ...[
+        child: Container(
+          padding: EdgeInsets.all(24.w),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20.r),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 顶部图标
               Container(
-                padding: EdgeInsets.all(12.w),
+                width: 60.w,
+                height: 60.w,
                 decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
-                  borderRadius: BorderRadius.circular(8.r),
-                  border: Border.all(color: Colors.orange.shade200),
+                  color: actionColor.withOpacity(0.1),
+                  shape: BoxShape.circle,
                 ),
-                child: Text(
-                  '确认${action}此活动吗？${action}后将按活动规则自动执行。',
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: Colors.orange.shade700,
-                  ),
+                child: Icon(
+                  isParticipating
+                      ? Icons.exit_to_app
+                      : Icons.check_circle_outline,
+                  color: actionColor,
+                  size: 32.w,
                 ),
               ),
-            ] else ...[
+
+              SizedBox(height: 20.h),
+
+              // 标题
+              Text(
+                actionTitle,
+                style: TextStyle(
+                  fontSize: 20.sp,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+                textAlign: TextAlign.center,
+              ),
+
+              SizedBox(height: 16.h),
+
+              // 活动信息卡片
               Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(16.w),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade50,
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: Border.all(color: Colors.grey.shade200),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.event_note,
+                            size: 16.w, color: Colors.grey.shade600),
+                        SizedBox(width: 8.w),
+                        Text(
+                          '活动名称',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 4.h),
+                    Text(
+                      widget.activity['title'],
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    SizedBox(height: 12.h),
+                    Row(
+                      children: [
+                        Icon(Icons.local_offer,
+                            size: 16.w, color: Colors.grey.shade600),
+                        SizedBox(width: 8.w),
+                        Text(
+                          '优惠力度',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 4.h),
+                    Text(
+                      widget.activity['discount'],
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.w600,
+                        color: actionColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              SizedBox(height: 16.h),
+
+              // 提示信息
+              Container(
+                width: double.infinity,
                 padding: EdgeInsets.all(12.w),
                 decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(8.r),
-                  border: Border.all(color: Colors.red.shade200),
-                ),
-                child: Text(
-                  '确认退出此活动吗？退出后将停止享受活动权益。',
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: Colors.red.shade700,
+                  color: isParticipating
+                      ? Colors.red.shade50
+                      : Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(10.r),
+                  border: Border.all(
+                    color: isParticipating
+                        ? Colors.red.shade200
+                        : Colors.orange.shade200,
                   ),
                 ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      color: isParticipating
+                          ? Colors.red.shade600
+                          : Colors.orange.shade600,
+                      size: 16.w,
+                    ),
+                    SizedBox(width: 8.w),
+                    Expanded(
+                      child: Text(
+                        isParticipating
+                            ? '确认退出此活动吗？退出后将停止享受活动权益。'
+                            : '确认${action}此活动吗？${action}后将按活动规则自动执行。',
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          color: isParticipating
+                              ? Colors.red.shade600
+                              : Colors.orange.shade600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              SizedBox(height: 24.h),
+
+              // 按钮区域
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Get.back(),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.symmetric(vertical: 12.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          side: BorderSide(color: Colors.grey.shade300),
+                        ),
+                      ),
+                      child: Text(
+                        '取消',
+                        style: TextStyle(
+                          color: Colors.grey[600],
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Get.back();
+                        _handleActivityToggle();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: actionColor,
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.symmetric(vertical: 12.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        '确认${action}',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
-          ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(),
-            child: Text(
-              '取消',
-              style: TextStyle(
-                color: Colors.grey[600],
-                fontSize: 14.sp,
-              ),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              Get.back();
-              _handleActivityToggle();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: actionColor,
-              foregroundColor: Colors.white,
-            ),
-            child: Text(
-              '确认${action}',
-              style: TextStyle(fontSize: 14.sp),
-            ),
-          ),
-        ],
       ),
     );
   }

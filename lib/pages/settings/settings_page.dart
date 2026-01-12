@@ -6,6 +6,8 @@ import '../../services/api_service.dart';
 import '../../config/api_config.dart';
 import '../../routes/app_routes.dart';
 import './account_info_page.dart';
+import './about_us_page.dart';
+import './notification_settings_page.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -394,7 +396,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: const Text('消息通知'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
-              // TODO: 消息通知设置
+              Get.to(() => const NotificationSettingsPage());
             },
           ),
           ListTile(
@@ -410,7 +412,7 @@ class _SettingsPageState extends State<SettingsPage> {
             title: const Text('关于我们'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
-              // TODO: 关于页面
+              Get.to(() => const AboutUsPage());
             },
           ),
           const Divider(),
