@@ -35,6 +35,10 @@ class ApiConfig {
   static const String dailyStats = '/merchant/daily-stats/'; // 今日统计数据
   static const String pendingOrders = '/merchant/pending-orders/'; // 待处理订单
   static const String autoAccept = '/merchant/auto-accept/'; // 预约自动确认设置
+  static const String getNotificationSettings =
+      '/merchant/notification-settings/get/'; // 获取通知设置
+  static const String updateNotificationSettings =
+      '/merchant/notification-settings/update/'; // 更新通知设置
 
   // 订单管理相关
   static const String merchantReservations =

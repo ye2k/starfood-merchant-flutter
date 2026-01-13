@@ -10,6 +10,7 @@ import 'order_add_dish_page.dart';
 import 'order_edit_dishes_page.dart';
 import '../../services/merchant_websocket_service.dart';
 import '../../controllers/notification_badge_controller.dart';
+import 'package:intl/intl.dart';
 
 class OrderListPage extends StatefulWidget {
   final NotificationBadgeController? badgeController;
@@ -70,6 +71,15 @@ class _OrderListPageState extends State<OrderListPage>
     'completed': 0,
     'cancelled': 0,
   };
+
+  // 时间筛选相关状态
+  String _selectedDateFilter = 'today'; // 当前选择的时间维度，默认今天
+  final List<Map<String, String>> _dateFilterOptions = [
+    {'key': 'today', 'label': '今天'},
+    {'key': 'yesterday', 'label': '昨天'},
+    {'key': 'last_7_days', 'label': '近7天'},
+  ];
+  DateTime? _selectedDate;
 
   @override
   void initState() {
@@ -192,15 +202,35 @@ class _OrderListPageState extends State<OrderListPage>
       print('📡 正在请求订单列表...');
       print('   restaurant_type: $_restaurantType');
       print('   restaurant_id: $_restaurantId');
+      print('   date_filter: $_selectedDateFilter');
+      if (_selectedDateFilter == 'custom' && _selectedDate != null) {
+        print(
+            '   custom_date: ${DateFormat('yyyy-MM-dd').format(_selectedDate!)}');
+      }
+
+      // 构建请求参数
+      final params = {
+        'restaurant_type': _restaurantType,
+        'restaurant_id': _restaurantId.toString(),
+        'page': 1,
+        'page_size': 100,
+      };
+
+      // 添加时间筛选参数
+      if (_selectedDateFilter.isNotEmpty) {
+        params['date_filter'] = _selectedDateFilter;
+
+        // 如果是自定义日期，添加日期参数
+        if (_selectedDateFilter == 'custom' && _selectedDate != null) {
+          params['start_date'] =
+              DateFormat('yyyy-MM-dd').format(_selectedDate!);
+          params['end_date'] = DateFormat('yyyy-MM-dd').format(_selectedDate!);
+        }
+      }
 
       final response = await _apiService.get(
         ApiConfig.merchantReservations,
-        params: {
-          'restaurant_type': _restaurantType,
-          'restaurant_id': _restaurantId.toString(),
-          'page': 1,
-          'page_size': 100,
-        },
+        params: params,
       );
 
       print('✅ API响应: ${response.data}');
@@ -3885,29 +3915,36 @@ class _OrderListPageState extends State<OrderListPage>
         ),
         centerTitle: true,
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(48),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              padding: EdgeInsets.zero,
-              labelPadding: EdgeInsets.symmetric(horizontal: 16.w),
-              labelColor: const Color(0xFFFF6B6B),
-              unselectedLabelColor: Colors.grey[600],
-              labelStyle: TextStyle(
-                fontSize: 15.sp,
-                fontWeight: FontWeight.w600,
+          preferredSize: const Size.fromHeight(96), // 增加高度以容纳时间筛选UI
+          child: Column(
+            children: [
+              // 时间筛选UI
+              _buildDateFilterBar(),
+              // 订单状态TabBar
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TabBar(
+                  controller: _tabController,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  padding: EdgeInsets.zero,
+                  labelPadding: EdgeInsets.symmetric(horizontal: 16.w),
+                  labelColor: const Color(0xFFFF6B6B),
+                  unselectedLabelColor: Colors.grey[600],
+                  labelStyle: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  unselectedLabelStyle: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.normal,
+                  ),
+                  indicatorColor: const Color(0xFFFF6B6B),
+                  indicatorWeight: 3,
+                  tabs: _tabLabels.map((label) => Tab(text: label)).toList(),
+                ),
               ),
-              unselectedLabelStyle: TextStyle(
-                fontSize: 15.sp,
-                fontWeight: FontWeight.normal,
-              ),
-              indicatorColor: const Color(0xFFFF6B6B),
-              indicatorWeight: 3,
-              tabs: _tabLabels.map((label) => Tab(text: label)).toList(),
-            ),
+            ],
           ),
         ),
       ),
@@ -3918,6 +3955,232 @@ class _OrderListPageState extends State<OrderListPage>
           (index) => _buildOrderList(index),
         ),
       ),
+    );
+  }
+
+  /// 构建时间筛选栏
+  Widget _buildDateFilterBar() {
+    return Container(
+      height: 48.h,
+      color: Colors.white,
+      child: Row(
+        children: [
+          // 时间维度选择按钮
+          ..._dateFilterOptions.map((option) {
+            final isSelected = _selectedDateFilter == option['key'];
+            return Padding(
+              padding: EdgeInsets.only(left: 16.w),
+              child: GestureDetector(
+                onTap: () => _selectDateFilter(option['key']!),
+                child: Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? const Color(0xFFFF6B6B).withOpacity(0.1)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16.r),
+                    border: Border.all(
+                      color: isSelected
+                          ? const Color(0xFFFF6B6B)
+                          : Colors.grey[300]!,
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    option['label']!,
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.w500,
+                      color: isSelected
+                          ? const Color(0xFFFF6B6B)
+                          : Colors.grey[700],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+
+          const Spacer(),
+
+          // 日历按钮
+          Padding(
+            padding: EdgeInsets.only(right: 16.w),
+            child: GestureDetector(
+              onTap: _showDatePicker,
+              child: Container(
+                padding: EdgeInsets.all(8.w),
+                decoration: BoxDecoration(
+                  color: (_selectedDateFilter == 'custom')
+                      ? const Color(0xFFFF6B6B).withOpacity(0.1)
+                      : Colors.grey[100],
+                  borderRadius: BorderRadius.circular(8.r),
+                  border: Border.all(
+                    color: (_selectedDateFilter == 'custom')
+                        ? const Color(0xFFFF6B6B)
+                        : Colors.grey[300]!,
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 16.sp,
+                      color: (_selectedDateFilter == 'custom')
+                          ? const Color(0xFFFF6B6B)
+                          : Colors.grey[600],
+                    ),
+                    if (_selectedDateFilter == 'custom' &&
+                        _selectedDate != null) ...[
+                      SizedBox(width: 4.w),
+                      Text(
+                        DateFormat('MM/dd').format(_selectedDate!),
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w500,
+                          color: const Color(0xFFFF6B6B),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 选择日期筛选
+  void _selectDateFilter(String filterKey) {
+    setState(() {
+      _selectedDateFilter = filterKey;
+      // 清除自定义日期
+      _selectedDate = null;
+    });
+    _loadOrders(); // 重新加载订单
+  }
+
+  /// 显示日期选择器底部弹窗
+  Future<void> _showDatePicker() async {
+    DateTime tempSelectedDate = _selectedDate ?? DateTime.now();
+
+    await showModalBottomSheet<DateTime>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (BuildContext context, StateSetter bottomSheetSetState) {
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.6,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+              ),
+              child: Column(
+                children: [
+                  // 顶部标题栏
+                  Container(
+                    height: 60.h,
+                    padding: EdgeInsets.symmetric(horizontal: 16.w),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(color: Colors.grey[200]!, width: 1),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(
+                            '取消',
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '选择日期',
+                          style: TextStyle(
+                            fontSize: 18.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        const SizedBox(width: 48), // 占位保持居中
+                      ],
+                    ),
+                  ),
+
+                  // 日历主体
+                  Expanded(
+                    child: Theme(
+                      data: Theme.of(context).copyWith(
+                        colorScheme: const ColorScheme.light(
+                          primary: Color(0xFFFF6B6B),
+                          onPrimary: Colors.white,
+                          surface: Colors.white,
+                          onSurface: Colors.black,
+                        ),
+                      ),
+                      child: CalendarDatePicker(
+                        initialDate: tempSelectedDate,
+                        firstDate:
+                            DateTime.now().subtract(const Duration(days: 365)),
+                        lastDate: DateTime.now(),
+                        onDateChanged: (DateTime date) {
+                          bottomSheetSetState(() {
+                            tempSelectedDate = date;
+                          });
+                        },
+                      ),
+                    ),
+                  ),
+
+                  // 底部确认按钮
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(16.w),
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        setState(() {
+                          _selectedDateFilter = 'custom';
+                          _selectedDate = tempSelectedDate;
+                        });
+                        _loadOrders(); // 重新加载订单
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF1976D2),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        padding: EdgeInsets.symmetric(vertical: 16.h),
+                      ),
+                      child: Text(
+                        '确定',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

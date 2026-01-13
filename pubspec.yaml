@@ -10,6 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   
   # UI组件
   cupertino_icons: ^1.0.5
@@ -56,6 +58,9 @@ dependencies:
   
   # 音频播放
   audioplayers: ^5.2.1
+  
+  # 震动
+  vibration: ^1.7.5
   
   # 高德地图相关
   amap_flutter_location: ^3.0.0

@@ -9,6 +9,9 @@ import '../data/data_page.dart';
 import '../settings/settings_page.dart';
 import '../../controllers/notification_badge_controller.dart';
 import '../../services/merchant_websocket_service.dart';
+import '../../services/api_service.dart';
+import '../../config/api_config.dart';
+import 'package:vibration/vibration.dart';
 
 class MainPage extends StatefulWidget {
   const MainPage({super.key});
@@ -35,6 +38,14 @@ class _MainPageState extends State<MainPage> {
   StreamSubscription? _newOrderSubscription;
   StreamSubscription? _verificationCompleteSubscription;
 
+  // API服务
+  final ApiService _apiService = ApiService();
+
+  // 通知设置
+  bool _vibrationEnabled = false;
+  bool _soundEnabled = false;
+  bool _notificationEnabled = false;
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +63,9 @@ class _MainPageState extends State<MainPage> {
 
     // 初始化 WebSocket 连接
     _initWebSocket();
+
+    // 加载通知设置
+    _loadNotificationSettings();
   }
 
   /// 初始化 WebSocket 连接
@@ -95,6 +109,54 @@ class _MainPageState extends State<MainPage> {
     }
   }
 
+  /// 加载通知设置
+  Future<void> _loadNotificationSettings() async {
+    try {
+      print('📱 [MainPage] 加载通知设置...');
+      final response = await _apiService.get(ApiConfig.getNotificationSettings);
+
+      if (response.data['success'] == true) {
+        final data = response.data['data'];
+        setState(() {
+          _vibrationEnabled = data['vibrate_enabled'] ?? false;
+          _soundEnabled = data['sound_enabled'] ?? false;
+          _notificationEnabled = data['notification_enabled'] ?? false;
+        });
+        print(
+            '✅ [MainPage] 通知设置加载成功 - 震动: $_vibrationEnabled, 铃声: $_soundEnabled, 通知: $_notificationEnabled');
+      } else {
+        print('❌ [MainPage] 加载通知设置失败: ${response.data['message']}');
+      }
+    } catch (e) {
+      print('❌ [MainPage] 加载通知设置异常: $e');
+    }
+  }
+
+  /// 触发震动
+  Future<void> _triggerVibration() async {
+    if (!_vibrationEnabled) {
+      print('📳 [商家WS] 震动设置已关闭 (待处理订单: ${_badgeController.orderBadgeCount})');
+      return;
+    }
+
+    try {
+      print('📳 [商家WS] 触发震动提醒 (待处理订单: ${_badgeController.orderBadgeCount})');
+
+      // 震动功能的实现代码
+      // 检查设备是否支持震动
+      bool? hasVibrator = await Vibration.hasVibrator();
+      if (hasVibrator == true) {
+        // 震动模式：短震-停顿-短震-停顿-长震
+        await Vibration.vibrate(pattern: [0, 200, 100, 200, 100, 500]);
+        print('📳 [商家WS] 震动已触发 - 模式: 短震-短震-长震');
+      } else {
+        print('⚠️ [商家WS] 设备不支持震动功能');
+      }
+    } catch (e) {
+      print('❌ [商家WS] 震动执行失败: $e');
+    }
+  }
+
   /// 更新徽标数量
   void _updateBadgeCount() {
     final orderPageState = _orderPageKey.currentState;
@@ -122,6 +184,9 @@ class _MainPageState extends State<MainPage> {
       _badgeController.incrementOrderBadge();
       print('📊 [MainPage] 徽标已更新: ${_badgeController.orderBadgeCount}');
     }
+
+    // 触发震动（如果开启了震动设置）
+    _triggerVibration();
 
     // 显示全局通知
     _showGlobalNotification('您有新的订单！', Icons.notifications_active);

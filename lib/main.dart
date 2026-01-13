@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:starfood_merchant/services/location_service.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'routes/app_routes.dart';
 
 void main() async {
@@ -42,6 +43,16 @@ class MerchantApp extends StatelessWidget {
         return GetMaterialApp(
           title: '美食星球商家端',
           debugShowCheckedModeBanner: false,
+          localizationsDelegates: [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: const [
+            Locale('zh', 'CN'), // 中文
+            Locale('en', 'US'), // 英文
+          ],
+          locale: const Locale('zh', 'CN'), // 设置默认语言为中文
           theme: ThemeData(
             primarySwatch: Colors.orange,
             primaryColor: const Color(0xFFFF6B35),
