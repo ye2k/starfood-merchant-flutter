@@ -102,6 +102,19 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     _showAddMemberDialog('staff');
   }
 
+  /// 打开权限设置页面
+  void _openPermissionSettings() {
+    // 检查权限 - 只有店长可以访问权限设置
+    if (!PermissionHelper.canAddManager()) {
+      Fluttertoast.showToast(
+          msg: PermissionHelper.getPermissionDeniedMessage());
+      return;
+    }
+
+    // 导航到权限设置页面
+    Get.toNamed('/permissionSettings');
+  }
+
   /// 显示添加成员对话框
   void _showAddMemberDialog(String roleType) {
     final TextEditingController phoneController = TextEditingController();
@@ -1042,6 +1055,29 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 权限设置按钮（仅店长可见）
+          if (capabilities['can_add_manager'] == true) ...[
+            Container(
+              width: double.infinity,
+              margin: EdgeInsets.only(bottom: 16.h),
+              child: ElevatedButton.icon(
+                onPressed: _openPermissionSettings,
+                icon: Icon(Icons.settings_outlined, size: 18.w),
+                label: Text('权限设置'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.grey.shade100,
+                  foregroundColor: Colors.grey.shade700,
+                  elevation: 0,
+                  padding: EdgeInsets.symmetric(vertical: 12.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8.r),
+                    side: BorderSide(color: Colors.grey.shade300),
+                  ),
+                ),
+              ),
+            ),
+          ],
+
           Text(
             '添加成员',
             style: TextStyle(

@@ -22,6 +22,7 @@ import '../pages/dish/meal_set_add_page.dart';
 import '../pages/settings/order_settings_page.dart';
 import '../pages/settings/auto_accept_settings_page.dart';
 import '../pages/member/member_management_page.dart';
+import '../pages/member/permission_settings_page.dart';
 import '../pages/activities/merchant_activities_page.dart';
 import '../pages/activities/merchant_activity_detail_page.dart';
 
@@ -50,6 +51,7 @@ class AppRoutes {
   static const String orderSettings = '/settings/order';
   static const String autoAcceptSettings = '/settings/order/auto-accept';
   static const String memberManagement = '/member-management';
+  static const String permissionSettings = '/permissionSettings';
   static const String merchantActivities = '/merchantActivities';
   static const String merchantActivityDetail = '/merchantActivityDetail';
 
@@ -146,6 +148,10 @@ class AppRoutes {
     GetPage(
       name: memberManagement,
       page: () => const MemberManagementPage(),
+    ),
+    GetPage(
+      name: permissionSettings,
+      page: () => const PermissionSettingsPage(),
     ),
     GetPage(
       name: merchantActivities,
