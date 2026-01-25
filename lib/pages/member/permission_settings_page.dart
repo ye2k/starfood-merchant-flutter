@@ -11,9 +11,16 @@ class PermissionSettingsPage extends StatefulWidget {
   State<PermissionSettingsPage> createState() => _PermissionSettingsPageState();
 }
 
+enum _PermissionRole {
+  staff,
+  admin,
+}
+
 class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
   // 静态权限数据（基于图2的数据结构）
-  final List<Map<String, dynamic>> _permissions = [
+  _PermissionRole _selectedRole = _PermissionRole.staff;
+
+  final List<Map<String, dynamic>> _staffPermissions = [
     {
       'id': 'booking_config',
       'name': '预约配置（开关/时段/规则）',
@@ -29,6 +36,49 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
       'isFirstLevel': false,
       'level': '二级（仅店长可见）',
       'enabled': false,
+    },
+    {
+      'id': 'revenue_reports',
+      'name': '营业额/报表',
+      'recommendPath': '一级菜单（但按权限动态显示）',
+      'isFirstLevel': true,
+      'level': '一级（条件性）',
+      'enabled': false,
+    },
+    {
+      'id': 'order_dish_category',
+      'name': '订单、菜品、分类',
+      'recommendPath': '一级菜单',
+      'isFirstLevel': true,
+      'level': '一级',
+      'enabled': true,
+    },
+    {
+      'id': 'homepage_only',
+      'name': '首页仅来盘',
+      'recommendPath': '一级菜单',
+      'isFirstLevel': true,
+      'level': '一级',
+      'enabled': true,
+    },
+  ];
+
+  final List<Map<String, dynamic>> _adminPermissions = [
+    {
+      'id': 'booking_config',
+      'name': '预约配置（开关/时段/规则）',
+      'recommendPath': '店铺管理 > 营业设置 > 预约配置',
+      'isFirstLevel': false,
+      'level': '二级',
+      'enabled': true,
+    },
+    {
+      'id': 'staff_permissions',
+      'name': '员工权限管理',
+      'recommendPath': '店铺管理 > 员工与权限',
+      'isFirstLevel': false,
+      'level': '二级（仅店长可见）',
+      'enabled': true,
     },
     {
       'id': 'revenue_reports',
@@ -56,6 +106,11 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
     },
   ];
 
+  List<Map<String, dynamic>> get _currentPermissions =>
+      _selectedRole == _PermissionRole.staff
+          ? _staffPermissions
+          : _adminPermissions;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -79,9 +134,32 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
       ),
       body: Column(
         children: [
+          Container(
+            height: 92.h,
+            margin: EdgeInsets.fromLTRB(16.w, 16.w, 16.w, 0),
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                _buildRoleCard(
+                  role: _PermissionRole.staff,
+                  title: '员工',
+                  subtitle: '基础权限',
+                  icon: Icons.badge_outlined,
+                ),
+                SizedBox(width: 12.w),
+                _buildRoleCard(
+                  role: _PermissionRole.admin,
+                  title: '管理员',
+                  subtitle: '全部权限',
+                  icon: Icons.admin_panel_settings_outlined,
+                ),
+              ],
+            ),
+          ),
+
           // 顶部说明卡片
           Container(
-            margin: EdgeInsets.all(16.w),
+            margin: EdgeInsets.fromLTRB(16.w, 12.w, 16.w, 16.w),
             padding: EdgeInsets.all(16.w),
             decoration: BoxDecoration(
               color: Colors.blue.shade50,
@@ -135,10 +213,11 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
           Expanded(
             child: ListView.builder(
               padding: EdgeInsets.symmetric(horizontal: 16.w),
-              itemCount: _permissions.length,
+              itemCount: _currentPermissions.length,
               itemBuilder: (context, index) {
-                final permission = _permissions[index];
-                return _buildPermissionCard(permission, index);
+                final permission = _currentPermissions[index];
+                return _buildPermissionCard(
+                    _currentPermissions, permission, index);
               },
             ),
           ),
@@ -191,7 +270,8 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
   }
 
   /// 构建权限卡片
-  Widget _buildPermissionCard(Map<String, dynamic> permission, int index) {
+  Widget _buildPermissionCard(List<Map<String, dynamic>> permissions,
+      Map<String, dynamic> permission, int index) {
     final bool isEnabled = permission['enabled'] as bool;
     final bool isFirstLevel = permission['isFirstLevel'] as bool;
 
@@ -286,7 +366,7 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
                       value: isEnabled,
                       onChanged: (value) {
                         setState(() {
-                          _permissions[index]['enabled'] = value;
+                          permissions[index]['enabled'] = value;
                         });
                       },
                       activeColor: const Color(0xFFFF6B35),
@@ -344,6 +424,107 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRoleCard({
+    required _PermissionRole role,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+  }) {
+    final bool isSelected = _selectedRole == role;
+    final Color selectedColor = const Color(0xFFFF6B35);
+
+    return GestureDetector(
+      onTap: () {
+        if (_selectedRole == role) return;
+        setState(() {
+          _selectedRole = role;
+        });
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+        width: 160.w,
+        padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 14.h),
+        decoration: BoxDecoration(
+          color: isSelected ? selectedColor.withOpacity(0.10) : Colors.white,
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(
+            color: isSelected ? selectedColor : Colors.grey.shade200,
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(isSelected ? 0.06 : 0.04),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40.w,
+              height: 40.w,
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? selectedColor.withOpacity(0.14)
+                    : Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(12.r),
+              ),
+              child: Icon(
+                icon,
+                size: 20.w,
+                color: isSelected ? selectedColor : Colors.grey.shade700,
+              ),
+            ),
+            SizedBox(width: 10.w),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15.sp,
+                      fontWeight: FontWeight.w700,
+                      color: isSelected ? selectedColor : Colors.black87,
+                    ),
+                  ),
+                  SizedBox(height: 3.h),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      fontWeight: FontWeight.w500,
+                      color: isSelected
+                          ? selectedColor.withOpacity(0.9)
+                          : Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (isSelected)
+              Container(
+                width: 22.w,
+                height: 22.w,
+                decoration: BoxDecoration(
+                  color: selectedColor,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.check,
+                  size: 14.w,
+                  color: Colors.white,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
