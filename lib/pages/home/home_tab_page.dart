@@ -689,20 +689,26 @@ class _HomeTabPageState extends State<HomeTabPage> {
       {
         'icon': Icons.event_available,
         'label': '设置预约',
-        'onTap': () {
-          // 获取第一个餐厅ID
-          if (_merchantData != null && _merchantData!['restaurants'] != null) {
-            final restaurants = _merchantData!['restaurants'] as List;
-            if (restaurants.isNotEmpty) {
-              final restaurantId = restaurants[0]['id'];
+        'onTap': () async {
+          // 从SharedPreferences获取餐厅信息
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final restaurantInfoStr = prefs.getString('selected_restaurant');
+
+            if (restaurantInfoStr != null) {
+              final restaurantInfo = jsonDecode(restaurantInfoStr);
+              final restaurantId = restaurantInfo['id'];
+              print('📍 [设置预约] 使用餐厅ID: $restaurantId');
+
               // 进入预约配置展示页面（先查看，再编辑）
               Get.to(
                   () => BookingConfigDisplayPage(restaurantId: restaurantId));
             } else {
-              Fluttertoast.showToast(msg: '暂无餐厅信息');
+              Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
             }
-          } else {
-            Fluttertoast.showToast(msg: '请先加载商家信息');
+          } catch (e) {
+            print('❌ [设置预约] 获取餐厅信息失败: $e');
+            Fluttertoast.showToast(msg: '获取餐厅信息失败');
           }
         },
         'permission': 'edit_business_hours', // 需要营业时间编辑权限
@@ -726,22 +732,24 @@ class _HomeTabPageState extends State<HomeTabPage> {
       },
     ];
 
-    // 根据权限筛选出员工可以使用的功能
-    final actions = allActions.where((action) {
-      final permission = action['permission'] as String;
-      switch (permission) {
-        case 'edit_dish_price':
-          return PermissionHelper.canEditDishPrice();
-        case 'edit_business_hours':
-          return PermissionHelper.canEditBusinessHours();
-        case 'view_marketing':
-          return PermissionHelper.canViewMarketing();
-        case 'access_member_management':
-          return PermissionHelper.canAccessMemberManagement();
-        default:
-          return true;
-      }
-    }).toList();
+    // 店长显示所有功能，其他角色根据权限筛选
+    final actions = PermissionHelper.isOwner()
+        ? allActions // 店长显示所有快捷功能
+        : allActions.where((action) {
+            final permission = action['permission'] as String;
+            switch (permission) {
+              case 'edit_dish_price':
+                return PermissionHelper.canEditDishPrice();
+              case 'edit_business_hours':
+                return PermissionHelper.canEditBusinessHours();
+              case 'view_marketing':
+                return PermissionHelper.canViewMarketing();
+              case 'access_member_management':
+                return PermissionHelper.canAccessMemberManagement();
+              default:
+                return true;
+            }
+          }).toList();
 
     // 🔍 如果员工没有任何快捷功能权限，显示提示
     if (actions.isEmpty) {

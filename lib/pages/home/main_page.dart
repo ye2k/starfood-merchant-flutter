@@ -11,6 +11,7 @@ import '../../controllers/notification_badge_controller.dart';
 import '../../services/merchant_websocket_service.dart';
 import '../../services/api_service.dart';
 import '../../config/api_config.dart';
+import '../../utils/permission_helper.dart';
 import 'package:vibration/vibration.dart';
 
 class MainPage extends StatefulWidget {
@@ -66,6 +67,18 @@ class _MainPageState extends State<MainPage> {
 
     // 加载通知设置
     _loadNotificationSettings();
+
+    // 加载动态权限配置
+    _loadDynamicPermissions();
+  }
+
+  /// 加载动态权限配置
+  Future<void> _loadDynamicPermissions() async {
+    try {
+      await PermissionHelper.loadDynamicPermissions();
+    } catch (e) {
+      print('❌ [主页] 加载动态权限失败: $e');
+    }
   }
 
   /// 初始化 WebSocket 连接

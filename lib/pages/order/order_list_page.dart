@@ -10,6 +10,7 @@ import 'order_add_dish_page.dart';
 import 'order_edit_dishes_page.dart';
 import '../../services/merchant_websocket_service.dart';
 import '../../controllers/notification_badge_controller.dart';
+import '../../utils/permission_helper.dart';
 import 'package:intl/intl.dart';
 
 class OrderListPage extends StatefulWidget {
@@ -4638,8 +4639,9 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ),
 
-                // 已确认状态显示加菜和到店按钮
-                if (order['status'] == 'confirmed') ...[
+                // 已确认状态显示加菜和到店按钮（需要订单管理权限）
+                if (order['status'] == 'confirmed' &&
+                    PermissionHelper.canConfirmOrder()) ...[
                   SizedBox(width: 8.w),
                   OutlinedButton.icon(
                     onPressed: () => _addDishes(order['id'], order['order_id']),
@@ -4690,8 +4692,9 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 已到店状态显示加菜按钮（等待点菜）
-                if (order['status'] == 'arrived') ...[
+                // 已到店状态显示加菜按钮（等待点菜）（需要订单管理权限）
+                if (order['status'] == 'arrived' &&
+                    PermissionHelper.canConfirmOrder()) ...[
                   SizedBox(width: 8.w),
                   ElevatedButton.icon(
                     onPressed: () => _addDishes(order['id'], order['order_id']),
@@ -4719,8 +4722,9 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 就餐中状态显示加菜和核销按钮
-                if (order['status'] == 'dining') ...[
+                // 就餐中状态显示加菜和核销按钮（需要订单管理权限）
+                if (order['status'] == 'dining' &&
+                    PermissionHelper.canConfirmOrder()) ...[
                   SizedBox(width: 8.w),
                   OutlinedButton.icon(
                     onPressed: () => _addDishes(order['id'], order['order_id']),
@@ -4782,8 +4786,9 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 核销中状态显示发送账单按钮
-                if (order['status'] == 'verifying') ...[
+                // 核销中状态显示发送账单按钮（需要订单管理权限）
+                if (order['status'] == 'verifying' &&
+                    PermissionHelper.canConfirmOrder()) ...[
                   SizedBox(width: 8.w),
                   ElevatedButton.icon(
                     onPressed: () => _resendBillNotification(order),
@@ -4807,8 +4812,9 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 待确认状态显示操作按钮
-                if (order['status'] == 'pending') ...[
+                // 待确认状态显示操作按钮（需要订单管理权限）
+                if (order['status'] == 'pending' &&
+                    PermissionHelper.canConfirmOrder()) ...[
                   SizedBox(width: 8.w),
                   OutlinedButton(
                     onPressed: () =>
@@ -4848,6 +4854,39 @@ class _OrderListPageState extends State<OrderListPage>
                         fontSize: 14.sp,
                         color: Colors.white,
                       ),
+                    ),
+                  ),
+                ],
+
+                // 无订单管理权限提示（只有在订单需要操作时显示）
+                if (!PermissionHelper.canConfirmOrder() &&
+                    ['pending', 'confirmed', 'arrived', 'dining', 'verifying']
+                        .contains(order['status'])) ...[
+                  SizedBox(width: 8.w),
+                  Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                    decoration: BoxDecoration(
+                      color: Colors.orange[50],
+                      borderRadius: BorderRadius.circular(8.r),
+                      border: Border.all(color: Colors.orange[200]!, width: 1),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 16.sp,
+                          color: Colors.orange[700],
+                        ),
+                        SizedBox(width: 4.w),
+                        Text(
+                          '无操作权限',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.orange[700],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],

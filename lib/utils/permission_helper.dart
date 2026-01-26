@@ -1,4 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:starfood_merchant/services/api_service.dart';
+import 'package:starfood_merchant/config/api_config.dart';
 
 /// 商家端角色权限控制类
 ///
@@ -11,6 +13,9 @@ class PermissionHelper {
   static bool _isWaiter = false;
   static String _userRole = 'staff'; // 默认为员工角色
   static String _specificRole = ''; // 具体角色：own, manager, staff
+
+  // 从后端加载的动态权限配置
+  static Map<String, bool> _dynamicPermissions = {};
 
   /// 角色权限配置表
   /// 定义了各个角色在不同功能模块的权限
@@ -166,6 +171,7 @@ class PermissionHelper {
       await prefs.remove('permission_is_waiter');
       await prefs.remove('permission_specific_role');
       await prefs.remove('permission_user_role');
+      await prefs.remove('dynamic_permissions'); // 清除动态权限
 
       // 重置内存中的权限状态
       _isAdmin = false;
@@ -173,6 +179,7 @@ class PermissionHelper {
       _isWaiter = false;
       _specificRole = '';
       _userRole = 'staff';
+      _dynamicPermissions = {}; // 清空动态权限
 
       print('🧹 [权限清除] 权限状态已清除');
     } catch (e) {
@@ -180,10 +187,125 @@ class PermissionHelper {
     }
   }
 
+  /// 从后端加载动态权限配置
+  /// 在用户登录后或进入主页时调用
+  static Future<void> loadDynamicPermissions() async {
+    try {
+      print('📡 [动态权限] 开始从后端加载权限配置...');
+
+      final apiService = ApiService();
+      final response = await apiService.get(ApiConfig.permissionSettings);
+
+      if (response.data['success']) {
+        final data = response.data['data'];
+        final currentPermissions =
+            data['current_permissions'] as Map<String, dynamic>?;
+
+        if (currentPermissions != null) {
+          // 建立后端权限key到前端权限的映射
+          _dynamicPermissions = _buildPermissionMapping(currentPermissions);
+
+          // 保存到本地
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+              'dynamic_permissions', _dynamicPermissions.toString());
+
+          print('✅ [动态权限] 权限加载成功，共 ${_dynamicPermissions.length} 项');
+          print('📋 [动态权限] 权限详情: $_dynamicPermissions');
+        }
+      } else {
+        print('⚠️ [动态权限] 加载失败: ${response.data['message']}');
+      }
+    } catch (e) {
+      print('❌ [动态权限] 加载权限失败: $e');
+      // 失败时使用默认权限
+      _dynamicPermissions = {};
+    }
+  }
+
+  /// 建立后端权限到前端权限的映射关系
+  static Map<String, bool> _buildPermissionMapping(
+      Map<String, dynamic> backendPerms) {
+    final Map<String, bool> mapping = {};
+
+    // 营业时间 -> edit_business_status (修改营业状态/营业时间的权限)
+    if (backendPerms.containsKey('business_hours')) {
+      final enabled = backendPerms['business_hours']['enabled'] ?? false;
+      mapping['edit_business_status'] = enabled; // 用于首页营业卡片点击权限
+      mapping['edit_business_hours'] = enabled; // 用于设置页面的营业时间编辑
+    }
+
+    // 预约配置
+    if (backendPerms.containsKey('reservation_config')) {
+      final enabled = backendPerms['reservation_config']['enabled'] ?? false;
+      mapping['edit_reservation_config'] = enabled;
+    }
+
+    // 参与活动 -> view_marketing
+    if (backendPerms.containsKey('merchant_activities')) {
+      final enabled = backendPerms['merchant_activities']['enabled'] ?? false;
+      mapping['view_marketing'] = enabled; // 用于首页快捷功能的参与活动
+    }
+
+    // 员工权限管理 -> access_member_management, add_staff等
+    if (backendPerms.containsKey('staff_management')) {
+      final enabled = backendPerms['staff_management']['enabled'] ?? false;
+      mapping['access_member_management'] = enabled;
+      mapping['add_manager'] = enabled;
+      mapping['add_staff'] = enabled;
+      mapping['edit_manager_role'] = enabled;
+      mapping['edit_staff_role'] = enabled;
+      mapping['remove_manager'] = enabled;
+      mapping['remove_staff'] = enabled;
+    }
+
+    // 营业额/报表 -> view_revenue
+    if (backendPerms.containsKey('revenue_reports')) {
+      final enabled = backendPerms['revenue_reports']['enabled'] ?? false;
+      mapping['view_revenue'] = enabled;
+    }
+
+    // 订单管理 -> 订单相关所有权限
+    if (backendPerms.containsKey('order_management')) {
+      final enabled = backendPerms['order_management']['enabled'] ?? false;
+      mapping['view_all_orders'] = enabled;
+      mapping['confirm_order'] = enabled;
+      mapping['reject_order'] = enabled;
+      mapping['cancel_order'] = enabled;
+      mapping['adjust_order_price'] = enabled;
+      mapping['modify_order_content'] = enabled;
+      mapping['contact_customer'] = enabled;
+    }
+
+    // 菜品管理 -> 菜品相关权限
+    if (backendPerms.containsKey('dish_management')) {
+      final enabled = backendPerms['dish_management']['enabled'] ?? false;
+      mapping['edit_dish_price'] = enabled;
+      mapping['edit_dish_status'] = enabled;
+    }
+
+    // 分类管理
+    if (backendPerms.containsKey('category_management')) {
+      final enabled = backendPerms['category_management']['enabled'] ?? false;
+      mapping['edit_category'] = enabled;
+    }
+
+    return mapping;
+  }
+
   /// 检查用户是否有指定权限
   /// @param permission 权限标识符
   /// @return 是否拥有该权限
   static bool hasPermission(String permission) {
+    // 1. 优先使用从后端加载的动态权限
+    if (_dynamicPermissions.isNotEmpty &&
+        _dynamicPermissions.containsKey(permission)) {
+      final hasPermission = _dynamicPermissions[permission] ?? false;
+      print('🔍 [动态权限检查] 角色: $_userRole, 权限: $permission, 结果: $hasPermission');
+      return hasPermission;
+    }
+
+    // 2. 如果动态权限中没有，使用本地默认权限配置
     final roleCapabilities = ROLE_CAPABILITIES[_userRole];
     if (roleCapabilities == null) {
       print('⚠️ [权限检查] 未知角色: $_userRole');
@@ -191,7 +313,7 @@ class PermissionHelper {
     }
 
     final hasPermission = roleCapabilities[permission] ?? false;
-    print('🔍 [权限检查] 角色: $_userRole, 权限: $permission, 结果: $hasPermission');
+    print('🔍 [本地权限检查] 角色: $_userRole, 权限: $permission, 结果: $hasPermission');
     return hasPermission;
   }
 
@@ -275,7 +397,7 @@ class PermissionHelper {
 
   /// 是否可以添加管理员 (仅店长)
   static bool canAddManager() {
-    return hasPermission('add_manager') && _specificRole == 'own';
+    return hasPermission('add_manager') && isOwner();
   }
 
   /// 是否可以添加员工
@@ -283,7 +405,7 @@ class PermissionHelper {
 
   /// 是否可以编辑管理员角色 (仅店长)
   static bool canEditManagerRole() {
-    return hasPermission('edit_manager_role') && _specificRole == 'own';
+    return hasPermission('edit_manager_role') && isOwner();
   }
 
   /// 是否可以编辑员工角色
@@ -291,7 +413,7 @@ class PermissionHelper {
 
   /// 是否可以移除管理员 (仅店长)
   static bool canRemoveManager() {
-    return hasPermission('remove_manager') && _specificRole == 'own';
+    return hasPermission('remove_manager') && isOwner();
   }
 
   /// 是否可以移除员工
@@ -313,6 +435,12 @@ class PermissionHelper {
 
   /// 获取当前用户角色
   static String getCurrentRole() => _userRole;
+
+  /// 获取具体角色
+  static String getSpecificRole() => _specificRole;
+
+  /// 是否为店长
+  static bool isOwner() => _specificRole == 'own' || _specificRole == 'owner';
 
   /// 是否为管理员
   static bool get isAdmin => _isAdmin;

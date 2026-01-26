@@ -81,8 +81,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   /// 添加管理员
   void _addManager() {
     if (!PermissionHelper.canAddManager()) {
-      Fluttertoast.showToast(
-          msg: PermissionHelper.getPermissionDeniedMessage());
+      Fluttertoast.showToast(msg: '只有店长可以添加管理员');
       return;
     }
 
@@ -93,8 +92,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   /// 添加员工
   void _addStaff() {
     if (!PermissionHelper.canAddStaff()) {
-      Fluttertoast.showToast(
-          msg: PermissionHelper.getPermissionDeniedMessage());
+      Fluttertoast.showToast(msg: '您没有添加员工的权限，请联系店长');
       return;
     }
 
@@ -105,9 +103,8 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   /// 打开权限设置页面
   void _openPermissionSettings() {
     // 检查权限 - 只有店长可以访问权限设置
-    if (!PermissionHelper.canAddManager()) {
-      Fluttertoast.showToast(
-          msg: PermissionHelper.getPermissionDeniedMessage());
+    if (!PermissionHelper.isOwner()) {
+      Fluttertoast.showToast(msg: '只有店长可以访问权限设置');
       return;
     }
 
@@ -424,15 +421,19 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   void _adjustMemberRole(Map<String, dynamic> member) {
     final currentRole = member['role'] as String;
 
-    // 检查权限
+    // 店长拥有所有权限，直接通过
+    if (PermissionHelper.isOwner()) {
+      _showRoleAdjustDialog(member);
+      return;
+    }
+
+    // 管理员/员工权限检查
     if (currentRole == 'manager' && !PermissionHelper.canEditManagerRole()) {
-      Fluttertoast.showToast(
-          msg: PermissionHelper.getPermissionDeniedMessage());
+      Fluttertoast.showToast(msg: '只有店长可以编辑管理员，如需修改请联系店长');
       return;
     }
     if (currentRole == 'staff' && !PermissionHelper.canEditStaffRole()) {
-      Fluttertoast.showToast(
-          msg: PermissionHelper.getPermissionDeniedMessage());
+      Fluttertoast.showToast(msg: '您没有编辑员工的权限，请联系店长');
       return;
     }
 
@@ -765,16 +766,17 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   void _removeMember(Map<String, dynamic> member) {
     final memberRole = member['role'] as String? ?? 'staff';
 
-    // 检查权限
-    if (memberRole == 'manager' && !PermissionHelper.canRemoveManager()) {
-      Fluttertoast.showToast(
-          msg: PermissionHelper.getPermissionDeniedMessage());
-      return;
-    }
-    if (memberRole == 'staff' && !PermissionHelper.canRemoveStaff()) {
-      Fluttertoast.showToast(
-          msg: PermissionHelper.getPermissionDeniedMessage());
-      return;
+    // 店长拥有所有权限，直接通过
+    if (!PermissionHelper.isOwner()) {
+      // 管理员/员工权限检查
+      if (memberRole == 'manager' && !PermissionHelper.canRemoveManager()) {
+        Fluttertoast.showToast(msg: '只有店长可以移除管理员，如需操作请联系店长');
+        return;
+      }
+      if (memberRole == 'staff' && !PermissionHelper.canRemoveStaff()) {
+        Fluttertoast.showToast(msg: '您没有移除员工的权限，请联系店长');
+        return;
+      }
     }
 
     Get.dialog(
@@ -1056,14 +1058,14 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 权限设置按钮（仅店长可见）
-          if (capabilities['can_add_manager'] == true) ...[
+          if (PermissionHelper.isOwner()) ...[
             Container(
               width: double.infinity,
               margin: EdgeInsets.only(bottom: 16.h),
               child: ElevatedButton.icon(
                 onPressed: _openPermissionSettings,
                 icon: Icon(Icons.settings_outlined, size: 18.w),
-                label: Text('权限设置1'),
+                label: Text('权限设置'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.grey.shade100,
                   foregroundColor: Colors.grey.shade700,
@@ -1078,48 +1080,53 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             ),
           ],
 
-          Text(
-            '添加成员',
-            style: TextStyle(
-              fontSize: 16.sp,
-              fontWeight: FontWeight.bold,
-              color: Colors.black87,
+          // 添加成员部分（员工不可见）
+          if (PermissionHelper.isOwner() ||
+              capabilities['can_add_staff'] == true) ...[
+            Text(
+              '添加成员',
+              style: TextStyle(
+                fontSize: 16.sp,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
             ),
-          ),
-          SizedBox(height: 12.h),
-          Row(
-            children: [
-              // 添加管理员按钮（仅店长可见）
-              if (capabilities['can_add_manager'] == true) ...[
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _addManager,
-                    icon: const Icon(Icons.admin_panel_settings),
-                    label: const Text('添加管理员'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF6B35),
-                      foregroundColor: Colors.white,
+            SizedBox(height: 12.h),
+            Row(
+              children: [
+                // 添加管理员按钮（仅店长可见）
+                if (PermissionHelper.isOwner()) ...[
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _addManager,
+                      icon: const Icon(Icons.admin_panel_settings),
+                      label: const Text('添加管理员'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF6B35),
+                        foregroundColor: Colors.white,
+                      ),
                     ),
                   ),
-                ),
-                SizedBox(width: 12.w),
-              ],
+                  SizedBox(width: 12.w),
+                ],
 
-              // 添加员工按钮
-              if (capabilities['can_add_staff'] == true)
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _addStaff,
-                    icon: const Icon(Icons.person_add),
-                    label: const Text('添加员工'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue,
-                      foregroundColor: Colors.white,
+                // 添加员工按钮（店长和管理员可见）
+                if (PermissionHelper.isOwner() ||
+                    capabilities['can_add_staff'] == true)
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      onPressed: _addStaff,
+                      icon: const Icon(Icons.person_add),
+                      label: const Text('添加员工'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1164,13 +1171,18 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     final memberRole = member['role'] as String? ?? 'staff';
     final capabilities = PermissionHelper.getMemberManagementCapabilities();
 
+    // 店长拥有所有权限
+    final isOwner = PermissionHelper.isOwner();
+
     // 判断是否可以编辑此成员
-    final canEdit = (memberRole == 'manager' &&
+    final canEdit = isOwner ||
+        (memberRole == 'manager' &&
             (capabilities['can_edit_manager'] ?? false)) ||
         (memberRole == 'staff' && (capabilities['can_edit_staff'] ?? false));
 
     // 判断是否可以移除此成员
-    final canRemove = (memberRole == 'manager' &&
+    final canRemove = isOwner ||
+        (memberRole == 'manager' &&
             (capabilities['can_remove_manager'] ?? false)) ||
         (memberRole == 'staff' && (capabilities['can_remove_staff'] ?? false));
 
