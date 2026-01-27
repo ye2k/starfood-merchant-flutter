@@ -258,6 +258,21 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
 
   /// 停止营业
   void _stopBusiness() {
+    // 检查权限
+    if (!PermissionHelper.canEditBusinessStatus()) {
+      Get.snackbar(
+        '权限不足',
+        '仅管理员可修改营业状态',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: Colors.orange.withOpacity(0.9),
+        colorText: Colors.white,
+        margin: EdgeInsets.all(16.w),
+        borderRadius: 12.r,
+        duration: const Duration(seconds: 2),
+      );
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -380,6 +395,21 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
 
   /// 恢复营业
   void _resumeBusiness() {
+    // 检查权限
+    if (!PermissionHelper.canEditBusinessStatus()) {
+      Get.snackbar(
+        '权限不足',
+        '仅管理员可修改营业状态',
+        snackPosition: SnackPosition.TOP,
+        backgroundColor: Colors.orange.withOpacity(0.9),
+        colorText: Colors.white,
+        margin: EdgeInsets.all(16.w),
+        borderRadius: 12.r,
+        duration: const Duration(seconds: 2),
+      );
+      return;
+    }
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
@@ -656,7 +686,7 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
                         ),
 
                         // 员工权限提示
-                        if (!PermissionHelper.isAdmin) ...[
+                        if (!PermissionHelper.canEditBusinessStatus()) ...[
                           Container(
                             width: double.infinity,
                             color: Colors.grey[50],
@@ -836,7 +866,7 @@ class _BusinessStatusPageState extends State<BusinessStatusPage> {
                 ),
 
                 // 底部操作按钮 - 仅管理员可见
-                if (PermissionHelper.isAdmin)
+                if (PermissionHelper.canEditBusinessStatus())
                   Container(
                     color: Colors.white,
                     padding: EdgeInsets.all(16.w),

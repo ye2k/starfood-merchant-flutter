@@ -711,7 +711,7 @@ class _HomeTabPageState extends State<HomeTabPage> {
             Fluttertoast.showToast(msg: '获取餐厅信息失败');
           }
         },
-        'permission': 'edit_business_hours', // 需要营业时间编辑权限
+        'permission': 'edit_reservation_config', // 需要预约配置编辑权限
       },
       {
         'icon': Icons.add_box,
@@ -740,8 +740,8 @@ class _HomeTabPageState extends State<HomeTabPage> {
             switch (permission) {
               case 'edit_dish_price':
                 return PermissionHelper.canEditDishPrice();
-              case 'edit_business_hours':
-                return PermissionHelper.canEditBusinessHours();
+              case 'edit_reservation_config':
+                return PermissionHelper.hasPermission('edit_reservation_config');
               case 'view_marketing':
                 return PermissionHelper.canViewMarketing();
               case 'access_member_management':

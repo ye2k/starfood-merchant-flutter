@@ -31,11 +31,6 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
       'color': Colors.indigo,
       // 'recommendPath': '店铺管理 > 营业设置 > 营业时间',
     },
-    'reservation_config': {
-      'icon': Icons.schedule,
-      'color': Colors.lightBlue,
-      // 'recommendPath': '店铺管理 > 营业设置 > 预约配置',
-    },
     'merchant_activities': {
       'icon': Icons.add_box,
       'color': Colors.deepPurple,
@@ -59,11 +54,6 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
     'dish_management': {
       'icon': Icons.restaurant_menu,
       'color': Colors.orange,
-      // 'recommendPath': '一级菜单',
-    },
-    'category_management': {
-      'icon': Icons.category,
-      'color': Colors.teal,
       // 'recommendPath': '一级菜单',
     },
   };

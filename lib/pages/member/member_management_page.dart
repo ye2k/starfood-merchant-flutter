@@ -1057,6 +1057,39 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // 员工权限提示（仅员工可见）
+          if (PermissionHelper.getCurrentRole() == 'staff') ...[
+            Container(
+              width: double.infinity,
+              margin: EdgeInsets.only(bottom: 16.h),
+              padding: EdgeInsets.all(12.w),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                borderRadius: BorderRadius.circular(8.r),
+                border: Border.all(color: Colors.orange.shade200, width: 1),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    color: Colors.orange.shade600,
+                    size: 20.w,
+                  ),
+                  SizedBox(width: 8.w),
+                  Expanded(
+                    child: Text(
+                      '当前为员工账号，仅可查看成员信息',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.orange.shade700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           // 权限设置按钮（仅店长可见）
           if (PermissionHelper.isOwner()) ...[
             Container(
@@ -1080,7 +1113,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             ),
           ],
 
-          // 添加成员部分（员工不可见）
+          // 添加成员部分（只有有添加权限的角色才能看到）
           if (PermissionHelper.isOwner() ||
               capabilities['can_add_staff'] == true) ...[
             Text(
@@ -1173,18 +1206,33 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 
     // 店长拥有所有权限
     final isOwner = PermissionHelper.isOwner();
+    final currentUserRole = PermissionHelper.getCurrentRole();
 
-    // 判断是否可以编辑此成员
-    final canEdit = isOwner ||
-        (memberRole == 'manager' &&
-            (capabilities['can_edit_manager'] ?? false)) ||
-        (memberRole == 'staff' && (capabilities['can_edit_staff'] ?? false));
+    // 员工角色绝对不能编辑或删除任何成员
+    bool canEdit = false;
+    bool canRemove = false;
 
-    // 判断是否可以移除此成员
-    final canRemove = isOwner ||
-        (memberRole == 'manager' &&
-            (capabilities['can_remove_manager'] ?? false)) ||
-        (memberRole == 'staff' && (capabilities['can_remove_staff'] ?? false));
+    if (currentUserRole != 'staff') {
+      // 只有非员工角色才能进行成员管理操作
+      // 判断是否可以编辑此成员
+      canEdit = isOwner ||
+          (memberRole == 'manager' &&
+              (capabilities['can_edit_manager'] ?? false)) ||
+          (memberRole == 'staff' && (capabilities['can_edit_staff'] ?? false));
+
+      // 判断是否可以移除此成员
+      canRemove = isOwner ||
+          (memberRole == 'manager' &&
+              (capabilities['can_remove_manager'] ?? false)) ||
+          (memberRole == 'staff' &&
+              (capabilities['can_remove_staff'] ?? false));
+    }
+
+    // 店长角色固定不可修改或删除
+    if (memberRole == 'own' || memberRole == 'owner') {
+      canEdit = false;
+      canRemove = false;
+    }
 
     return Container(
       margin: EdgeInsets.only(bottom: 12.h),
@@ -1250,8 +1298,34 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                 tooltip: '移除成员',
               ),
 
-            // 只读标识（如果不可编辑也不可移除）
-            if (!canEdit && !canRemove)
+            // 店长自己的账号显示锁定图标
+            if (!canEdit &&
+                !canRemove &&
+                (memberRole == 'own' || memberRole == 'owner'))
+              Tooltip(
+                message: '店长账号不可修改',
+                child: Icon(
+                  Icons.lock,
+                  color: Colors.orange[400],
+                  size: 20.w,
+                ),
+              ),
+
+            // 员工角色看到的只读标识
+            if (currentUserRole == 'staff')
+              Tooltip(
+                message: '当前为员工身份，仅可查看',
+                child: Icon(
+                  Icons.visibility,
+                  color: Colors.grey[400],
+                  size: 20.w,
+                ),
+              )
+            // 其他只读标识（如果不可编辑也不可移除且不是店长）
+            else if (!canEdit &&
+                !canRemove &&
+                memberRole != 'own' &&
+                memberRole != 'owner')
               Icon(
                 Icons.visibility,
                 color: Colors.grey[400],

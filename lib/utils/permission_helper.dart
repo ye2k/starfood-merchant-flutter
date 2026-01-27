@@ -107,7 +107,11 @@ class PermissionHelper {
     _specificRole = specificRole;
 
     // 确定主要角色
-    if (isAdmin) {
+    // 店长(own/owner)应该被视为管理员
+    if (specificRole == 'own' || specificRole == 'owner') {
+      _userRole = 'admin';
+      _isAdmin = true; // 确保店长被标记为管理员
+    } else if (isAdmin || specificRole == 'manager') {
       _userRole = 'admin';
     } else if (isStaff || isWaiter) {
       _userRole = 'staff';
@@ -117,7 +121,7 @@ class PermissionHelper {
     await _savePermissionsToStorage();
 
     print(
-        '🔐 [权限初始化] 用户角色: $_userRole, 具体角色: $_specificRole (管理员: $isAdmin, 员工: $isStaff, 服务员: $isWaiter)');
+        '🔐 [权限初始化] 用户角色: $_userRole, 具体角色: $_specificRole (管理员: $_isAdmin, 员工: $isStaff, 服务员: $isWaiter)');
   }
 
   /// 从存储中恢复权限状态
@@ -247,16 +251,40 @@ class PermissionHelper {
       mapping['view_marketing'] = enabled; // 用于首页快捷功能的参与活动
     }
 
-    // 员工权限管理 -> access_member_management, add_staff等
+    // 员工权限管理 -> 根据用户角色决定权限，而不是仅基于模块开关
     if (backendPerms.containsKey('staff_management')) {
       final enabled = backendPerms['staff_management']['enabled'] ?? false;
-      mapping['access_member_management'] = enabled;
-      mapping['add_manager'] = enabled;
-      mapping['add_staff'] = enabled;
-      mapping['edit_manager_role'] = enabled;
-      mapping['edit_staff_role'] = enabled;
-      mapping['remove_manager'] = enabled;
-      mapping['remove_staff'] = enabled;
+
+      // 根据角色和功能开关决定权限
+      if (_userRole == 'staff') {
+        // 员工角色：如果开启了功能，只能查看，不能编辑/添加/删除
+        mapping['access_member_management'] = enabled; // 根据开关决定是否能访问
+        mapping['add_manager'] = false; // 员工不能添加管理员
+        mapping['add_staff'] = false; // 员工不能添加员工
+        mapping['edit_manager_role'] = false; // 员工不能编辑管理员
+        mapping['edit_staff_role'] = false; // 员工不能编辑员工
+        mapping['remove_manager'] = false; // 员工不能删除管理员
+        mapping['remove_staff'] = false; // 员工不能删除员工
+      } else if (_userRole == 'admin' && enabled) {
+        // 管理员角色：根据功能开关决定
+        mapping['access_member_management'] = true;
+        // 只有店长可以管理其他管理员
+        mapping['add_manager'] = isOwner();
+        mapping['add_staff'] = true;
+        mapping['edit_manager_role'] = isOwner();
+        mapping['edit_staff_role'] = true;
+        mapping['remove_manager'] = isOwner();
+        mapping['remove_staff'] = true;
+      } else {
+        // 其他情况或功能未开启：无权限
+        mapping['access_member_management'] = false;
+        mapping['add_manager'] = false;
+        mapping['add_staff'] = false;
+        mapping['edit_manager_role'] = false;
+        mapping['edit_staff_role'] = false;
+        mapping['remove_manager'] = false;
+        mapping['remove_staff'] = false;
+      }
     }
 
     // 营业额/报表 -> view_revenue
@@ -297,6 +325,12 @@ class PermissionHelper {
   /// @param permission 权限标识符
   /// @return 是否拥有该权限
   static bool hasPermission(String permission) {
+    // 0. 店长拥有所有权限，直接返回true
+    if (isOwner()) {
+      print('🔍 [权限检查] 店长拥有所有权限: $permission = true');
+      return true;
+    }
+
     // 1. 优先使用从后端加载的动态权限
     if (_dynamicPermissions.isNotEmpty &&
         _dynamicPermissions.containsKey(permission)) {
@@ -397,7 +431,9 @@ class PermissionHelper {
 
   /// 是否可以添加管理员 (仅店长)
   static bool canAddManager() {
-    return hasPermission('add_manager') && isOwner();
+    // 店长直接返回true
+    if (isOwner()) return true;
+    return hasPermission('add_manager');
   }
 
   /// 是否可以添加员工
@@ -405,7 +441,9 @@ class PermissionHelper {
 
   /// 是否可以编辑管理员角色 (仅店长)
   static bool canEditManagerRole() {
-    return hasPermission('edit_manager_role') && isOwner();
+    // 店长直接返回true
+    if (isOwner()) return true;
+    return hasPermission('edit_manager_role');
   }
 
   /// 是否可以编辑员工角色
@@ -413,7 +451,9 @@ class PermissionHelper {
 
   /// 是否可以移除管理员 (仅店长)
   static bool canRemoveManager() {
-    return hasPermission('remove_manager') && isOwner();
+    // 店长直接返回true
+    if (isOwner()) return true;
+    return hasPermission('remove_manager');
   }
 
   /// 是否可以移除员工

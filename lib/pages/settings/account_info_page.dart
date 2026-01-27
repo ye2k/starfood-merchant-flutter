@@ -229,8 +229,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(6),
                         child: CachedNetworkImage(
-                          imageUrl:
-                              imageUrl ?? 'https://picsum.photos/1004/1004?random=1',
+                          imageUrl: imageUrl ??
+                              'https://picsum.photos/1004/1004?random=1',
                           width: 50.w,
                           height: 50.w,
                           fit: BoxFit.cover,
@@ -248,7 +248,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                           errorWidget: (context, url, error) {
                             // 如果原图加载失败，尝试加载随机占位图
                             return CachedNetworkImage(
-                              imageUrl: 'https://picsum.photos/1004/1004?random=1',
+                              imageUrl:
+                                  'https://picsum.photos/1004/1004?random=1',
                               width: 50.w,
                               height: 50.w,
                               fit: BoxFit.cover,
@@ -283,7 +284,8 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                       ),
                     ),
                   SizedBox(width: 4.w),
-                  Icon(Icons.chevron_right, color: Colors.grey[400], size: 20.sp),
+                  Icon(Icons.chevron_right,
+                      color: Colors.grey[400], size: 20.sp),
                 ],
               ),
             ),
@@ -1043,13 +1045,13 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
     // 获取第一个餐厅的类型列表
     final restaurant = restaurants[0];
     final restaurantTypes = restaurant['restaurant_types'];
-    
+
     if (restaurantTypes == null) {
       // 兼容旧的 type 字段
       final type = restaurant['type'];
       return _getRestaurantTypeName(type);
     }
-    
+
     // 处理 restaurant_types 列表
     List<String> typesList = [];
     if (restaurantTypes is List) {
@@ -1065,13 +1067,14 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         typesList = [restaurantTypes];
       }
     }
-    
+
     if (typesList.isEmpty) {
       return '未设置';
     }
-    
+
     // 显示类型名称
-    final typeNames = typesList.map((code) => _getRestaurantTypeNameByCode(code)).toList();
+    final typeNames =
+        typesList.map((code) => _getRestaurantTypeNameByCode(code)).toList();
     if (typeNames.length <= 2) {
       return typeNames.join('、');
     } else {
@@ -1096,19 +1099,19 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
   /// 跳转到门店名称编辑页面
   void _navigateToStoreNameEditPage() {
     final restaurants = _merchantData!['restaurants'] as List? ?? [];
-    
+
     // 获取当前门店名称
     String currentName = _merchantData!['username'] ?? '';
-    
+
     // 获取餐厅ID和门头照
     int? restaurantId;
     List<String> storefrontImages = [];
-    
+
     if (restaurants.isNotEmpty) {
       final restaurant = restaurants[0];
       restaurantId = restaurant['id'];
       currentName = restaurant['name'] ?? currentName;
-      
+
       // 获取门头照（storefront_images）
       final images = restaurant['storefront_images'];
       if (images != null) {
@@ -1126,13 +1129,13 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         }
       }
     }
-    
+
     Get.to(() => StoreNameEditPage(
-      currentStoreName: currentName,
-      currentStorefrontImages: storefrontImages,
-      restaurantId: restaurantId,
-      onUpdated: _loadMerchantInfo,
-    ));
+          currentStoreName: currentName,
+          currentStorefrontImages: storefrontImages,
+          restaurantId: restaurantId,
+          onUpdated: _loadMerchantInfo,
+        ));
   }
 
   /// 跳转到餐厅类型页面
@@ -1146,7 +1149,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
     // 获取第一个餐厅的类型列表
     final restaurant = restaurants[0];
     final restaurantTypes = restaurant['restaurant_types'];
-    
+
     List<String> typesList = [];
     if (restaurantTypes is List) {
       typesList = restaurantTypes.cast<String>();
@@ -1160,7 +1163,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
         typesList = [restaurantTypes];
       }
     }
-    
+
     Get.to(() => RestaurantTypePage(restaurantTypes: typesList));
   }
 
