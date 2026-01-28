@@ -25,6 +25,7 @@ import '../pages/member/member_management_page.dart';
 import '../pages/member/permission_settings_page.dart';
 import '../pages/activities/merchant_activities_page.dart';
 import '../pages/activities/merchant_activity_detail_page.dart';
+import '../pages/member/member_benefit_page.dart';
 
 class AppRoutes {
   // 路由名称
@@ -54,6 +55,7 @@ class AppRoutes {
   static const String permissionSettings = '/permissionSettings';
   static const String merchantActivities = '/merchantActivities';
   static const String merchantActivityDetail = '/merchantActivityDetail';
+  static const String memberBenefit = '/member-benefit';
 
   // 路由页面
   static final routes = [
@@ -160,6 +162,12 @@ class AppRoutes {
     GetPage(
       name: merchantActivityDetail,
       page: () => MerchantActivityDetailPage(activity: Get.arguments),
+    ),
+    GetPage(
+      name: memberBenefit,
+      page: () => MemberBenefitPage(
+        restaurantId: Get.arguments['restaurantId'],
+      ),
     ),
   ];
 }

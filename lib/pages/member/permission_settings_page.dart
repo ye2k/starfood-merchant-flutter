@@ -56,6 +56,11 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
       'color': Colors.orange,
       // 'recommendPath': '一级菜单',
     },
+    'member_benefits': {
+      'icon': Icons.card_membership,
+      'color': Colors.purple,
+      // 'recommendPath': '首页 > 快捷功能 > 会员优惠',
+    },
   };
 
   @override

@@ -53,6 +53,9 @@ class PermissionHelper {
       "edit_staff_role": true, // 编辑员工角色
       "remove_manager": true, // 移除管理员 (仅店长)
       "remove_staff": true, // 移除员工
+
+      // ===== 会员优惠权限 =====
+      "edit_member_benefit": true, // 编辑会员优惠配置
     },
     "staff": {
       // ===== 首页权限 =====
@@ -87,6 +90,9 @@ class PermissionHelper {
       "edit_staff_role": false, // ❌ 不可编辑员工角色
       "remove_manager": false, // ❌ 不可移除管理员
       "remove_staff": false, // ❌ 不可移除员工
+
+      // ===== 会员优惠权限 =====
+      "edit_member_benefit": false, // ❌ 不可编辑会员优惠配置
     }
   };
 
@@ -318,6 +324,12 @@ class PermissionHelper {
       mapping['edit_category'] = enabled;
     }
 
+    // 会员优惠 -> edit_member_benefit
+    if (backendPerms.containsKey('member_benefits')) {
+      final enabled = backendPerms['member_benefits']['enabled'] ?? false;
+      mapping['edit_member_benefit'] = enabled;
+    }
+
     return mapping;
   }
 
@@ -490,6 +502,11 @@ class PermissionHelper {
 
   /// 是否为服务员
   static bool get isWaiter => _isWaiter;
+
+  // ===== 会员优惠权限检查方法 =====
+
+  /// 是否可以编辑会员优惠配置
+  static bool canEditMemberBenefit() => hasPermission('edit_member_benefit');
 
   /// 获取权限提示文本
   /// 当员工尝试访问受限功能时显示的提示信息

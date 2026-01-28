@@ -730,6 +730,33 @@ class _HomeTabPageState extends State<HomeTabPage> {
         },
         'permission': 'access_member_management', // 需要成员管理权限
       },
+      {
+        'icon': Icons.card_membership,
+        'label': '会员优惠',
+        'onTap': () async {
+          // 从SharedPreferences获取餐厅信息
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final restaurantInfoStr = prefs.getString('selected_restaurant');
+
+            if (restaurantInfoStr != null) {
+              final restaurantInfo = jsonDecode(restaurantInfoStr);
+              final restaurantId = restaurantInfo['id'];
+              print('📍 [会员优惠] 使用餐厅ID: $restaurantId');
+
+              // 进入会员优惠设置页面
+              Get.toNamed(AppRoutes.memberBenefit,
+                  arguments: {'restaurantId': restaurantId});
+            } else {
+              Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
+            }
+          } catch (e) {
+            print('❌ [会员优惠] 获取餐厅信息失败: $e');
+            Fluttertoast.showToast(msg: '获取餐厅信息失败');
+          }
+        },
+        'permission': 'edit_member_benefit', // 需要会员优惠编辑权限
+      },
     ];
 
     // 店长显示所有功能，其他角色根据权限筛选
@@ -741,11 +768,14 @@ class _HomeTabPageState extends State<HomeTabPage> {
               case 'edit_dish_price':
                 return PermissionHelper.canEditDishPrice();
               case 'edit_reservation_config':
-                return PermissionHelper.hasPermission('edit_reservation_config');
+                return PermissionHelper.hasPermission(
+                    'edit_reservation_config');
               case 'view_marketing':
                 return PermissionHelper.canViewMarketing();
               case 'access_member_management':
                 return PermissionHelper.canAccessMemberManagement();
+              case 'edit_member_benefit':
+                return PermissionHelper.canEditMemberBenefit();
               default:
                 return true;
             }

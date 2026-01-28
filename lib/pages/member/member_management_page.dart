@@ -1098,7 +1098,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
               child: ElevatedButton.icon(
                 onPressed: _openPermissionSettings,
                 icon: Icon(Icons.settings_outlined, size: 18.w),
-                label: Text('权限设置'),
+                label: Text('权限设置1'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.grey.shade100,
                   foregroundColor: Colors.grey.shade700,

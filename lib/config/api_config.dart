@@ -41,6 +41,7 @@ class ApiConfig {
       '/merchant/notification-settings/update/'; // 更新通知设置
   static const String permissionSettings =
       '/merchant/permission-settings/'; // 权限设置
+  static const String memberBenefit = '/merchant/member-benefit/'; // 会员优惠设置
 
   // 订单管理相关
   static const String merchantReservations =
