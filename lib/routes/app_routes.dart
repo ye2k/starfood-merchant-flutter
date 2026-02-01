@@ -26,6 +26,7 @@ import '../pages/member/permission_settings_page.dart';
 import '../pages/activities/merchant_activities_page.dart';
 import '../pages/activities/merchant_activity_detail_page.dart';
 import '../pages/member/member_benefit_page.dart';
+import '../pages/qr_scanner/qr_scanner_page.dart';
 
 class AppRoutes {
   // 路由名称
@@ -56,6 +57,7 @@ class AppRoutes {
   static const String merchantActivities = '/merchantActivities';
   static const String merchantActivityDetail = '/merchantActivityDetail';
   static const String memberBenefit = '/member-benefit';
+  static const String qrScanner = '/qr-scanner';
 
   // 路由页面
   static final routes = [
@@ -168,6 +170,10 @@ class AppRoutes {
       page: () => MemberBenefitPage(
         restaurantId: Get.arguments['restaurantId'],
       ),
+    ),
+    GetPage(
+      name: qrScanner,
+      page: () => const QRScannerPage(),
     ),
   ];
 }

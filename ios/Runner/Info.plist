@@ -45,5 +45,8 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- 相机权限说明 - 用于扫码功能 -->
+	<key>NSCameraUsageDescription</key>
+	<string>此应用需要使用相机功能来扫描顾客的验证码，以便确认到店</string>
 </dict>
 </plist>

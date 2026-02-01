@@ -43,6 +43,7 @@ dependencies:
   
   # 二维码
   qr_flutter: ^4.1.0
+  qr_code_scanner: ^1.0.1
   
   # 日期选择
   scroll_date_picker: ^3.8.0

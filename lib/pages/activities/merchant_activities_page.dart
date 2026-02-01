@@ -403,7 +403,7 @@ class MerchantActivitiesPage extends StatelessWidget {
     return [
       {
         'id': 'today_nopay',
-        'title': '今天不买单',
+        'title': '今天不买单（👑 会员专属）',
         'subtitle': '免单活动',
         'description': '顾客消费可享受免单机会',
         'discount': '免单',

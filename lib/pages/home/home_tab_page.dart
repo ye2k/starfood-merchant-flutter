@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../config/api_config.dart';
 import '../settings/booking_config_display_page.dart';
 import '../shop/business_status_page.dart';
+import '../member/member_benefit_display_page.dart';
 import '../../widgets/skeleton_loader.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
@@ -744,9 +745,9 @@ class _HomeTabPageState extends State<HomeTabPage> {
               final restaurantId = restaurantInfo['id'];
               print('📍 [会员优惠] 使用餐厅ID: $restaurantId');
 
-              // 进入会员优惠设置页面
-              Get.toNamed(AppRoutes.memberBenefit,
-                  arguments: {'restaurantId': restaurantId});
+              // 进入会员优惠展示页面（先查看，再编辑）
+              Get.to(
+                  () => MemberBenefitDisplayPage(restaurantId: restaurantId));
             } else {
               Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
             }
@@ -756,6 +757,15 @@ class _HomeTabPageState extends State<HomeTabPage> {
           }
         },
         'permission': 'edit_member_benefit', // 需要会员优惠编辑权限
+      },
+      {
+        'icon': Icons.qr_code_scanner,
+        'label': '扫码到店',
+        'onTap': () {
+          // 跳转到扫码页面
+          Get.toNamed(AppRoutes.qrScanner);
+        },
+        'permission': 'scan_checkin', // 需要扫码到店权限
       },
     ];
 
@@ -776,6 +786,8 @@ class _HomeTabPageState extends State<HomeTabPage> {
                 return PermissionHelper.canAccessMemberManagement();
               case 'edit_member_benefit':
                 return PermissionHelper.canEditMemberBenefit();
+              case 'scan_checkin':
+                return true; // 扫码到店功能对所有商家用户开放
               default:
                 return true;
             }
@@ -817,7 +829,7 @@ class _HomeTabPageState extends State<HomeTabPage> {
                 ),
                 SizedBox(width: 12.w),
                 Text(
-                  '快捷功能',
+                  '快捷功能1',
                   style: TextStyle(
                     fontSize: 18.sp,
                     fontWeight: FontWeight.w600,

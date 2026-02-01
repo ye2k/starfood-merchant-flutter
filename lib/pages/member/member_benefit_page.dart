@@ -6,6 +6,94 @@ import 'package:starfood_merchant/services/api_service.dart';
 import 'package:starfood_merchant/utils/permission_helper.dart';
 import 'package:starfood_merchant/utils/auth_helper.dart';
 
+// 赠送规则类型枚举
+enum GiftRuleType {
+  consume, // 消费即赠送xxx
+  fullAmount, // 消费满xx元，赠送xx
+  custom, // 自定义
+}
+
+/// 单个物品类
+class GiftItem {
+  final String id;
+  String name;
+  final TextEditingController controller;
+
+  GiftItem({
+    required this.id,
+    this.name = '',
+  }) : controller = TextEditingController(text: name);
+
+  void dispose() {
+    controller.dispose();
+  }
+
+  // 更新名称并同步到控制器
+  void updateName(String newName) {
+    name = newName;
+    if (controller.text != newName) {
+      controller.text = newName;
+    }
+  }
+}
+
+/// 赠送规则模型类
+class GiftRule {
+  final String id;
+  GiftRuleType type;
+  double? minAmount;
+  String customDescription;
+  final List<GiftItem> giftItems;
+  final TextEditingController minAmountController;
+  final TextEditingController customDescriptionController;
+  bool isDropdownExpanded;
+
+  GiftRule({
+    required this.id,
+    required this.type,
+    this.minAmount,
+    this.customDescription = '',
+    List<GiftItem>? giftItems,
+  })  : minAmountController =
+            TextEditingController(text: minAmount?.toString() ?? ''),
+        customDescriptionController =
+            TextEditingController(text: customDescription),
+        giftItems = giftItems ??
+            [GiftItem(id: DateTime.now().millisecondsSinceEpoch.toString())],
+        isDropdownExpanded = false;
+
+  void dispose() {
+    minAmountController.dispose();
+    customDescriptionController.dispose();
+    for (final item in giftItems) {
+      item.dispose();
+    }
+  }
+
+  // 添加新物品
+  void addGiftItem() {
+    giftItems
+        .add(GiftItem(id: DateTime.now().millisecondsSinceEpoch.toString()));
+  }
+
+  // 删除物品
+  void removeGiftItem(String itemId) {
+    final itemIndex = giftItems.indexWhere((item) => item.id == itemId);
+    if (itemIndex != -1 && giftItems.length > 1) {
+      giftItems[itemIndex].dispose();
+      giftItems.removeAt(itemIndex);
+    }
+  }
+
+  // 获取所有物品名称列表
+  List<String> getGiftNames() {
+    return giftItems
+        .map((item) => item.controller.text.trim())
+        .where((name) => name.isNotEmpty)
+        .toList();
+  }
+}
+
 class MemberBenefitPage extends StatefulWidget {
   final int restaurantId;
 
@@ -21,7 +109,7 @@ class MemberBenefitPage extends StatefulWidget {
 class _MemberBenefitPageState extends State<MemberBenefitPage> {
   bool _isMemberEnabled = false;
   bool _isLoading = true;
-  bool _isEditing = false; // 新增：编辑状态
+  bool _isEditing = true; // 纯编辑模式，默认开启编辑
 
   // 优惠类型选择
   bool _isDiscountEnabled = false;
@@ -38,11 +126,8 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
   final TextEditingController _fullReductionDiscountController =
       TextEditingController(text: '5');
 
-  // 自选赠送配置 - 改为可输入
-  final TextEditingController _freeGiftMinAmountController =
-      TextEditingController(text: '100');
-  final TextEditingController _freeGiftNameController =
-      TextEditingController(text: '小礼品');
+  // 自选赠送配置 - 动态规则列表
+  List<GiftRule> _giftRules = [];
 
   final ApiService _apiService = ApiService();
 
@@ -61,8 +146,8 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
     // 检查登录状态
     final isLoggedIn = await AuthHelper.checkLoginStatus();
     if (!isLoggedIn) {
-      // 如果未登录，显示错误并返回
-      setState(() => _isLoading = false);
+      // 保存成功后返回到显示页面
+      Navigator.pop(context, true);
       return;
     }
 
@@ -80,8 +165,13 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
     _fullReductionMinAmountController.removeListener(_autoCalculateDiscount);
     _fullReductionMinAmountController.dispose();
     _fullReductionDiscountController.dispose();
-    _freeGiftMinAmountController.dispose();
-    _freeGiftNameController.dispose();
+
+    // 清理动态赠送规则控制器
+    for (var rule in _giftRules) {
+      rule.dispose();
+    }
+    _giftRules.clear();
+
     super.dispose();
   }
 
@@ -124,2280 +214,23 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
 
           // 解析赠送配置
           if (data['free_gift_config'] != null) {
-            _freeGiftMinAmountController.text =
-                data['free_gift_config']['min_amount']?.toString() ?? '100';
-            _freeGiftNameController.text =
-                data['free_gift_config']['gift_name'] ?? '小礼品';
+            _loadGiftRulesFromConfig(data['free_gift_config']);
           }
 
-          // 如果会员优惠已开启，默认不进入编辑状态
-          _isEditing = !_isMemberEnabled;
+          // 确保至少有一个赠送规则
+          if (_giftRules.isEmpty) {
+            _giftRules.add(_createDefaultGiftRule());
+          }
         });
+      } else {
+        Fluttertoast.showToast(msg: '加载设置失败，请重试');
       }
     } catch (e) {
-      print('❌ 加载会员优惠设置失败: $e');
-
-      // 检查是否是401错误
-      if (e.toString().contains('401')) {
-        await AuthHelper.handle401Error();
-        return;
-      }
-
+      print('❌ [会员优惠] 加载失败: $e');
       Fluttertoast.showToast(msg: '加载设置失败，请重试');
     } finally {
       setState(() => _isLoading = false);
     }
-  }
-
-  /// 计算折扣率是否达到95折要求
-  bool _validateDiscountRate(double finalPrice, double originalPrice) {
-    final actualDiscountRate = finalPrice / originalPrice;
-    return actualDiscountRate >= 0.95; // 至少95折
-  }
-
-  /// 动态更新满减提示
-  void _updateFullReductionHint() {
-    setState(() {}); // 触发UI重建以更新提示文案
-  }
-
-  /// 自动计算减免金额
-  void _autoCalculateDiscount() {
-    final minAmountText = _fullReductionMinAmountController.text;
-    final minAmount = double.tryParse(minAmountText);
-
-    if (minAmount != null && minAmount > 0) {
-      // 计算建议的减免金额（5%，确保不低于95折）
-      final suggestedDiscount = (minAmount * 0.05).toInt();
-
-      // 只有当当前减免输入框为空或者值不合理时才自动填入
-      final currentDiscountText = _fullReductionDiscountController.text;
-      final currentDiscount = double.tryParse(currentDiscountText);
-
-      if (currentDiscountText.isEmpty ||
-          currentDiscount == null ||
-          currentDiscount <= 0 ||
-          currentDiscount > minAmount * 0.05) {
-        _fullReductionDiscountController.text = suggestedDiscount.toString();
-      }
-    } else if (minAmountText.isEmpty) {
-      // 如果满减金额输入框为空，清空减免金额输入框
-      _fullReductionDiscountController.clear();
-    }
-  }
-
-  /// 获取动态减免提示
-  String _getDynamicDiscountHint() {
-    final minAmount = double.tryParse(_fullReductionMinAmountController.text);
-    if (minAmount == null || minAmount <= 0) {
-      return '5'; // 默认提示
-    }
-    final suggestedDiscount = (minAmount * 0.05).toInt();
-    return suggestedDiscount.toString();
-  }
-
-  /// 计算满减最大减免金额
-  String _getFullReductionHint() {
-    final minAmount = double.tryParse(_fullReductionMinAmountController.text);
-    if (minAmount == null || minAmount <= 0) {
-      return '系统审核：满减后最终价格不能低于原价的95%';
-    }
-    final maxDiscount = (minAmount * 0.05).toInt();
-    return '系统审核：满${minAmount.toInt()}最多减${maxDiscount}元（不低于95折）';
-  }
-
-  /// 进入编辑模式
-  void _enterEditMode() {
-    setState(() {
-      _isEditing = true;
-    });
-  }
-
-  /// 检查编辑状态的包装方法
-  void _handleBenefitToggle(String benefitType) {
-    if (!_isEditing) {
-      Fluttertoast.showToast(
-        msg: '编辑模式才可以修改',
-        backgroundColor: Colors.orange,
-        textColor: Colors.white,
-      );
-      return;
-    }
-    _toggleBenefit(benefitType);
-  }
-
-  /// 取消参与会员优惠
-  Future<void> _disableMemberBenefit() async {
-    try {
-      setState(() => _isLoading = true);
-
-      final requestData = {
-        'restaurant_id': widget.restaurantId,
-        'is_member_enabled': false, // 禁用会员优惠
-        'benefit_types': [], // 清空所有优惠类型
-      };
-
-      final response = await _apiService.post(
-        ApiConfig.memberBenefit,
-        data: requestData,
-      );
-
-      if (response.data['success'] == true) {
-        setState(() {
-          _isMemberEnabled = false;
-          _isDiscountEnabled = false;
-          _isFullReductionEnabled = false;
-          _isFreeGiftEnabled = false;
-          _isEditing = false;
-        });
-
-        Fluttertoast.showToast(
-          msg: '已取消参与会员优惠',
-          backgroundColor: Colors.green,
-          textColor: Colors.white,
-        );
-      } else {
-        throw Exception(response.data['message'] ?? '取消失败');
-      }
-    } catch (e) {
-      print('❌ 取消会员优惠失败: $e');
-      Fluttertoast.showToast(
-        msg: '取消失败: $e',
-        backgroundColor: Colors.red,
-        textColor: Colors.white,
-      );
-    } finally {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  /// 显示不参与优惠确认弹窗
-  void _showNoDiscountConfirmDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Container(
-            padding: EdgeInsets.all(24.w),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFFFF8E1),
-                  Colors.white,
-                ],
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 图标
-                Container(
-                  width: 80.w,
-                  height: 80.w,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFFFF6B35).withOpacity(0.1),
-                  ),
-                  child: Icon(
-                    Icons.help_outline_rounded,
-                    size: 40.sp,
-                    color: const Color(0xFFFF6B35),
-                  ),
-                ),
-                SizedBox(height: 20.h),
-
-                // 标题
-                Text(
-                  '确认不参与优惠？',
-                  style: TextStyle(
-                    fontSize: 20.sp,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.black87,
-                  ),
-                ),
-                SizedBox(height: 12.h),
-
-                // 描述
-                Text(
-                  '您没有选择任何优惠类型，\n这意味着将不参与会员优惠活动',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    color: Colors.grey[600],
-                    height: 1.4,
-                  ),
-                ),
-                SizedBox(height: 24.h),
-
-                // 按钮
-                Row(
-                  children: [
-                    // 取消按钮
-                    Expanded(
-                      child: Container(
-                        height: 44.h,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(
-                            color: Colors.grey.withOpacity(0.3),
-                            width: 1,
-                          ),
-                        ),
-                        child: TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          style: TextButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(22),
-                            ),
-                          ),
-                          child: Text(
-                            '取消',
-                            style: TextStyle(
-                              fontSize: 16.sp,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey[700],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 12.w),
-
-                    // 确定按钮
-                    Expanded(
-                      child: Container(
-                        height: 44.h,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(22),
-                          gradient: const LinearGradient(
-                            colors: [
-                              Color(0xFFFF6B35),
-                              Color(0xFFFF8A65),
-                            ],
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFFF6B35).withOpacity(0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
-                        ),
-                        child: TextButton(
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            _disableMemberBenefit();
-                          },
-                          style: TextButton.styleFrom(
-                            backgroundColor: Colors.transparent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(22),
-                            ),
-                          ),
-                          child: Text(
-                            '确定',
-                            style: TextStyle(
-                              fontSize: 16.sp,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  /// 保存会员优惠设置
-  Future<void> _saveMemberBenefitSettings() async {
-    // 权限检查
-    if (!PermissionHelper.canEditMemberBenefit()) {
-      Fluttertoast.showToast(
-        msg: '当前为员工账号，仅可查看',
-        backgroundColor: Colors.orange,
-        textColor: Colors.white,
-      );
-      return;
-    }
-
-    // 校验：如果一个优惠都不选择，询问是否不参与优惠
-    if (_isMemberEnabled &&
-        !_isDiscountEnabled &&
-        !_isFullReductionEnabled &&
-        !_isFreeGiftEnabled) {
-      _showNoDiscountConfirmDialog();
-      return;
-    }
-
-    // 校验会员折扣（最低95折）
-    if (_isDiscountEnabled) {
-      final discountRate = double.tryParse(_discountRateController.text);
-      if (discountRate == null || discountRate < 95 || discountRate > 100) {
-        Fluttertoast.showToast(
-          msg: '折扣力度必须在95-100之间（最低95折）',
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-        );
-        return;
-      }
-    }
-
-    // 校验满减配置（满减后需达到95折要求）
-    if (_isFullReductionEnabled) {
-      final minAmount = double.tryParse(_fullReductionMinAmountController.text);
-      final discountAmount =
-          double.tryParse(_fullReductionDiscountController.text);
-
-      if (minAmount == null || minAmount <= 0) {
-        Fluttertoast.showToast(msg: '请输入有效的满减最低消费金额');
-        return;
-      }
-
-      if (discountAmount == null || discountAmount <= 0) {
-        Fluttertoast.showToast(msg: '请输入有效的满减金额');
-        return;
-      }
-
-      // 检查满减是否达到95折要求
-      final finalPrice = minAmount - discountAmount;
-      if (!_validateDiscountRate(finalPrice, minAmount)) {
-        Fluttertoast.showToast(
-          msg:
-              '满减优惠不能超过5%（满${minAmount.toInt()}最多减${(minAmount * 0.05).toInt()}）',
-          backgroundColor: Colors.red,
-          textColor: Colors.white,
-        );
-        return;
-      }
-    }
-
-    // 校验赠送配置
-    if (_isFreeGiftEnabled) {
-      final minAmount = double.tryParse(_freeGiftMinAmountController.text);
-      final giftName = _freeGiftNameController.text.trim();
-
-      if (minAmount == null || minAmount <= 0) {
-        Fluttertoast.showToast(msg: '请输入有效的赠送最低消费金额');
-        return;
-      }
-
-      if (giftName.isEmpty) {
-        Fluttertoast.showToast(msg: '请填写赠送物品名称');
-        return;
-      }
-    }
-
-    try {
-      setState(() => _isLoading = true);
-
-      final benefitTypes = <String>[];
-      if (_isDiscountEnabled) benefitTypes.add('discount');
-      if (_isFullReductionEnabled) benefitTypes.add('full_reduction');
-      if (_isFreeGiftEnabled) benefitTypes.add('free_gift');
-
-      final requestData = {
-        'restaurant_id': widget.restaurantId,
-        'is_member_enabled': _isMemberEnabled,
-        'benefit_types': benefitTypes,
-        'discount_rate':
-            _isDiscountEnabled ? int.parse(_discountRateController.text) : 95,
-        'full_reduction_config': _isFullReductionEnabled
-            ? {
-                'min_amount':
-                    double.parse(_fullReductionMinAmountController.text),
-                'discount_amount':
-                    double.parse(_fullReductionDiscountController.text),
-              }
-            : null,
-        'free_gift_config': _isFreeGiftEnabled
-            ? {
-                'min_amount': double.parse(_freeGiftMinAmountController.text),
-                'gift_name': _freeGiftNameController.text.trim(),
-              }
-            : null,
-      };
-
-      final response = await _apiService.post(
-        ApiConfig.memberBenefit,
-        data: requestData,
-      );
-
-      if (response.data['success'] == true) {
-        setState(() {
-          _isMemberEnabled = true;
-          _isEditing = false; // 保存成功后退出编辑状态
-        });
-
-        Fluttertoast.showToast(
-          msg: '会员优惠设置已保存',
-          backgroundColor: Colors.green,
-          textColor: Colors.white,
-        );
-        // 不再直接返回，而是停留在页面上
-      } else {
-        throw Exception(response.data['message'] ?? '保存失败');
-      }
-    } catch (e) {
-      print('❌ 保存会员优惠设置失败: $e');
-      Fluttertoast.showToast(
-        msg: '保存失败: $e',
-        backgroundColor: Colors.red,
-        textColor: Colors.white,
-      );
-    } finally {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFFFFF8E1), // 浅黄色
-            Colors.white, // 白色
-          ],
-          stops: [0.0, 1],
-        ),
-      ),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          elevation: 0,
-          backgroundColor: const Color(0xFFFFF8E1), // 浅黄色背景
-          foregroundColor: Colors.black87,
-          title: Text(
-            '会员优惠',
-            style: TextStyle(
-              fontSize: 18.sp,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
-          ),
-          centerTitle: true,
-        ),
-        body: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                children: [
-                  // 主要内容区域
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // _buildHeaderSection(),
-                          _buildCoreAdvantages(),
-                          if (_isMemberEnabled) ...[
-                            _buildBenefitConfiguration(),
-                          ] else ...[
-                            _buildIntroductionSection(),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  // 固定在底部的保存按钮
-                  _buildBottomActionButton(),
-                ],
-              ),
-      ),
-    );
-  }
-
-  /// 构建空规则警告提示
-  Widget _buildEmptyRulesWarning() {
-    // 检查是否有任何规则被启用
-    bool hasActiveRules =
-        _isDiscountEnabled || _isFullReductionEnabled || _isFreeGiftEnabled;
-
-    if (hasActiveRules) {
-      return const SizedBox.shrink(); // 如果有规则，不显示警告
-    }
-
-    return Container(
-      padding: EdgeInsets.all(20.w),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFF8E1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-            color: const Color(0xFFFFB74D).withOpacity(0.3), width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFFF8F00).withOpacity(0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.warning_amber_rounded,
-            color: const Color(0xFFFF8F00),
-            size: 24.sp,
-          ),
-          SizedBox(width: 12.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '⚠️ 当前未配置任何会员优惠规则',
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFE65100),
-                  ),
-                ),
-                SizedBox(height: 4.h),
-                Text(
-                  '开启后需至少设置 1 种优惠类型，才会对用户生效',
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    color: const Color(0xFFEF6C00),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建顶部标题区域
-  Widget _buildHeaderSection() {
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.fromLTRB(24.w, 32.h, 24.w, 24.h),
-      decoration: BoxDecoration(
-        color: Colors.white,
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '会员优惠系统',
-                  style: TextStyle(
-                    fontSize: 24.sp,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.black87,
-                  ),
-                ),
-                SizedBox(height: 8.h),
-                Text(
-                  '为会员用户提供专属优惠，提升客户粘性',
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    color: Colors.grey[600],
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFFFC107), Color(0xFFFF9800)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFFFFC107).withOpacity(0.3),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.star_rounded,
-                  size: 16.sp,
-                  color: Colors.white,
-                ),
-                SizedBox(width: 4.w),
-                Text(
-                  '优惠',
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建核心优势区域
-  Widget _buildCoreAdvantages() {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 24.w),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '核心优势',
-            style: TextStyle(
-              fontSize: 18.sp,
-              fontWeight: FontWeight.w700,
-              color: Colors.black87,
-            ),
-          ),
-          SizedBox(height: 16.h),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: EdgeInsets.all(20.w),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        const Color(0xFFFF6B35).withOpacity(0.1),
-                        const Color(0xFFFF8A65).withOpacity(0.05),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFFFF6B35).withOpacity(0.2),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '吸引进店',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
-                        '营造优惠专属的氛围',
-                        style: TextStyle(
-                          fontSize: 12.sp,
-                          color: Colors.grey[600],
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Container(
-                  padding: EdgeInsets.all(20.w),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        const Color(0xFFFF6B35).withOpacity(0.1),
-                        const Color(0xFFFF8A65).withOpacity(0.05),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFFFF6B35).withOpacity(0.2),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '提升客单',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
-                        '让用户下单买得更多',
-                        style: TextStyle(
-                          fontSize: 12.sp,
-                          color: Colors.grey[600],
-                          height: 1.3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 24.h),
-        ],
-      ),
-    );
-  }
-
-  /// 构建优惠配置区域
-  Widget _buildBenefitConfiguration() {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 24.w),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '优惠配置',
-            style: TextStyle(
-              fontSize: 18.sp,
-              fontWeight: FontWeight.w700,
-              color: Colors.black87,
-            ),
-          ),
-          SizedBox(height: 16.h),
-          _buildEmptyRulesWarning(),
-          SizedBox(height: 16.h),
-          _buildBenefitConfigCard(), // 新的整体卡片
-          SizedBox(height: 32.h),
-        ],
-      ),
-    );
-  }
-
-  /// 构建优惠配置整体卡片
-  Widget _buildBenefitConfigCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 20,
-            offset: const Offset(0, 4),
-            spreadRadius: 0,
-          ),
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-            spreadRadius: 0,
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          _buildBenefitItem(
-            icon: Icons.percent_rounded,
-            title: '会员折扣',
-            subtitle: '为会员用户提供专属折扣',
-            isEnabled: _isDiscountEnabled,
-            onTap: () => _handleBenefitToggle('discount'),
-            contentBuilder: () => _buildDiscountContent(),
-          ),
-          _buildDivider(),
-          _buildBenefitItem(
-            icon: Icons.money_off_rounded,
-            title: '满减优惠',
-            subtitle: '满足条件可减免相应金额',
-            isEnabled: _isFullReductionEnabled,
-            onTap: () => _handleBenefitToggle('fullReduction'),
-            contentBuilder: () => _buildFullReductionContent(),
-          ),
-          _buildDivider(),
-          _buildBenefitItem(
-            icon: Icons.card_giftcard_rounded,
-            title: '自选赠送',
-            subtitle: '满足条件赠送指定礼品',
-            isEnabled: _isFreeGiftEnabled,
-            onTap: () => _handleBenefitToggle('freeGift'),
-            contentBuilder: () => _buildFreeGiftContent(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 切换优惠项状态
-  void _toggleBenefit(String type) {
-    final canEdit = PermissionHelper.canEditMemberBenefit();
-    if (!canEdit) return;
-
-    setState(() {
-      switch (type) {
-        case 'discount':
-          _isDiscountEnabled = !_isDiscountEnabled;
-          break;
-        case 'fullReduction':
-          _isFullReductionEnabled = !_isFullReductionEnabled;
-          break;
-        case 'freeGift':
-          _isFreeGiftEnabled = !_isFreeGiftEnabled;
-          break;
-      }
-    });
-  }
-
-  /// 构建优惠项
-  Widget _buildBenefitItem({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool isEnabled,
-    required VoidCallback onTap,
-    required Widget Function() contentBuilder,
-  }) {
-    return Column(
-      children: [
-        InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: EdgeInsets.all(20.w),
-            child: Row(
-              children: [
-                Container(
-                  width: 48.w,
-                  height: 48.w,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: isEnabled
-                        ? const LinearGradient(
-                            colors: [Color(0xFFFF6B35), Color(0xFFFF8A65)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          )
-                        : LinearGradient(
-                            colors: [
-                              Colors.grey.withOpacity(0.3),
-                              Colors.grey.withOpacity(0.2)
-                            ],
-                          ),
-                    boxShadow: isEnabled
-                        ? [
-                            BoxShadow(
-                              color: const Color(0xFFFF6B35).withOpacity(0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Icon(
-                    icon,
-                    size: 24.sp,
-                    color: isEnabled ? Colors.white : Colors.grey[400],
-                  ),
-                ),
-                SizedBox(width: 16.w),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      SizedBox(height: 2.h),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: 12.sp,
-                          color: Colors.grey[600],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 明显的开关按钮
-                    GestureDetector(
-                      onTap: !_isEditing
-                          ? () {
-                              Fluttertoast.showToast(
-                                msg: '编辑模式才可以修改',
-                                backgroundColor: Colors.orange,
-                                textColor: Colors.white,
-                              );
-                            }
-                          : null,
-                      child: Switch(
-                        value: isEnabled,
-                        onChanged: _isEditing ? (value) => onTap() : null,
-                        activeColor: const Color(0xFFFF6B35),
-                        inactiveThumbColor: Colors.grey[400],
-                        activeTrackColor:
-                            const Color(0xFFFF6B35).withOpacity(0.3),
-                        inactiveTrackColor: Colors.grey.withOpacity(0.3),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    ),
-                    SizedBox(width: 8.w),
-                    AnimatedRotation(
-                      duration: const Duration(milliseconds: 200),
-                      turns: isEnabled ? 0.25 : 0,
-                      child: Icon(
-                        Icons.chevron_right,
-                        color: Colors.grey[400],
-                        size: 20.sp,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeInOut,
-          height: isEnabled ? null : 0,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 200),
-            opacity: isEnabled ? 1.0 : 0.0,
-            child: isEnabled
-                ? Container(
-                    padding: EdgeInsets.fromLTRB(20.w, 0, 20.w, 20.w),
-                    child: contentBuilder(),
-                  )
-                : const SizedBox(),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// 构建分隔线
-  Widget _buildDivider() {
-    return Container(
-      margin: EdgeInsets.symmetric(horizontal: 20.w),
-      height: 1,
-      color: Colors.grey.withOpacity(0.1),
-    );
-  }
-
-  /// 构建折扣内容
-  Widget _buildDiscountContent() {
-    final canEdit = PermissionHelper.canEditMemberBenefit();
-
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFAFAFA),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.withOpacity(0.1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                '折扣力度：',
-                style: TextStyle(
-                  fontSize: 14.sp,
-                  color: Colors.grey[600],
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              SizedBox(width: 12.w),
-              Container(
-                width: 80.w,
-                height: 40.h,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.withOpacity(0.3)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: TextField(
-                  controller: _discountRateController,
-                  enabled: canEdit && _isEditing,
-                  textAlign: TextAlign.center,
-                  keyboardType: TextInputType.number,
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFFF6B35),
-                  ),
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    suffixText: '折',
-                    suffixStyle: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.grey[600],
-                    ),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 8.w),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 12.h),
-          Container(
-            padding: EdgeInsets.all(10.w),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  size: 16.sp,
-                  color: const Color(0xFFFF8A65),
-                ),
-                SizedBox(width: 8.w),
-                Expanded(
-                  child: Text(
-                    '系统审核：折扣力度最低95折，超过限制将审核不通过',
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: const Color(0xFFFF8A65),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建满减内容
-  Widget _buildFullReductionContent() {
-    final canEdit = PermissionHelper.canEditMemberBenefit();
-
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFAFAFA),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.withOpacity(0.1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 添加计算提示
-          Container(
-            padding: EdgeInsets.symmetric(vertical: 8.h, horizontal: 12.w),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF0F8FF),
-              borderRadius: BorderRadius.circular(8),
-              border:
-                  Border.all(color: const Color(0xFFFF6B35).withOpacity(0.2)),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '输入满减金额，自动计算建议减免额度',
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    color: const Color(0xFFFF6B35),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: 12.h),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '满',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  color: Colors.grey[700],
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              SizedBox(width: 8.w),
-              Container(
-                width: 70.w,
-                height: 40.h,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.withOpacity(0.3)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: TextField(
-                  controller: _fullReductionMinAmountController,
-                  enabled: canEdit && _isEditing,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFFF6B35),
-                  ),
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: '100',
-                    hintStyle: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.grey[400],
-                    ),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 4.w),
-                  ),
-                ),
-              ),
-              SizedBox(width: 8.w),
-              Text(
-                '减',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  color: Colors.grey[700],
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              SizedBox(width: 8.w),
-              Container(
-                width: 70.w,
-                height: 40.h,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.withOpacity(0.3)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: TextField(
-                  controller: _fullReductionDiscountController,
-                  enabled: canEdit && _isEditing,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFFF6B35),
-                  ),
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: _getDynamicDiscountHint(),
-                    hintStyle: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.grey[400],
-                    ),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 4.w),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 12.h),
-          Container(
-            padding: EdgeInsets.all(10.w),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  size: 16.sp,
-                  color: const Color(0xFFFF8A65),
-                ),
-                SizedBox(width: 8.w),
-                Expanded(
-                  child: Text(
-                    _getFullReductionHint(),
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: const Color(0xFFFF8A65),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建自选赠送内容
-  Widget _buildFreeGiftContent() {
-    final canEdit = PermissionHelper.canEditMemberBenefit();
-
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFAFAFA),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.withOpacity(0.1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '满',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  color: Colors.grey[700],
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              SizedBox(width: 8.w),
-              Container(
-                width: 70.w,
-                height: 40.h,
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.withOpacity(0.3)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: TextField(
-                  controller: _freeGiftMinAmountController,
-                  enabled: canEdit && _isEditing,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFFF6B35),
-                  ),
-                  decoration: InputDecoration(
-                    border: InputBorder.none,
-                    hintText: '100',
-                    hintStyle: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.grey[400],
-                    ),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 4.w),
-                  ),
-                ),
-              ),
-              SizedBox(width: 8.w),
-              Text(
-                '赠送',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  color: Colors.grey[700],
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 16.h),
-          Text(
-            '赠送物品名称：',
-            style: TextStyle(
-              fontSize: 14.sp,
-              color: Colors.grey[600],
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          SizedBox(height: 8.h),
-          Container(
-            width: double.infinity,
-            height: 40.h,
-            decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey.withOpacity(0.3)),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: TextField(
-              controller: _freeGiftNameController,
-              enabled: canEdit && _isEditing,
-              style: TextStyle(
-                fontSize: 14.sp,
-                fontWeight: FontWeight.w500,
-                color: Colors.black87,
-              ),
-              decoration: InputDecoration(
-                border: InputBorder.none,
-                hintText: '如：小礼品、饮料、甜品等',
-                hintStyle: TextStyle(
-                  fontSize: 14.sp,
-                  color: Colors.grey[400],
-                ),
-                contentPadding: EdgeInsets.symmetric(horizontal: 12.w),
-              ),
-            ),
-          ),
-          SizedBox(height: 12.h),
-          Container(
-            padding: EdgeInsets.all(10.w),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFF3E0),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.info_outline,
-                  size: 16.sp,
-                  color: const Color(0xFFFF8A65),
-                ),
-                SizedBox(width: 8.w),
-                Expanded(
-                  child: Text(
-                    '商家自由填写赠送物品，系统仅做内容审核',
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: const Color(0xFFFF8A65),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建介绍区域
-  Widget _buildIntroductionSection() {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 24.w),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '优惠介绍',
-            style: TextStyle(
-              fontSize: 18.sp,
-              fontWeight: FontWeight.w700,
-              color: Colors.black87,
-            ),
-          ),
-          SizedBox(height: 16.h),
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.all(20.w),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: Colors.white,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '会员优惠系统可以让您的店铺更具吸引力，提高用户的购买频率和客单价。通过设置多种优惠类型，满足不同用户的需求。',
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    color: Colors.grey[700],
-                    height: 1.6,
-                  ),
-                ),
-                SizedBox(height: 16.h),
-                Text(
-                  '支持的优惠类型：',
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-                SizedBox(height: 8.h),
-                Text(
-                  '第一类：会员折扣，直接享受打折优惠，适用于普通会员。\n\n第二类：满减优惠，购买满一定金额可以减免相应费用，适合提升客单价。\n\n第三类：自选赠送，购买满一定金额可以获得指定礼品，增加用户体验。',
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: Colors.grey[600],
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: 32.h),
-        ],
-      ),
-    );
-  }
-
-  /// 构建会员优惠开关卡片（旧版本，不再使用）
-  Widget _buildMemberToggleCard() {
-    final canEdit = PermissionHelper.canEditMemberBenefit();
-
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(24.w),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: Colors.grey.withOpacity(0.08),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-            spreadRadius: 0,
-          ),
-          BoxShadow(
-            color: Colors.black.withOpacity(0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-            spreadRadius: 0,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!canEdit) ...[
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-              decoration: BoxDecoration(
-                color: Colors.grey.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: Colors.grey[600],
-                    size: 16.sp,
-                  ),
-                  SizedBox(width: 6.w),
-                  Text(
-                    '当前为员工账号，仅可查看',
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 16.h),
-          ],
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '是否开启会员优惠',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
-                ),
-              ),
-              Switch(
-                value: _isMemberEnabled,
-                onChanged: canEdit
-                    ? (value) {
-                        setState(() {
-                          _isMemberEnabled = value;
-                        });
-                      }
-                    : null,
-                activeColor: const Color(0xFFFF6B35),
-                inactiveThumbColor: canEdit ? null : Colors.grey,
-                inactiveTrackColor:
-                    canEdit ? null : Colors.grey.withOpacity(0.3),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 构建优惠类型选择卡片（旧版本，不再使用）
-  Widget _buildBenefitTypesCard() {
-    return Container();
-  }
-
-  /// 构建会员折扣卡片
-  Widget _buildDiscountCard() {
-    final canEdit = PermissionHelper.canEditMemberBenefit();
-
-    return Container(
-      padding: EdgeInsets.all(24.w),
-      decoration: BoxDecoration(
-        gradient: _isDiscountEnabled
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  const Color(0xFFFF6B35).withOpacity(0.12),
-                  const Color(0xFFFF6B35).withOpacity(0.06),
-                ],
-              )
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  const Color(0xFFF8F9FA),
-                  const Color(0xFFF2F3F5),
-                ],
-              ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: _isDiscountEnabled
-              ? const Color(0xFFFF6B35).withOpacity(0.3)
-              : Colors.grey.withOpacity(0.15),
-          width: _isDiscountEnabled ? 2 : 1,
-        ),
-        boxShadow: _isDiscountEnabled
-            ? [
-                BoxShadow(
-                  color: const Color(0xFFFF6B35).withOpacity(0.15),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                  spreadRadius: 0,
-                ),
-                BoxShadow(
-                  color: const Color(0xFFFF6B35).withOpacity(0.08),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48.w,
-                height: 48.w,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: _isDiscountEnabled
-                      ? const LinearGradient(
-                          colors: [Color(0xFFFF6B35), Color(0xFFFF8A65)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : LinearGradient(
-                          colors: [
-                            Colors.grey.withOpacity(0.3),
-                            Colors.grey.withOpacity(0.2)
-                          ],
-                        ),
-                  boxShadow: _isDiscountEnabled
-                      ? [
-                          BoxShadow(
-                            color: const Color(0xFFFF6B35).withOpacity(0.3),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Icon(
-                  _isDiscountEnabled
-                      ? Icons.percent_rounded
-                      : Icons.percent_outlined,
-                  size: 24.sp,
-                  color: _isDiscountEnabled ? Colors.white : Colors.grey[400],
-                ),
-              ),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '会员折扣',
-                      style: TextStyle(
-                        fontSize: 16.sp,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Text(
-                      '为会员用户提供专属折扣',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey[600],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Switch(
-                value: _isDiscountEnabled,
-                onChanged: canEdit
-                    ? (value) {
-                        setState(() {
-                          _isDiscountEnabled = value;
-                        });
-                      }
-                    : null,
-                activeColor: const Color(0xFFFF6B35),
-                inactiveThumbColor: canEdit ? null : Colors.grey,
-                inactiveTrackColor:
-                    canEdit ? null : Colors.grey.withOpacity(0.3),
-              ),
-            ],
-          ),
-          if (_isDiscountEnabled) ...[
-            SizedBox(height: 20.h),
-            Container(
-              padding: EdgeInsets.all(16.w),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.withOpacity(0.1)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        '折扣力度：',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          color: Colors.grey[600],
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(width: 12.w),
-                      Container(
-                        width: 80.w,
-                        height: 40.h,
-                        decoration: BoxDecoration(
-                          border:
-                              Border.all(color: Colors.grey.withOpacity(0.3)),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: TextField(
-                          controller: _discountRateController,
-                          enabled: canEdit && _isEditing,
-                          textAlign: TextAlign.center,
-                          keyboardType: TextInputType.number,
-                          style: TextStyle(
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFFF6B35),
-                          ),
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            suffixText: '折',
-                            suffixStyle: TextStyle(
-                              fontSize: 14.sp,
-                              color: Colors.grey[600],
-                            ),
-                            contentPadding:
-                                EdgeInsets.symmetric(horizontal: 8.w),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 12.h),
-                  Container(
-                    padding: EdgeInsets.all(10.w),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3E0),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 16.sp,
-                          color: const Color(0xFFFF8A65),
-                        ),
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: Text(
-                            '系统审核：折扣力度最低95折，超过限制将审核不通过',
-                            style: TextStyle(
-                              fontSize: 12.sp,
-                              color: const Color(0xFFFF8A65),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// 构建满减优惠卡片
-  Widget _buildFullReductionCard() {
-    final canEdit = PermissionHelper.canEditMemberBenefit();
-
-    return Container(
-      padding: EdgeInsets.all(24.w),
-      decoration: BoxDecoration(
-        gradient: _isFullReductionEnabled
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  const Color(0xFFFF6B35).withOpacity(0.12),
-                  const Color(0xFFFF6B35).withOpacity(0.06),
-                ],
-              )
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  const Color(0xFFF8F9FA),
-                  const Color(0xFFF2F3F5),
-                ],
-              ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: _isFullReductionEnabled
-              ? const Color(0xFFFF6B35).withOpacity(0.3)
-              : Colors.grey.withOpacity(0.15),
-          width: _isFullReductionEnabled ? 2 : 1,
-        ),
-        boxShadow: _isFullReductionEnabled
-            ? [
-                BoxShadow(
-                  color: const Color(0xFFFF6B35).withOpacity(0.15),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                  spreadRadius: 0,
-                ),
-                BoxShadow(
-                  color: const Color(0xFFFF6B35).withOpacity(0.08),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48.w,
-                height: 48.w,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: _isFullReductionEnabled
-                      ? const LinearGradient(
-                          colors: [Color(0xFFFF6B35), Color(0xFFFF8A65)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : LinearGradient(
-                          colors: [
-                            Colors.grey.withOpacity(0.3),
-                            Colors.grey.withOpacity(0.2)
-                          ],
-                        ),
-                  boxShadow: _isFullReductionEnabled
-                      ? [
-                          BoxShadow(
-                            color: const Color(0xFFFF6B35).withOpacity(0.3),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Icon(
-                  _isFullReductionEnabled
-                      ? Icons.money_off_rounded
-                      : Icons.money_off_outlined,
-                  size: 24.sp,
-                  color:
-                      _isFullReductionEnabled ? Colors.white : Colors.grey[400],
-                ),
-              ),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '满减优惠',
-                      style: TextStyle(
-                        fontSize: 16.sp,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Text(
-                      '满足条件可减免相应金额',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey[600],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Switch(
-                value: _isFullReductionEnabled,
-                onChanged: canEdit
-                    ? (value) {
-                        setState(() {
-                          _isFullReductionEnabled = value;
-                        });
-                      }
-                    : null,
-                activeColor: const Color(0xFFFF6B35),
-                inactiveThumbColor: canEdit ? null : Colors.grey,
-                inactiveTrackColor:
-                    canEdit ? null : Colors.grey.withOpacity(0.3),
-              ),
-            ],
-          ),
-          if (_isFullReductionEnabled) ...[
-            SizedBox(height: 20.h),
-            Container(
-              padding: EdgeInsets.all(16.w),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.withOpacity(0.1)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '满',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          color: Colors.grey[700],
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      Container(
-                        width: 70.w,
-                        height: 40.h,
-                        decoration: BoxDecoration(
-                          border:
-                              Border.all(color: Colors.grey.withOpacity(0.3)),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: TextField(
-                          controller: _fullReductionMinAmountController,
-                          enabled: canEdit && _isEditing,
-                          keyboardType: TextInputType.number,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFFF6B35),
-                          ),
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            hintText: '100',
-                            hintStyle: TextStyle(
-                              fontSize: 14.sp,
-                              color: Colors.grey[400],
-                            ),
-                            contentPadding:
-                                EdgeInsets.symmetric(horizontal: 4.w),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      Text(
-                        '减',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          color: Colors.grey[700],
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      Container(
-                        width: 70.w,
-                        height: 40.h,
-                        decoration: BoxDecoration(
-                          border:
-                              Border.all(color: Colors.grey.withOpacity(0.3)),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: TextField(
-                          controller: _fullReductionDiscountController,
-                          enabled: canEdit && _isEditing,
-                          keyboardType: TextInputType.number,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFFF6B35),
-                          ),
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            hintText: '5',
-                            hintStyle: TextStyle(
-                              fontSize: 14.sp,
-                              color: Colors.grey[400],
-                            ),
-                            contentPadding:
-                                EdgeInsets.symmetric(horizontal: 4.w),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 12.h),
-                  Container(
-                    padding: EdgeInsets.all(10.w),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3E0),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 16.sp,
-                          color: const Color(0xFFFF8A65),
-                        ),
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: Text(
-                            _getFullReductionHint(),
-                            style: TextStyle(
-                              fontSize: 12.sp,
-                              color: const Color(0xFFFF8A65),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// 构建自选赠送卡片
-  Widget _buildFreeGiftCard() {
-    final canEdit = PermissionHelper.canEditMemberBenefit();
-
-    return Container(
-      padding: EdgeInsets.all(24.w),
-      decoration: BoxDecoration(
-        gradient: _isFreeGiftEnabled
-            ? LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  const Color(0xFFFF6B35).withOpacity(0.12),
-                  const Color(0xFFFF6B35).withOpacity(0.06),
-                ],
-              )
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  const Color(0xFFF8F9FA),
-                  const Color(0xFFF2F3F5),
-                ],
-              ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: _isFreeGiftEnabled
-              ? const Color(0xFFFF6B35).withOpacity(0.3)
-              : Colors.grey.withOpacity(0.15),
-          width: _isFreeGiftEnabled ? 2 : 1,
-        ),
-        boxShadow: _isFreeGiftEnabled
-            ? [
-                BoxShadow(
-                  color: const Color(0xFFFF6B35).withOpacity(0.15),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                  spreadRadius: 0,
-                ),
-                BoxShadow(
-                  color: const Color(0xFFFF6B35).withOpacity(0.08),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ]
-            : [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.03),
-                  blurRadius: 12,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48.w,
-                height: 48.w,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: _isFreeGiftEnabled
-                      ? const LinearGradient(
-                          colors: [Color(0xFFFF6B35), Color(0xFFFF8A65)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : LinearGradient(
-                          colors: [
-                            Colors.grey.withOpacity(0.3),
-                            Colors.grey.withOpacity(0.2)
-                          ],
-                        ),
-                  boxShadow: _isFreeGiftEnabled
-                      ? [
-                          BoxShadow(
-                            color: const Color(0xFFFF6B35).withOpacity(0.3),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ]
-                      : null,
-                ),
-                child: Icon(
-                  _isFreeGiftEnabled
-                      ? Icons.card_giftcard_rounded
-                      : Icons.card_giftcard_outlined,
-                  size: 24.sp,
-                  color: _isFreeGiftEnabled ? Colors.white : Colors.grey[400],
-                ),
-              ),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '自选赠送',
-                      style: TextStyle(
-                        fontSize: 16.sp,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    SizedBox(height: 2.h),
-                    Text(
-                      '满足条件赠送指定礼品',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.grey[600],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Switch(
-                value: _isFreeGiftEnabled,
-                onChanged: canEdit
-                    ? (value) {
-                        setState(() {
-                          _isFreeGiftEnabled = value;
-                        });
-                      }
-                    : null,
-                activeColor: const Color(0xFFFF6B35),
-                inactiveThumbColor: canEdit ? null : Colors.grey,
-                inactiveTrackColor:
-                    canEdit ? null : Colors.grey.withOpacity(0.3),
-              ),
-            ],
-          ),
-          if (_isFreeGiftEnabled) ...[
-            SizedBox(height: 20.h),
-            Container(
-              padding: EdgeInsets.all(16.w),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.withOpacity(0.1)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '满',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          color: Colors.grey[700],
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      Container(
-                        width: 70.w,
-                        height: 40.h,
-                        decoration: BoxDecoration(
-                          border:
-                              Border.all(color: Colors.grey.withOpacity(0.3)),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: TextField(
-                          controller: _freeGiftMinAmountController,
-                          enabled: canEdit && _isEditing,
-                          keyboardType: TextInputType.number,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14.sp,
-                            fontWeight: FontWeight.w600,
-                            color: const Color(0xFFFF6B35),
-                          ),
-                          decoration: InputDecoration(
-                            border: InputBorder.none,
-                            hintText: '100',
-                            hintStyle: TextStyle(
-                              fontSize: 14.sp,
-                              color: Colors.grey[400],
-                            ),
-                            contentPadding:
-                                EdgeInsets.symmetric(horizontal: 4.w),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      Text(
-                        '赠送',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          color: Colors.grey[700],
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 16.h),
-                  Text(
-                    '赠送物品名称：',
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.grey[600],
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  SizedBox(height: 8.h),
-                  Container(
-                    width: double.infinity,
-                    height: 40.h,
-                    decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.withOpacity(0.3)),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: TextField(
-                      controller: _freeGiftNameController,
-                      enabled: canEdit && _isEditing,
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.black87,
-                      ),
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        hintText: '如：小礼品、饮料、甜品等',
-                        hintStyle: TextStyle(
-                          fontSize: 14.sp,
-                          color: Colors.grey[400],
-                        ),
-                        contentPadding: EdgeInsets.symmetric(horizontal: 12.w),
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: 12.h),
-                  Container(
-                    padding: EdgeInsets.all(10.w),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFF3E0),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 16.sp,
-                          color: const Color(0xFFFF8A65),
-                        ),
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: Text(
-                            '商家自由填写赠送物品，系统仅做内容审核',
-                            style: TextStyle(
-                              fontSize: 12.sp,
-                              color: const Color(0xFFFF8A65),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
   }
 
   /// 构建底部操作按钮
@@ -2412,14 +245,10 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
       // 未开启会员优惠
       buttonText = '开启会员优惠';
       buttonAction = _enableMemberBenefit;
-    } else if (_isEditing) {
-      // 已开启且正在编辑
+    } else {
+      // 编辑模式下直接保存
       buttonText = '保存设置';
       buttonAction = _saveMemberBenefitSettings;
-    } else {
-      // 已开启但未在编辑
-      buttonText = '编辑优惠';
-      buttonAction = _enterEditMode;
     }
 
     return Container(
@@ -2504,5 +333,1012 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
     setState(() {
       _isMemberEnabled = true;
     });
+  }
+
+  /// 从配置中加载礼品规则
+  void _loadGiftRulesFromConfig(dynamic config) {
+    _giftRules.clear();
+
+    // 如果是新格式（多规则配置）
+    if (config is List) {
+      for (var ruleConfig in config) {
+        final rule = _createGiftRuleFromConfig(ruleConfig);
+        if (rule != null) _giftRules.add(rule);
+      }
+    } else {
+      // 兼容旧格式（单规则配置）
+      final rule = _createGiftRuleFromConfig(config);
+      if (rule != null) _giftRules.add(rule);
+    }
+
+    // 确保至少有一个规则
+    if (_giftRules.isEmpty) {
+      _giftRules.add(_createDefaultGiftRule());
+    }
+  }
+
+  /// 从配置创建单个礼品规则
+  GiftRule? _createGiftRuleFromConfig(dynamic config) {
+    if (config == null) return null;
+
+    final minAmount = config['min_amount']?.toDouble();
+    final typeString = config['type']?.toString() ?? 'fullAmount';
+    final giftNamesConfig = config['gift_names'];
+
+    // 解析规则类型
+    GiftRuleType type;
+    switch (typeString) {
+      case 'consume':
+        type = GiftRuleType.consume;
+        break;
+      case 'custom':
+        type = GiftRuleType.custom;
+        break;
+      default:
+        type = GiftRuleType.fullAmount;
+    }
+
+    // 解析物品列表
+    List<GiftItem> giftItems = [];
+    if (giftNamesConfig is List) {
+      for (var nameConfig in giftNamesConfig) {
+        final name = nameConfig.toString().trim();
+        if (name.isNotEmpty) {
+          giftItems.add(GiftItem(
+            id: DateTime.now().millisecondsSinceEpoch.toString() +
+                giftItems.length.toString(),
+            name: name,
+          ));
+        }
+      }
+    } else if (giftNamesConfig != null) {
+      // 兼容旧格式的单个gift_name
+      final name = giftNamesConfig.toString().trim();
+      if (name.isNotEmpty) {
+        giftItems.add(GiftItem(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          name: name,
+        ));
+      }
+    } else {
+      // 如果是旧格式，尝试从gift_name字段读取
+      final giftName = config['gift_name']?.toString().trim() ?? '';
+      if (giftName.isNotEmpty) {
+        giftItems.add(GiftItem(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          name: giftName,
+        ));
+      }
+    }
+
+    // 如果没有物品，添加一个空物品
+    if (giftItems.isEmpty) {
+      giftItems
+          .add(GiftItem(id: DateTime.now().millisecondsSinceEpoch.toString()));
+    }
+
+    // 自定义类型需要保存描述
+    String? description;
+    if (type == GiftRuleType.custom) {
+      description = config['description']?.toString().trim();
+    }
+
+    return GiftRule(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      type: type,
+      minAmount: minAmount,
+      giftItems: giftItems,
+      customDescription: description ?? '',
+    );
+  }
+
+  /// 创建默认的礼品规则
+  GiftRule _createDefaultGiftRule() {
+    return GiftRule(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      type: GiftRuleType.fullAmount,
+      minAmount: 100.0,
+      giftItems: [
+        GiftItem(id: DateTime.now().millisecondsSinceEpoch.toString())
+      ],
+    );
+  }
+
+  /// 添加新的礼品规则
+  void _addNewGiftRule() {
+    if (!_isEditing) {
+      Fluttertoast.showToast(msg: '请先进入编辑模式');
+      return;
+    }
+
+    setState(() {
+      _giftRules.add(_createDefaultGiftRule());
+    });
+  }
+
+  /// 为指定规则添加新物品
+  void _addGiftItem(String ruleId) {
+    if (!_isEditing) {
+      Fluttertoast.showToast(msg: '请先进入编辑模式');
+      return;
+    }
+
+    setState(() {
+      final rule = _giftRules.firstWhere((rule) => rule.id == ruleId);
+      rule.addGiftItem();
+    });
+  }
+
+  /// 删除指定规则的物品
+  void _removeGiftItem(String ruleId, String itemId) {
+    if (!_isEditing) {
+      Fluttertoast.showToast(msg: '请先进入编辑模式');
+      return;
+    }
+
+    setState(() {
+      final rule = _giftRules.firstWhere((rule) => rule.id == ruleId);
+      rule.removeGiftItem(itemId);
+    });
+  }
+
+  /// 构建保存用的礼品配置
+  dynamic _buildGiftConfigForSave() {
+    if (_giftRules.isEmpty) return null;
+
+    // 新格式：保存所有规则
+    List<Map<String, dynamic>> rulesConfig = [];
+
+    for (final rule in _giftRules) {
+      final giftNames = rule.getGiftNames();
+      if (giftNames.isEmpty) continue; // 跳过没有物品的规则
+
+      String typeString;
+      switch (rule.type) {
+        case GiftRuleType.consume:
+          typeString = 'consume';
+          break;
+        case GiftRuleType.custom:
+          typeString = 'custom';
+          break;
+        default:
+          typeString = 'fullAmount';
+      }
+
+      final ruleConfig = {
+        'type': typeString,
+        'gift_names': giftNames,
+      };
+
+      // 只有满金额类型才需要保存最低金额
+      if (rule.type == GiftRuleType.fullAmount) {
+        final minAmount =
+            double.tryParse(rule.minAmountController.text) ?? 100.0;
+        ruleConfig['min_amount'] = minAmount;
+      }
+
+      // 自定义类型需要保存描述
+      if (rule.type == GiftRuleType.custom) {
+        final description = rule.customDescriptionController.text.trim();
+        if (description.isNotEmpty) {
+          ruleConfig['description'] = description;
+        }
+      }
+
+      rulesConfig.add(ruleConfig);
+    }
+
+    if (rulesConfig.isEmpty) return null;
+
+    // 为保持向后兼容，如果只有一个满金额规则且只有一个物品，使用旧格式
+    if (rulesConfig.length == 1) {
+      final rule = rulesConfig.first;
+      if (rule['type'] == 'fullAmount' && rule['gift_names'].length == 1) {
+        return {
+          'min_amount': rule['min_amount'],
+          'gift_name': rule['gift_names'][0],
+        };
+      }
+    }
+
+    // 否则使用新格式
+    return rulesConfig;
+  }
+
+  /// 删除礼品规则
+  void _removeGiftRule(String ruleId) {
+    if (!_isEditing) {
+      Fluttertoast.showToast(
+        msg: '编辑模式才可以删除',
+        backgroundColor: Colors.orange,
+        textColor: Colors.white,
+      );
+      return;
+    }
+
+    setState(() {
+      final ruleIndex = _giftRules.indexWhere((rule) => rule.id == ruleId);
+      if (ruleIndex != -1) {
+        _giftRules[ruleIndex].dispose();
+        _giftRules.removeAt(ruleIndex);
+      }
+    });
+  }
+
+  /// 更新礼品规则类型
+  void _updateGiftRuleType(String ruleId, GiftRuleType newType) {
+    if (!_isEditing) return;
+
+    setState(() {
+      final rule = _giftRules.firstWhere((rule) => rule.id == ruleId);
+      rule.type = newType;
+      rule.isDropdownExpanded = false; // 选择后收起下拉
+
+      // 根据类型重置相关数据
+      if (newType == GiftRuleType.consume) {
+        rule.minAmount = null;
+        rule.minAmountController.clear();
+      }
+    });
+  }
+
+  /// 切换下拉展开状态
+  void _toggleDropdown(String ruleId) {
+    if (!_isEditing) return;
+
+    setState(() {
+      final rule = _giftRules.firstWhere((rule) => rule.id == ruleId);
+      // 先关闭所有其他下拉
+      for (var otherRule in _giftRules) {
+        if (otherRule.id != ruleId) {
+          otherRule.isDropdownExpanded = false;
+        }
+      }
+      // 切换当前下拉状态
+      rule.isDropdownExpanded = !rule.isDropdownExpanded;
+    });
+  }
+
+  /// 更新满减提示
+  void _updateFullReductionHint() {
+    // 可以在这里添加动态提示逻辑
+  }
+
+  /// 自动计算折扣金额
+  void _autoCalculateDiscount() {
+    final minAmount =
+        double.tryParse(_fullReductionMinAmountController.text) ?? 0;
+    if (minAmount > 0) {
+      // 自动设置为最低金额的5%作为减免金额
+      final discount = (minAmount * 0.05).round();
+      if (_fullReductionDiscountController.text.isEmpty) {
+        _fullReductionDiscountController.text = discount.toString();
+      }
+    }
+  }
+
+  /// 保存会员优惠设置
+  Future<void> _saveMemberBenefitSettings() async {
+    try {
+      setState(() => _isLoading = true);
+
+      // 构建优惠类型列表
+      List<String> benefitTypes = [];
+      if (_isDiscountEnabled) benefitTypes.add('discount');
+      if (_isFullReductionEnabled) benefitTypes.add('full_reduction');
+      if (_isFreeGiftEnabled) benefitTypes.add('free_gift');
+
+      // 构建请求数据
+      final requestData = {
+        'restaurant_id': widget.restaurantId,
+        'is_member_enabled': _isMemberEnabled,
+        'benefit_types': benefitTypes,
+        'discount_rate': double.tryParse(_discountRateController.text) ?? 95,
+      };
+
+      // 添加满减配置
+      if (_isFullReductionEnabled) {
+        requestData['full_reduction_config'] = {
+          'min_amount':
+              double.tryParse(_fullReductionMinAmountController.text) ?? 100,
+          'discount_amount':
+              double.tryParse(_fullReductionDiscountController.text) ?? 5,
+        };
+      }
+
+      // 添加赠送配置
+      if (_isFreeGiftEnabled) {
+        final giftConfig = _buildGiftConfigForSave();
+        if (giftConfig != null) {
+          requestData['free_gift_config'] = giftConfig;
+        }
+      }
+
+      final response = await _apiService.post(
+        ApiConfig.memberBenefit,
+        data: requestData,
+      );
+
+      if (response.data['success'] == true) {
+        Fluttertoast.showToast(msg: '保存成功');
+        Navigator.pop(context, true);
+      } else {
+        Fluttertoast.showToast(msg: response.data['message'] ?? '保存失败');
+      }
+    } catch (e) {
+      print('❌ [会员优惠] 保存失败: $e');
+      Fluttertoast.showToast(msg: '保存失败，请重试');
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.grey[50],
+      appBar: AppBar(
+        title: const Text('会员优惠设置'),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 0,
+      ),
+      body: _isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: Color(0xFFFF6B35)))
+          : Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.all(16.w),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 会员优惠开关卡片
+                        _buildMemberEnableCard(),
+                        SizedBox(height: 16.h),
+
+                        // 优惠类型选择
+                        if (_isMemberEnabled) ...[
+                          _buildBenefitTypeCard(),
+                          SizedBox(height: 16.h),
+                        ],
+
+                        // 会员折扣设置
+                        if (_isMemberEnabled && _isDiscountEnabled) ...[
+                          _buildDiscountCard(),
+                          SizedBox(height: 16.h),
+                        ],
+
+                        // 满减优惠设置
+                        if (_isMemberEnabled && _isFullReductionEnabled) ...[
+                          _buildFullReductionCard(),
+                          SizedBox(height: 16.h),
+                        ],
+
+                        // 自选赠送设置
+                        if (_isMemberEnabled && _isFreeGiftEnabled) ...[
+                          _buildFreeGiftCard(),
+                          SizedBox(height: 16.h),
+                        ],
+
+                        SizedBox(height: 100.h), // 底部按钮空间
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+      bottomNavigationBar: _buildBottomActionButton(),
+    );
+  }
+
+  /// 构建会员开启状态卡片
+  Widget _buildMemberEnableCard() {
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.card_membership,
+            color: _isMemberEnabled ? const Color(0xFFFF6B35) : Colors.grey,
+            size: 24.sp,
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '会员优惠功能',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                Text(
+                  _isMemberEnabled ? '已开启会员优惠功能' : '关闭中，会员无法享受优惠',
+                  style: TextStyle(
+                    fontSize: 13.sp,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: _isMemberEnabled,
+            onChanged: (value) {
+              setState(() {
+                _isMemberEnabled = value;
+                if (!value) {
+                  // 关闭会员优惠时，同时关闭所有优惠类型
+                  _isDiscountEnabled = false;
+                  _isFullReductionEnabled = false;
+                  _isFreeGiftEnabled = false;
+                }
+              });
+            },
+            activeColor: const Color(0xFFFF6B35),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建优惠类型选择卡片
+  Widget _buildBenefitTypeCard() {
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '选择优惠类型',
+            style: TextStyle(
+              fontSize: 16.sp,
+              fontWeight: FontWeight.w600,
+              color: Colors.black87,
+            ),
+          ),
+          SizedBox(height: 16.h),
+          _buildBenefitTypeOption(
+            '会员折扣',
+            '为会员提供商品折扣优惠',
+            Icons.percent,
+            _isDiscountEnabled,
+            (value) => setState(() => _isDiscountEnabled = value),
+          ),
+          SizedBox(height: 12.h),
+          _buildBenefitTypeOption(
+            '满减优惠',
+            '消费满指定金额可享受减免',
+            Icons.local_offer,
+            _isFullReductionEnabled,
+            (value) => setState(() => _isFullReductionEnabled = value),
+          ),
+          SizedBox(height: 12.h),
+          _buildBenefitTypeOption(
+            '自选赠送',
+            '根据消费情况赠送指定商品',
+            Icons.card_giftcard,
+            _isFreeGiftEnabled,
+            (value) => setState(() => _isFreeGiftEnabled = value),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建优惠类型选项
+  Widget _buildBenefitTypeOption(
+    String title,
+    String subtitle,
+    IconData icon,
+    bool value,
+    ValueChanged<bool> onChanged,
+  ) {
+    return Container(
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color:
+            value ? const Color(0xFFFF6B35).withOpacity(0.05) : Colors.grey[50],
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(
+          color: value
+              ? const Color(0xFFFF6B35).withOpacity(0.3)
+              : Colors.grey.withOpacity(0.3),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            color: value ? const Color(0xFFFF6B35) : Colors.grey,
+            size: 20.sp,
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w600,
+                    color: value ? const Color(0xFFFF6B35) : Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 2.h),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Switch(
+            value: value,
+            onChanged: onChanged,
+            activeColor: const Color(0xFFFF6B35),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建会员折扣卡片
+  Widget _buildDiscountCard() {
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.percent, color: const Color(0xFFFF6B35), size: 20.sp),
+              SizedBox(width: 8.w),
+              Text(
+                '会员折扣设置',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black87,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 16.h),
+          Row(
+            children: [
+              Text(
+                '折扣力度：',
+                style: TextStyle(fontSize: 14.sp, color: Colors.grey[700]),
+              ),
+              SizedBox(width: 8.w),
+              SizedBox(
+                width: 80.w,
+                child: TextFormField(
+                  controller: _discountRateController,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    color: const Color(0xFFFF6B35),
+                  ),
+                  decoration: InputDecoration(
+                    suffixText: '折',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.r),
+                      borderSide: const BorderSide(color: Color(0xFFFF6B35)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.r),
+                      borderSide:
+                          const BorderSide(color: Color(0xFFFF6B35), width: 2),
+                    ),
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 8.w, vertical: 8.h),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建满减优惠卡片
+  Widget _buildFullReductionCard() {
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.local_offer,
+                  color: const Color(0xFFFF6B35), size: 20.sp),
+              SizedBox(width: 8.w),
+              Text(
+                '满减优惠设置',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black87,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 16.h),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('消费满',
+                        style: TextStyle(
+                            fontSize: 14.sp, color: Colors.grey[700])),
+                    SizedBox(height: 8.h),
+                    TextFormField(
+                      controller: _fullReductionMinAmountController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        prefixText: '¥',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8.r)),
+                        contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: 16.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('可减免',
+                        style: TextStyle(
+                            fontSize: 14.sp, color: Colors.grey[700])),
+                    SizedBox(height: 8.h),
+                    TextFormField(
+                      controller: _fullReductionDiscountController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        prefixText: '¥',
+                        border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8.r)),
+                        contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建自选赠送卡片
+  Widget _buildFreeGiftCard() {
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.card_giftcard,
+                  color: const Color(0xFFFF6B35), size: 20.sp),
+              SizedBox(width: 8.w),
+              Expanded(
+                child: Text(
+                  '自选赠送设置',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              // ElevatedButton.icon(
+              //   onPressed: _addNewGiftRule,
+              //   icon: const Icon(Icons.add, size: 16),
+              //   label: const Text('添加规则'),
+              //   style: ElevatedButton.styleFrom(
+              //     backgroundColor: const Color(0xFFFF6B35),
+              //     foregroundColor: Colors.white,
+              //     padding:
+              //         EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+              //     textStyle: TextStyle(fontSize: 12.sp),
+              //   ),
+              // ),
+            ],
+          ),
+          SizedBox(height: 16.h),
+          if (_giftRules.isEmpty)
+            Center(
+              child: Column(
+                children: [
+                  Icon(Icons.card_giftcard_outlined,
+                      size: 48.sp, color: Colors.grey[300]),
+                  SizedBox(height: 8.h),
+                  Text(
+                    '暂无赠送规则',
+                    style: TextStyle(fontSize: 14.sp, color: Colors.grey[500]),
+                  ),
+                  SizedBox(height: 8.h),
+                  TextButton(
+                    onPressed: _addNewGiftRule,
+                    child: const Text('添加第一个规则'),
+                  ),
+                ],
+              ),
+            )
+          else
+            ...(_giftRules.map((rule) => _buildGiftRuleCard(rule)).toList()),
+        ],
+      ),
+    );
+  }
+
+  /// 构建单个礼品规则卡片
+  Widget _buildGiftRuleCard(GiftRule rule) {
+    return Container(
+      margin: EdgeInsets.only(bottom: 12.h),
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: Colors.grey.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '赠送规则 ${_giftRules.indexOf(rule) + 1}',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              if (_giftRules.length > 1)
+                IconButton(
+                  onPressed: () => _removeGiftRule(rule.id),
+                  icon: Icon(Icons.delete_outline,
+                      size: 18.sp, color: Colors.red),
+                  constraints: BoxConstraints.tight(Size(24.w, 24.w)),
+                  padding: EdgeInsets.zero,
+                ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          // 规则类型选择
+          _buildGiftRuleTypeDropdown(rule),
+          SizedBox(height: 12.h),
+          // 根据规则类型显示不同的配置
+          if (rule.type == GiftRuleType.fullAmount) _buildMinAmountInput(rule),
+          if (rule.type == GiftRuleType.custom)
+            _buildCustomDescriptionInput(rule),
+          SizedBox(height: 12.h),
+          // 赠品列表
+          _buildGiftItemsList(rule),
+        ],
+      ),
+    );
+  }
+
+  /// 构建礼品规则类型下拉选择
+  Widget _buildGiftRuleTypeDropdown(GiftRule rule) {
+    final typeLabels = {
+      GiftRuleType.consume: '消费即赠送',
+      GiftRuleType.fullAmount: '消费满金额赠送',
+      GiftRuleType.custom: '自定义规则',
+    };
+
+    return InkWell(
+      onTap: () => _toggleDropdown(rule.id),
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+        decoration: BoxDecoration(
+          border: Border.all(color: Colors.grey.withOpacity(0.3)),
+          borderRadius: BorderRadius.circular(8.r),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                typeLabels[rule.type] ?? '未知规则',
+                style: TextStyle(fontSize: 14.sp),
+              ),
+            ),
+            Icon(
+              rule.isDropdownExpanded
+                  ? Icons.keyboard_arrow_up
+                  : Icons.keyboard_arrow_down,
+              size: 20.sp,
+              color: Colors.grey,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建最低金额输入
+  Widget _buildMinAmountInput(GiftRule rule) {
+    return Row(
+      children: [
+        Text('消费满', style: TextStyle(fontSize: 14.sp, color: Colors.grey[700])),
+        SizedBox(width: 8.w),
+        SizedBox(
+          width: 100.w,
+          child: TextFormField(
+            controller: rule.minAmountController,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              prefixText: '¥',
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(8.r)),
+              contentPadding:
+                  EdgeInsets.symmetric(horizontal: 8.w, vertical: 8.h),
+            ),
+          ),
+        ),
+        SizedBox(width: 8.w),
+        Text('元', style: TextStyle(fontSize: 14.sp, color: Colors.grey[700])),
+      ],
+    );
+  }
+
+  /// 构建自定义描述输入
+  Widget _buildCustomDescriptionInput(GiftRule rule) {
+    return TextFormField(
+      controller: rule.customDescriptionController,
+      maxLines: 2,
+      decoration: InputDecoration(
+        labelText: '自定义规则描述',
+        hintText: '请描述赠送规则...',
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(8.r)),
+        contentPadding: EdgeInsets.all(12.w),
+      ),
+    );
+  }
+
+  /// 构建赠品列表
+  Widget _buildGiftItemsList(GiftRule rule) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('赠送物品',
+                style: TextStyle(fontSize: 14.sp, color: Colors.grey[700])),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: () => _addGiftItem(rule.id),
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('添加物品'),
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFFF6B35),
+                textStyle: TextStyle(fontSize: 12.sp),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 8.h),
+        ...rule.giftItems
+            .map((item) => _buildGiftItemInput(rule, item))
+            .toList(),
+      ],
+    );
+  }
+
+  /// 构建单个赠品输入
+  Widget _buildGiftItemInput(GiftRule rule, GiftItem item) {
+    return Container(
+      margin: EdgeInsets.only(bottom: 8.h),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextFormField(
+              controller: item.controller,
+              decoration: InputDecoration(
+                hintText: '输入赠品名称...',
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8.r)),
+                contentPadding:
+                    EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+              ),
+              onChanged: (value) => item.updateName(value),
+            ),
+          ),
+          if (rule.giftItems.length > 1) ...[
+            SizedBox(width: 8.w),
+            IconButton(
+              onPressed: () => _removeGiftItem(rule.id, item.id),
+              icon: Icon(Icons.remove_circle_outline,
+                  size: 20.sp, color: Colors.red),
+              constraints: BoxConstraints.tight(Size(32.w, 32.w)),
+              padding: EdgeInsets.zero,
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
