@@ -12,6 +12,7 @@ import '../../widgets/skeleton_loader.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../../utils/permission_helper.dart';
+import '../../widgets/verification_dialogs.dart';
 
 class HomeTabPage extends StatefulWidget {
   final Function({int? orderTabIndex})? onSwitchToOrderTab;
@@ -759,11 +760,61 @@ class _HomeTabPageState extends State<HomeTabPage> {
         'permission': 'edit_member_benefit', // 需要会员优惠编辑权限
       },
       {
-        'icon': Icons.qr_code_scanner,
-        'label': '扫码到店',
-        'onTap': () {
-          // 跳转到扫码页面
-          Get.toNamed(AppRoutes.qrScanner);
+        'icon': Icons.verified_user,
+        'label': '到店验证',
+        'onTap': () async {
+          // 显示完整的验证+桌号选择流程
+          final result =
+              await VerificationDialogs.showVerificationAndTableFlow(context);
+          if (result != null && result.verified) {
+            try {
+              // 显示加载提示
+              Fluttertoast.showToast(
+                msg: '正在确认到店...',
+                backgroundColor: Colors.orange,
+              );
+
+              // 调用确认到店API
+              final response = await _apiService.post(
+                ApiConfig.confirmArrival,
+                data: {
+                  'verification_code': result.verificationCode,
+                  'table_name': result.selectedTable,
+                  'confirmed_by': 'merchant', // 标识是商家确认
+                },
+              );
+
+              if (response.data['success'] == true) {
+                // 到店确认成功
+                Fluttertoast.showToast(
+                  msg: result.selectedTable != null
+                      ? '到店确认成功！桌号：${result.selectedTable}'
+                      : '到店确认成功！',
+                  backgroundColor: Colors.green,
+                );
+                print(
+                    '🎉 到店确认成功 - 验证码: ${result.verificationCode}, 桌号: ${result.selectedTable}');
+
+                // 刷新数据
+                await Future.wait([
+                  _loadDailyStats(),
+                  _loadPendingOrders(),
+                ]);
+              } else {
+                // 确认失败
+                Fluttertoast.showToast(
+                  msg: response.data['message'] ?? '到店确认失败',
+                  backgroundColor: Colors.red,
+                );
+              }
+            } catch (e) {
+              print('❌ 到店确认API错误: $e');
+              Fluttertoast.showToast(
+                msg: '网络错误，请重试',
+                backgroundColor: Colors.red,
+              );
+            }
+          }
         },
         'permission': 'scan_checkin', // 需要扫码到店权限
       },
