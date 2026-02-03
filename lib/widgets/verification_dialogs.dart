@@ -568,7 +568,7 @@ class VerificationDialogs {
                         autofocus: true,
                         textAlign: TextAlign.center,
                         keyboardType: TextInputType.text,
-                        maxLength: 16, // 支持UUID格式
+                        maxLength: 6, // 限制最多6位验证码
                         style: TextStyle(
                           fontSize: 18.sp,
                           fontWeight: FontWeight.w600,

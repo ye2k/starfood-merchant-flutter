@@ -23,6 +23,7 @@ import '../pages/settings/order_settings_page.dart';
 import '../pages/settings/auto_accept_settings_page.dart';
 import '../pages/member/member_management_page.dart';
 import '../pages/member/permission_settings_page.dart';
+import '../pages/member/role_management_page.dart';
 import '../pages/activities/merchant_activities_page.dart';
 import '../pages/activities/merchant_activity_detail_page.dart';
 import '../pages/member/member_benefit_page.dart';
@@ -54,6 +55,7 @@ class AppRoutes {
   static const String autoAcceptSettings = '/settings/order/auto-accept';
   static const String memberManagement = '/member-management';
   static const String permissionSettings = '/permissionSettings';
+  static const String roleManagement = '/role-management';
   static const String merchantActivities = '/merchantActivities';
   static const String merchantActivityDetail = '/merchantActivityDetail';
   static const String memberBenefit = '/member-benefit';
@@ -156,6 +158,10 @@ class AppRoutes {
     GetPage(
       name: permissionSettings,
       page: () => const PermissionSettingsPage(),
+    ),
+    GetPage(
+      name: roleManagement,
+      page: () => const RoleManagementPage(),
     ),
     GetPage(
       name: merchantActivities,
