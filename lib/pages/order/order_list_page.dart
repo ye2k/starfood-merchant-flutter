@@ -1953,12 +1953,32 @@ class _OrderListPageState extends State<OrderListPage>
         return; // 验证失败或用户取消
       }
 
+      // 验证成功后获取订单详情
+      Map<String, dynamic>? orderDetails;
+      try {
+        final response = await ApiService().post(
+          '/api/v1/merchant/reservations/verify-arrival/',
+          data: {
+            'verification_code': verificationCode,
+            'auto_confirm': false, // 仅验证，不自动确认
+          },
+        );
+
+        if (response.statusCode == 200 && response.data['success'] == true) {
+          orderDetails = response.data['data']['order_details'];
+          print('✅ [到店确认] 获取到订单详情：$orderDetails');
+        }
+      } catch (e) {
+        print('⚠️ [到店确认] 获取订单详情失败：$e');
+      }
+
       // 第二步：桌号选择和最终确认
       final tableResult = await TableSelectionDialog.showTableSelectionDialog(
         context: context,
         restaurantType: _restaurantType,
         restaurantId: _restaurantId,
         confirmButtonText: '确认到店',
+        orderDetails: orderDetails, // 传递订单详情
       );
 
       if (tableResult != null && tableResult.confirmed) {
@@ -1973,12 +1993,22 @@ class _OrderListPageState extends State<OrderListPage>
       return;
     }
 
+    // 为立即就餐订单构建基本订单详情
+    Map<String, dynamic>? orderDetails = {
+      'order_number': order['order_id'] ?? orderId,
+      'guest_count': order['guest_count'] ?? 1,
+      'total_amount': order['total_amount'] ?? 0.0,
+      'order_note': order['note'] ?? '',
+      'dishes': [], // 立即就餐订单暂时没有菜品详情
+    };
+
     // 第二步：桌号选择和最终确认
     final tableResult = await TableSelectionDialog.showTableSelectionDialog(
       context: context,
       restaurantType: _restaurantType,
       restaurantId: _restaurantId,
       confirmButtonText: '确认到店',
+      orderDetails: orderDetails, // 传递订单详情
     );
 
     if (tableResult != null && tableResult.confirmed) {

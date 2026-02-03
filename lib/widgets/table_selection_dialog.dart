@@ -6,6 +6,229 @@ import 'dart:convert';
 
 /// 桌号选择弹窗组件
 class TableSelectionDialog {
+  /// 显示订单确认弹窗（仅显示订单信息，用于验证码验证后的确认）
+  static Future<bool?> showOrderConfirmDialog({
+    required BuildContext context,
+    required Map<String, dynamic> orderDetails,
+    String? successMessage,
+    String confirmButtonText = '确认到店',
+  }) async {
+    return showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        child: Container(
+          padding: EdgeInsets.all(24.w),
+          constraints: BoxConstraints(maxHeight: 600.h),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 成功图标
+                Container(
+                  width: 80.w,
+                  height: 80.w,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF4CAF50), Color(0xFF45A049)],
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.check,
+                    size: 40.sp,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(height: 16.h),
+
+                // 标题
+                Text(
+                  '验证成功',
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+
+                // 成功提示
+                Text(
+                  successMessage ?? '验证码验证成功！请确认订单信息',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Colors.green[600],
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // 订单详情信息卡片
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(16.w),
+                  decoration: BoxDecoration(
+                    color: Colors.blue[50],
+                    borderRadius: BorderRadius.circular(12.r),
+                    border: Border.all(color: Colors.blue[200]!, width: 1),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 标题行
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.receipt_long,
+                            size: 18.sp,
+                            color: Colors.blue[700],
+                          ),
+                          SizedBox(width: 6.w),
+                          Text(
+                            '订单详情',
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.blue[800],
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 12.h),
+
+                      // 基本信息
+                      _buildOrderInfoRow(
+                          '订单号', orderDetails['order_number'] ?? '--'),
+                      _buildOrderInfoRow(
+                          '预约日期', orderDetails['reservation_date'] ?? '--'),
+                      _buildOrderInfoRow(
+                          '预约时间', orderDetails['reservation_time'] ?? '--'),
+                      _buildOrderInfoRow(
+                          '用餐人数', '${orderDetails['guest_count'] ?? 1}人'),
+                      _buildOrderInfoRow('订单金额',
+                          '¥${orderDetails['total_amount']?.toStringAsFixed(2) ?? '0.00'}'),
+
+                      // 备注信息
+                      if (orderDetails['order_note'] != null &&
+                          orderDetails['order_note'].isNotEmpty)
+                        _buildOrderInfoRow('订单备注', orderDetails['order_note']),
+                      if (orderDetails['reservation_note'] != null &&
+                          orderDetails['reservation_note'].isNotEmpty)
+                        _buildOrderInfoRow(
+                            '预约备注', orderDetails['reservation_note']),
+
+                      // 菜品信息（可折叠）
+                      if (orderDetails['dishes'] != null &&
+                          (orderDetails['dishes'] as List).isNotEmpty) ...[
+                        SizedBox(height: 8.h),
+                        ExpansionTile(
+                          title: Text(
+                            '菜品清单 (${(orderDetails['dishes'] as List).length}道菜)',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.blue[800],
+                            ),
+                          ),
+                          initiallyExpanded: false,
+                          tilePadding: EdgeInsets.zero,
+                          childrenPadding: EdgeInsets.only(top: 8.h),
+                          children: [
+                            ...((orderDetails['dishes'] as List).map(
+                              (dish) => Padding(
+                                padding: EdgeInsets.only(bottom: 6.h),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${dish['name']} x${dish['quantity']}',
+                                        style: TextStyle(
+                                          fontSize: 13.sp,
+                                          color: Colors.grey[700],
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      '¥${(dish['price']?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                                      style: TextStyle(
+                                        fontSize: 13.sp,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.grey[700],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                SizedBox(height: 24.h),
+
+                // 底部按钮
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 12.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                        ),
+                        child: Text(
+                          '取消',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(context).pop(true),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF2196F3),
+                          padding: EdgeInsets.symmetric(vertical: 12.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                        ),
+                        child: Text(
+                          confirmButtonText,
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 显示桌号选择弹窗
   static Future<TableSelectionResult?> showTableSelectionDialog({
     required BuildContext context,
@@ -15,6 +238,8 @@ class TableSelectionDialog {
     bool showVerificationSuccess = true,
     String confirmButtonText = '确认到店',
     Color? confirmButtonColor,
+    Map<String, dynamic>? orderDetails, // 新增：订单详情数据
+    bool showTableSelection = true, // 新增：是否显示桌号选择
   }) async {
     final apiService = ApiService();
 
@@ -110,41 +335,16 @@ class TableSelectionDialog {
             ),
             child: Container(
               padding: EdgeInsets.all(24.w),
-              constraints: BoxConstraints(maxHeight: 650.h),
+              constraints: BoxConstraints(maxHeight: 750.h),
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // 顶部图标
-                    Container(
-                      width: 64.w,
-                      height: 64.w,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
-                        ),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF2196F3).withOpacity(0.3),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.person_pin_circle,
-                        size: 36.sp,
-                        color: Colors.white,
-                      ),
-                    ),
-                    SizedBox(height: 20.h),
 
                     // 标题
                     Text(
-                      '选择桌号',
+                      showTableSelection ? '选择桌号' : '订单确认',
                       style: TextStyle(
                         fontSize: 20.sp,
                         fontWeight: FontWeight.bold,
@@ -155,19 +355,157 @@ class TableSelectionDialog {
                     SizedBox(height: 8.h),
 
                     // 成功提示或自定义副标题
-                    if (showVerificationSuccess)
+                    if (showVerificationSuccess || successMessage != null)
                       Text(
-                        successMessage ?? '验证成功！请为顾客选择桌号',
+                        successMessage ??
+                            (showTableSelection ? '请为顾客选择桌号' : '验证成功！请确认订单信息'),
                         style: TextStyle(
                           fontSize: 14.sp,
-                          color: Colors.green[600],
+                          color: showTableSelection
+                              ? Colors.blue[600]
+                              : Colors.green[600],
                           fontWeight: FontWeight.w500,
                         ),
                       ),
                     SizedBox(height: 16.h),
 
-                    // 桌号选择（必填）
-                    if (seatAreas.isNotEmpty) ...[
+                    // 订单详情信息卡片
+                    if (orderDetails != null) ...[
+                      // 添加调试输出
+                      Builder(
+                        builder: (context) {
+                          print('🎯 [桌号选择弹窗] 收到订单详情: $orderDetails');
+                          print('📋 [桌号选择弹窗] 订单详情字段检查:');
+                          print(
+                              '   - order_number: ${orderDetails['order_number']}');
+                          print(
+                              '   - guest_count: ${orderDetails['guest_count']}');
+                          print(
+                              '   - total_amount: ${orderDetails['total_amount']}');
+                          print(
+                              '   - reservation_date: ${orderDetails['reservation_date']}');
+                          print(
+                              '   - reservation_time: ${orderDetails['reservation_time']}');
+                          print(
+                              '   - order_note: ${orderDetails['order_note']}');
+                          print(
+                              '   - reservation_note: ${orderDetails['reservation_note']}');
+                          print('   - dishes: ${orderDetails['dishes']}');
+                          return SizedBox.shrink(); // 不显示UI，只用于调试
+                        },
+                      ),
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.all(16.w),
+                        decoration: BoxDecoration(
+                          color: Colors.blue[50],
+                          borderRadius: BorderRadius.circular(12.r),
+                          border:
+                              Border.all(color: Colors.blue[200]!, width: 1),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // 标题行
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.receipt_long,
+                                  size: 18.sp,
+                                  color: Colors.blue[700],
+                                ),
+                                SizedBox(width: 6.w),
+                                Text(
+                                  '订单详情',
+                                  style: TextStyle(
+                                    fontSize: 16.sp,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.blue[800],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: 12.h),
+
+                            // 基本信息
+                            _buildOrderInfoRow(
+                                '订单号', orderDetails['order_number'] ?? '--'),
+                            _buildOrderInfoRow('预约日期',
+                                orderDetails['reservation_date'] ?? '--'),
+                            _buildOrderInfoRow('预约时间',
+                                orderDetails['reservation_time'] ?? '--'),
+                            _buildOrderInfoRow(
+                                '用餐人数', '${orderDetails['guest_count'] ?? 1}人'),
+                            _buildOrderInfoRow('订单金额',
+                                '¥${orderDetails['total_amount']?.toStringAsFixed(2) ?? '0.00'}'),
+
+                            // 备注信息
+                            if (orderDetails['order_note'] != null &&
+                                orderDetails['order_note'].isNotEmpty)
+                              _buildOrderInfoRow(
+                                  '订单备注', orderDetails['order_note']),
+                            if (orderDetails['reservation_note'] != null &&
+                                orderDetails['reservation_note'].isNotEmpty)
+                              _buildOrderInfoRow(
+                                  '预约备注', orderDetails['reservation_note']),
+
+                            // 菜品信息（可折叠）
+                            if (orderDetails['dishes'] != null &&
+                                (orderDetails['dishes'] as List)
+                                    .isNotEmpty) ...[
+                              SizedBox(height: 8.h),
+                              ExpansionTile(
+                                title: Text(
+                                  '菜品清单 (${(orderDetails['dishes'] as List).length}道菜)',
+                                  style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.blue[800],
+                                  ),
+                                ),
+                                initiallyExpanded: false,
+                                tilePadding: EdgeInsets.zero,
+                                childrenPadding: EdgeInsets.only(top: 8.h),
+                                children: [
+                                  ...((orderDetails['dishes'] as List).map(
+                                    (dish) => Padding(
+                                      padding: EdgeInsets.only(bottom: 6.h),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '${dish['name']} x${dish['quantity']}',
+                                              style: TextStyle(
+                                                fontSize: 13.sp,
+                                                color: Colors.grey[700],
+                                              ),
+                                            ),
+                                          ),
+                                          Text(
+                                            '¥${(dish['price']?.toDouble() ?? 0.0).toStringAsFixed(2)}',
+                                            style: TextStyle(
+                                              fontSize: 13.sp,
+                                              fontWeight: FontWeight.w500,
+                                              color: Colors.grey[700],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: 20.h),
+                    ],
+
+                    // 桌号选择（根据参数决定是否显示）
+                    if (showTableSelection && seatAreas.isNotEmpty) ...[
                       // 标题
                       Align(
                         alignment: Alignment.centerLeft,
@@ -712,6 +1050,47 @@ class TableSelectionDialog {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// 构建订单信息行的辅助方法
+  static Widget _buildOrderInfoRow(String label, String value) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 8.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 70.w,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.sp,
+                color: Colors.grey[600],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          Text(
+            ':',
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: Colors.grey[600],
+            ),
+          ),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 13.sp,
+                color: Colors.grey[800],
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

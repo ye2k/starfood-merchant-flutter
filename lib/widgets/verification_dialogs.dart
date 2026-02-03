@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import 'package:dio/dio.dart';
 import '../routes/app_routes.dart';
 import '../pages/qr_scanner/qr_scanner_page.dart';
 import 'table_selection_dialog.dart';
@@ -38,26 +39,102 @@ class VerificationDialogs {
       return null; // 用户取消
     }
 
-    String? verificationCode;
-
     if (verificationMethod == 'qr_scan') {
       // 扫码验证
       Get.toNamed(AppRoutes.qrScanner);
       return null; // QR扫码由单独页面处理
-    } else {
-      // 验证码验证
-      verificationCode = await showVerificationCodeDialog(context);
-      if (verificationCode == null || verificationCode.isEmpty) {
-        return null; // 验证失败或用户取消
+    }
+
+    // 验证码验证
+    final verificationCode = await showVerificationCodeDialog(context);
+    if (verificationCode == null || verificationCode.isEmpty) {
+      return null; // 验证失败或用户取消
+    }
+
+    // 验证成功后获取订单详情
+    Map<String, dynamic>? orderDetails;
+    String? errorMessage;
+
+    try {
+      print('🔍 [前端验证] 开始调用verify-arrival接口');
+      print('🔍 [前端验证] 验证码: $verificationCode');
+
+      final apiService = ApiService();
+      final response = await apiService.post(
+        ApiConfig.verifyArrivalCode,
+        data: {
+          'verification_code': verificationCode,
+          'auto_confirm': false, // 仅验证，不自动确认
+        },
+      );
+
+      print('🔍 [前端验证] API响应状态码: ${response.statusCode}');
+      print('🔍 [前端验证] API响应数据: ${response.data}');
+
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        orderDetails = response.data['data']['order_details'];
+        print('✅ [到店验证] 获取到订单详情：$orderDetails');
+      } else {
+        // 处理各种错误情况
+        if (response.statusCode == 404) {
+          errorMessage = '验证码不存在或已失效，请检查验证码是否正确';
+        } else if (response.statusCode == 400) {
+          errorMessage = response.data['message'] ?? '验证码已过期或无效';
+        } else {
+          errorMessage = response.data['message'] ?? '验证失败，请重试';
+        }
+        print('❌ [前端验证] API调用失败: $errorMessage');
+      }
+    } catch (e) {
+      print('⚠️ [到店验证] 网络请求异常：$e');
+
+      // 检查是否是DioException并获取状态码
+      if (e is DioException && e.response != null) {
+        final statusCode = e.response!.statusCode;
+        print('❌ [到店验证] DioException状态码: $statusCode');
+
+        if (statusCode == 404) {
+          errorMessage = '验证码不存在或已失效，请检查验证码是否正确';
+        } else if (statusCode == 400) {
+          final responseData = e.response!.data;
+          errorMessage = responseData['message'] ?? '验证码已过期或无效';
+        } else {
+          final responseData = e.response!.data;
+          errorMessage = responseData['message'] ?? '验证失败，请重试';
+        }
+      } else {
+        errorMessage = '网络连接异常，请检查网络后重试';
       }
     }
 
-    // 第二步：桌号选择
+    // 如果验证失败，显示错误提示
+    if (errorMessage != null) {
+      await _showVerificationFailedDialog(context, errorMessage);
+      return null;
+    }
+
+    // 第二步：显示订单确认弹窗
+    if (orderDetails != null) {
+      final confirmed = await TableSelectionDialog.showOrderConfirmDialog(
+        context: context,
+        orderDetails: orderDetails,
+        confirmButtonText: '确认到店',
+      );
+
+      if (confirmed != true) {
+        return null; // 用户取消订单确认
+      }
+    }
+
+    // 第三步：桌号选择
     final tableResult = await TableSelectionDialog.showTableSelectionDialog(
       context: context,
       restaurantType: restaurantType,
       restaurantId: restaurantId,
+      successMessage: '请为顾客选择桌号',
+      showVerificationSuccess: false, // 不再显示验证成功提示
       confirmButtonText: '确认到店',
+      showTableSelection: true, // 显示桌号选择
     );
 
     if (tableResult != null && tableResult.confirmed) {
@@ -666,7 +743,8 @@ class VerificationDialogs {
                                 ScaffoldMessenger.of(context)
                                     .hideCurrentSnackBar();
 
-                                if (response.data['success'] == true) {
+                                if (response.statusCode == 200 &&
+                                    response.data['success'] == true) {
                                   // 验证成功
                                   Navigator.pop(context, verificationCode);
 
@@ -678,14 +756,27 @@ class VerificationDialogs {
                                     ),
                                   );
                                 } else {
-                                  // 验证失败
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(response.data['message'] ??
-                                          '验证码验证失败'),
-                                      backgroundColor: Colors.red,
-                                      duration: Duration(seconds: 3),
-                                    ),
+                                  // 验证失败 - 根据状态码显示不同错误
+                                  String errorMsg;
+                                  if (response.statusCode == 404) {
+                                    errorMsg = '验证码不存在或已失效，请检查验证码是否正确';
+                                  } else if (response.statusCode == 400) {
+                                    errorMsg =
+                                        response.data['message'] ?? '验证码已过期或无效';
+                                  } else {
+                                    errorMsg =
+                                        response.data['message'] ?? '验证失败，请重试';
+                                  }
+
+                                  print(
+                                      '❌ [验证码弹窗] 验证失败: ${response.statusCode} - $errorMsg');
+
+                                  // 显示错误提示弹窗，替换SnackBar
+                                  await showErrorDialog(
+                                    context: context,
+                                    title: '验证失败',
+                                    message: errorMsg,
+                                    buttonText: '重新验证',
                                   );
                                 }
                               } catch (e) {
@@ -693,13 +784,35 @@ class VerificationDialogs {
                                 ScaffoldMessenger.of(context)
                                     .hideCurrentSnackBar();
 
-                                print('验证码验证API错误: $e');
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('网络错误，请重试'),
-                                    backgroundColor: Colors.red,
-                                    duration: Duration(seconds: 3),
-                                  ),
+                                print('验证码验证API异常: $e');
+
+                                String errorMsg = '网络连接异常，请检查网络后重试';
+
+                                // 检查是否是DioException并获取状态码
+                                if (e is DioException && e.response != null) {
+                                  final statusCode = e.response!.statusCode;
+                                  print(
+                                      '❌ [验证码弹窗] DioException状态码: $statusCode');
+
+                                  if (statusCode == 404) {
+                                    errorMsg = '验证码不存在或已失效，请检查验证码是否正确';
+                                  } else if (statusCode == 400) {
+                                    final responseData = e.response!.data;
+                                    errorMsg =
+                                        responseData['message'] ?? '验证码已过期或无效';
+                                  } else {
+                                    final responseData = e.response!.data;
+                                    errorMsg =
+                                        responseData['message'] ?? '验证失败，请重试';
+                                  }
+                                }
+
+                                // 显示错误提示弹窗，替换SnackBar
+                                await showErrorDialog(
+                                  context: context,
+                                  title: '验证失败',
+                                  message: errorMsg,
+                                  buttonText: '重新验证',
                                 );
                               }
                             },
@@ -730,6 +843,128 @@ class VerificationDialogs {
 
     return result;
   }
+
+  /// 通用错误提示弹窗 - 可在整个应用中复用
+  static Future<void> showErrorDialog({
+    required BuildContext context,
+    required String title,
+    required String message,
+    String buttonText = '确定',
+    VoidCallback? onPressed,
+  }) async {
+    return showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black54, // 半透明背景遮罩
+      builder: (context) => Center(
+        // 确保弹窗在屏幕中央
+        child: Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16.r),
+          ),
+          elevation: 8,
+          child: Container(
+            width: 280.w,
+            padding: EdgeInsets.all(24.w),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16.r),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 错误图标 - 参考图2的橙红色感叹号设计
+                Container(
+                  width: 64.w,
+                  height: 64.w,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFFF5722), Color(0xFFFF7043)],
+                    ),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0xFFFF5722).withOpacity(0.3),
+                        blurRadius: 8,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.priority_high,
+                    size: 32.sp,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // 标题
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF333333),
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                SizedBox(height: 12.h),
+
+                // 错误信息
+                Text(
+                  message,
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Color(0xFF666666),
+                    height: 1.4,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 28.h),
+
+                // 按钮 - 参考图2的蓝色按钮设计
+                SizedBox(
+                  width: double.infinity,
+                  height: 44.h,
+                  child: ElevatedButton(
+                    onPressed: onPressed ?? () => Navigator.of(context).pop(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xFF1890FF),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                    ),
+                    child: Text(
+                      buttonText,
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 显示验证失败弹窗
+  static Future<void> _showVerificationFailedDialog(
+      BuildContext context, String errorMessage) async {
+    return showErrorDialog(
+      context: context,
+      title: '验证失败',
+      message: errorMessage,
+      buttonText: '重新验证',
+    );
+  }
 }
 
 /// 验证+桌号选择结果
@@ -741,6 +976,6 @@ class VerificationAndTableResult {
   VerificationAndTableResult({
     this.verificationCode,
     this.selectedTable,
-    required this.verified,
+    this.verified = false,
   });
 }

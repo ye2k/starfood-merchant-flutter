@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:dio/dio.dart';
 import '../../services/api_service.dart';
+import '../../widgets/verification_dialogs.dart';
 
 class QRScannerConfirmationPage extends StatefulWidget {
   final String verificationCode;
@@ -21,7 +23,7 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
   bool _isLoading = true;
   bool _isConfirming = false;
   Map<String, dynamic>? _reservationData;
-  String? _errorMessage;
+  bool _isDishListExpanded = false; // 菜品清单折叠状态
 
   @override
   void initState() {
@@ -29,12 +31,16 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
     _fetchReservationInfo();
   }
 
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
   // 根据验证码获取预约信息
   Future<void> _fetchReservationInfo() async {
     try {
       setState(() {
         _isLoading = true;
-        _errorMessage = null;
       });
 
       print('🔍 [扫码确认] 查询验证码: ${widget.verificationCode}');
@@ -54,21 +60,68 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
         });
         print('✅ [扫码确认] 获取预约信息成功');
       } else {
-        setState(() {
-          _errorMessage = response.data['message'] ?? '获取预约信息失败';
-          _isLoading = false;
-        });
+        // 处理不同错误状态
+        String errorMsg;
+        if (response.statusCode == 404) {
+          errorMsg = '验证码不存在或已失效，请检查验证码是否正确';
+        } else if (response.statusCode == 400) {
+          errorMsg = response.data['message'] ?? '验证码已过期或无效';
+        } else {
+          errorMsg = response.data['message'] ?? '验证失败，请重试';
+        }
+
+        // 显示错误弹窗，参考图2设计
+        await VerificationDialogs.showErrorDialog(
+          context: context,
+          title: '验证失败',
+          message: errorMsg,
+          buttonText: '重新获取',
+          onPressed: () {
+            Navigator.of(context).pop(); // 关闭弹窗
+            Navigator.of(context).pop(); // 返回扫码页面重新扫码
+          },
+        );
       }
     } catch (e) {
-      print('❌ [扫码确认] 获取预约信息失败: $e');
       setState(() {
-        _errorMessage = '网络错误，请重试';
         _isLoading = false;
       });
+
+      print('❌ [扫码确认] 验证失败: $e');
+
+      String errorMsg = '网络连接异常，请检查网络后重试';
+
+      // 检查是否是DioException并获取状态码
+      if (e is DioException && e.response != null) {
+        final statusCode = e.response!.statusCode;
+        print('❌ [扫码确认] DioException状态码: $statusCode');
+
+        if (statusCode == 404) {
+          errorMsg = '验证码不存在或已失效，请检查验证码是否正确';
+        } else if (statusCode == 400) {
+          final responseData = e.response!.data;
+          errorMsg = responseData['message'] ?? '验证码已过期或无效';
+        } else {
+          final responseData = e.response!.data;
+          errorMsg = responseData['message'] ?? '验证失败，请重试';
+        }
+      }
+
+      // 显示错误弹窗，参考图2设计
+      await VerificationDialogs.showErrorDialog(
+        context: context,
+        title: '验证失败',
+        message: errorMsg,
+        buttonText: '重新获取',
+        onPressed: () {
+          Navigator.of(context).pop(); // 关闭弹窗
+          Navigator.of(context).pop(); // 返回扫码页面重新扫码
+        },
+      );
     }
   }
 
-  // 确认到店（验证成功后弹出桌号选择）
+  // 确认到店
   Future<void> _confirmArrival() async {
     if (_reservationData == null) return;
 
@@ -77,17 +130,10 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
         _isConfirming = true;
       });
 
-      // 验证成功，显示成功提示
-      Fluttertoast.showToast(
-        msg: '验证成功！',
-        backgroundColor: Colors.green,
-        textColor: Colors.white,
-      );
+      // 弹出桌号选择弹窗
+      String? selectedTable = await _showTableSelectionDialog();
 
-      // 弹出桌号选择对话框
-      final selectedTable = await _showTableSelectionDialog();
-
-      // 调用最终确认API
+      // 调用最终确认API，传递选择的桌号（可能为null）
       await _finalConfirmArrival(selectedTable);
     } catch (e) {
       print('❌ [扫码确认] 验证失败: $e');
@@ -103,144 +149,228 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
     }
   }
 
-  // 显示桌号选择对话框
+  // 显示桌号选择弹窗
   Future<String?> _showTableSelectionDialog() async {
-    final tableController = TextEditingController();
+    String? selectedTable;
+    final TextEditingController customTableController = TextEditingController();
+    final presetTables = ['大厅1', '大厅2', '大厅3', '大厅4', '大厅5', '大厅6'];
 
-    return await showDialog<String>(
+    return await showDialog<String?>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20.r),
-        ),
-        child: Container(
-          padding: EdgeInsets.all(24.w),
-          constraints: BoxConstraints(maxWidth: 400.w),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 图标
-              Container(
-                width: 64.w,
-                height: 64.w,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20.r),
+          ),
+          child: Container(
+            padding: EdgeInsets.all(24.w),
+            constraints: BoxConstraints(maxWidth: 400.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 图标
+                Container(
+                  width: 64.w,
+                  height: 64.w,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF2196F3), Color(0xFF1976D2)],
+                    ),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF2196F3).withOpacity(0.3),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF2196F3).withOpacity(0.3),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+                  child: Icon(
+                    Icons.table_restaurant,
+                    size: 32.sp,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // 标题
+                Text(
+                  '选择桌号',
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 8.h),
+
+                Text(
+                  '请为顾客安排桌号（可选）',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Colors.grey[600],
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 24.h),
+
+                // 预设桌号选项
+                Text(
+                  '预设桌号',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 12.h),
+
+                Wrap(
+                  spacing: 12.w,
+                  runSpacing: 12.h,
+                  children: presetTables.map((table) {
+                    final isSelected = selectedTable == table;
+                    return GestureDetector(
+                      onTap: () {
+                        setModalState(() {
+                          selectedTable = isSelected ? null : table;
+                          customTableController.clear();
+                        });
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 16.w,
+                          vertical: 12.h,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? const Color(0xFF2196F3)
+                              : Colors.white,
+                          borderRadius: BorderRadius.circular(8.r),
+                          border: Border.all(
+                            color: isSelected
+                                ? const Color(0xFF2196F3)
+                                : Colors.grey[300]!,
+                            width: 1,
+                          ),
+                        ),
+                        child: Text(
+                          table,
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: isSelected ? Colors.white : Colors.black87,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                SizedBox(height: 20.h),
+
+                // 手动输入桌号
+                Text(
+                  '或手动输入',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 12.h),
+
+                Container(
+                  decoration: BoxDecoration(
+                    color: Colors.blue[50],
+                    borderRadius: BorderRadius.circular(12.r),
+                    border: Border.all(color: Colors.blue[200]!, width: 1),
+                  ),
+                  child: TextField(
+                    controller: customTableController,
+                    onChanged: (value) {
+                      if (value.isNotEmpty) {
+                        setModalState(() {
+                          selectedTable = null;
+                        });
+                      }
+                    },
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 16.sp,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    decoration: InputDecoration(
+                      hintText: '输入桌号（可留空）',
+                      hintStyle: TextStyle(
+                        color: Colors.grey[400],
+                        fontSize: 14.sp,
+                      ),
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.all(16.w),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // 按钮
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context, null),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 12.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                        ),
+                        child: Text(
+                          '不选择',
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: Colors.grey[700],
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          String? finalTable;
+                          if (selectedTable != null) {
+                            finalTable = selectedTable;
+                          } else if (customTableController.text
+                              .trim()
+                              .isNotEmpty) {
+                            finalTable = customTableController.text.trim();
+                          }
+                          Navigator.pop(context, finalTable);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF2196F3),
+                          padding: EdgeInsets.symmetric(vertical: 12.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                        ),
+                        child: Text(
+                          '确认到店',
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                child: Icon(
-                  Icons.table_restaurant,
-                  size: 32.sp,
-                  color: Colors.white,
-                ),
-              ),
-              SizedBox(height: 20.h),
-
-              // 标题
-              Text(
-                '选择桌号',
-                style: TextStyle(
-                  fontSize: 20.sp,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              SizedBox(height: 8.h),
-
-              Text(
-                '请为顾客安排桌号（可选）',
-                style: TextStyle(
-                  fontSize: 14.sp,
-                  color: Colors.grey[600],
-                ),
-                textAlign: TextAlign.center,
-              ),
-              SizedBox(height: 24.h),
-
-              // 桌号输入框
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.blue[50],
-                  borderRadius: BorderRadius.circular(12.r),
-                  border: Border.all(color: Colors.blue[200]!, width: 1),
-                ),
-                child: TextField(
-                  controller: tableController,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 18.sp,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: '输入桌号（可留空）',
-                    hintStyle: TextStyle(
-                      color: Colors.grey[400],
-                      fontSize: 14.sp,
-                    ),
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.all(16.w),
-                  ),
-                ),
-              ),
-              SizedBox(height: 20.h),
-
-              // 按钮
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context, null),
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.symmetric(vertical: 12.h),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8.r),
-                        ),
-                      ),
-                      child: Text(
-                        '取消',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          color: Colors.grey[700],
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 12.w),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        String tableNumber = tableController.text.trim();
-                        Navigator.pop(
-                            context, tableNumber.isEmpty ? null : tableNumber);
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2196F3),
-                        padding: EdgeInsets.symmetric(vertical: 12.h),
-                      ),
-                      child: Text(
-                        '确认到店',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -318,14 +448,11 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
       return _buildLoadingState();
     }
 
-    if (_errorMessage != null) {
-      return _buildErrorState();
-    }
-
     if (_reservationData != null) {
       return _buildConfirmationState();
     }
 
+    // 如果没有数据也没有在加载，显示空白页面（错误已通过弹窗处理）
     return const SizedBox.shrink();
   }
 
@@ -353,267 +480,392 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
     );
   }
 
-  // 错误状态
-  Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all(20.w),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.error_outline,
-              size: 80.sp,
-              color: Colors.red[400],
-            ),
-            SizedBox(height: 20.h),
-            Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 18.sp,
-                color: Colors.red[600],
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            SizedBox(height: 30.h),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _fetchReservationInfo,
-                icon: Icon(Icons.refresh, size: 20.sp),
-                label: Text(
-                  '重新获取',
-                  style: TextStyle(
-                    fontSize: 16.sp,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF6B35),
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 14.h),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(height: 16.h),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                '返回重新扫码',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  color: Colors.grey[600],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // 确认状态
   Widget _buildConfirmationState() {
     final reservation = _reservationData!;
     final reservationDate = reservation['reservation_date'] ?? '';
     final reservationTime = reservation['reservation_time'] ?? '';
     final partySize = reservation['party_size'] ?? 0;
-    final phoneNumber = reservation['phone_number'] ?? '';
-    final userName = reservation['user_name'] ?? '顾客123';
+    final orderId =
+        reservation['order_id'] ?? 'MS118767020696596398'; // 从API获取或使用默认值
+    final totalAmount = reservation['total_amount'] ?? '492.00';
+    final dishes = reservation['dishes'] ?? [];
+    final note = reservation['note'] ?? ''; // 备注信息
     print('🔍 [API返回数据] $reservation');
-    // 格式化手机号（中间四位用*代替）
-    final maskedPhone = phoneNumber.length >= 7
-        ? '${phoneNumber.substring(0, 3)}****${phoneNumber.substring(phoneNumber.length - 4)}'
-        : phoneNumber;
 
-    return SingleChildScrollView(
-      child: Padding(
-        padding: EdgeInsets.all(20.w),
-        child: Column(
-          children: [
-            // 成功图标
-            Container(
-              width: 80.w,
-              height: 80.w,
-              decoration: BoxDecoration(
-                color: Colors.green.shade50,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.check_circle,
-                size: 50.sp,
-                color: Colors.green,
-              ),
-            ),
-            SizedBox(height: 20.h),
-
-            // 标题
-            Text(
-              '扫码成功',
-              style: TextStyle(
-                fontSize: 24.sp,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
-              ),
-            ),
-            SizedBox(height: 8.h),
-            Text(
-              '请确认以下预约信息',
-              style: TextStyle(
-                fontSize: 16.sp,
-                color: Colors.grey[600],
-              ),
-            ),
-            SizedBox(height: 30.h),
-
-            // 预约信息卡片
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(24.w),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16.r),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.08),
-                    blurRadius: 20,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 预约时间
-                  _buildInfoRow(
-                    Icons.access_time,
-                    '预约时间',
-                    '$reservationDate $reservationTime',
-                    Colors.blue,
-                  ),
-                  SizedBox(height: 20.h),
-
-                  // 就餐人数
-                  _buildInfoRow(
-                    Icons.people,
-                    '就餐人数',
-                    '$partySize人',
-                    Colors.green,
-                  ),
-                  SizedBox(height: 20.h),
-
-                  // 顾客姓名
-                  _buildInfoRow(
-                    Icons.person,
-                    '顾客姓名',
-                    userName,
-                    Colors.purple,
-                  ),
-                  SizedBox(height: 20.h),
-
-                  // 手机号码
-                  _buildInfoRow(
-                    Icons.phone,
-                    '手机号码',
-                    maskedPhone,
-                    Colors.orange,
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: 30.h),
-
-            // 确认问题
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(20.w),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFF6B35).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(12.r),
-                border: Border.all(
-                  color: const Color(0xFFFF6B35).withOpacity(0.3),
-                  width: 1,
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFF5F5), // 整体浅粉色背景
+      ),
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: EdgeInsets.all(20.w),
+          child: Column(
+            children: [
+              // 成功图标
+              Container(
+                width: 80.w,
+                height: 80.w,
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.check_circle,
+                  size: 50.sp,
+                  color: Colors.green,
                 ),
               ),
-              child: Text(
-                '确认顾客到店？',
-                textAlign: TextAlign.center,
+              SizedBox(height: 20.h),
+
+              // 标题
+              Text(
+                '扫码成功',
                 style: TextStyle(
-                  fontSize: 20.sp,
+                  fontSize: 24.sp,
                   fontWeight: FontWeight.bold,
-                  color: const Color(0xFFFF6B35),
+                  color: Colors.black87,
                 ),
               ),
-            ),
-            SizedBox(height: 30.h),
+              SizedBox(height: 8.h),
 
-            // 操作按钮
-            Row(
-              children: [
-                Expanded(
-                  child: TextButton(
-                    onPressed: _isConfirming
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.symmetric(vertical: 16.h),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12.r),
-                        side: BorderSide(
-                          color: Colors.grey[400]!,
-                          width: 1,
+              // 副标题
+              Text(
+                '请确认以下预约信息',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  color: Colors.grey[600],
+                ),
+              ),
+              SizedBox(height: 30.h),
+
+              // 订单详情卡片（蓝色背景）
+              _buildOrderDetailsCard(orderId, reservationDate, reservationTime,
+                  partySize, totalAmount, dishes),
+              SizedBox(height: 20.h),
+
+              // 备注信息（如果有）
+              if (note.isNotEmpty) ...[
+                _buildNoteSection(note),
+                SizedBox(height: 20.h),
+              ],
+
+              // 确认问题
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(20.w),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2196F3).withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: Border.all(
+                    color: const Color(0xFF2196F3).withOpacity(0.3),
+                    width: 1,
+                  ),
+                ),
+                child: Text(
+                  '确认顾客到店？',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFF2196F3),
+                  ),
+                ),
+              ),
+              SizedBox(height: 30.h),
+
+              // 操作按钮
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _isConfirming
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(vertical: 16.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                      ),
+                      child: Text(
+                        '取消',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    child: Text(
-                      '取消',
-                      style: TextStyle(
-                        fontSize: 18.sp,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.grey[600],
+                  ),
+                  SizedBox(width: 16.w),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: _isConfirming ? null : _confirmArrival,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2196F3),
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.symmetric(vertical: 16.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
                       ),
+                      child: _isConfirming
+                          ? SizedBox(
+                              width: 20.w,
+                              height: 20.w,
+                              child: const CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor:
+                                    AlwaysStoppedAnimation<Color>(Colors.white),
+                              ),
+                            )
+                          : Text(
+                              '确认到店',
+                              style: TextStyle(
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                     ),
                   ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 构建订单详情卡片（蓝色背景）
+  Widget _buildOrderDetailsCard(String orderId, String reservationDate,
+      String reservationTime, int partySize, String totalAmount, List dishes) {
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE3F2FD), // 浅蓝色背景
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(
+          color: const Color(0xFFBBDEFB),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 订单详情标题
+          Row(
+            children: [
+              Icon(
+                Icons.receipt_long,
+                size: 18.sp,
+                color: const Color(0xFF1976D2),
+              ),
+              SizedBox(width: 8.w),
+              Text(
+                '订单详情',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.bold,
+                  color: const Color(0xFF1976D2),
                 ),
-                SizedBox(width: 16.w),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: _isConfirming ? null : _confirmArrival,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF6B35),
-                      foregroundColor: Colors.white,
-                      padding: EdgeInsets.symmetric(vertical: 16.h),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12.r),
-                      ),
+              ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+
+          // 订单信息
+          _buildDetailRow('订单号', orderId),
+          SizedBox(height: 8.h),
+          _buildDetailRow('预约日期', reservationDate),
+          SizedBox(height: 8.h),
+          _buildDetailRow('预约时间', reservationTime),
+          SizedBox(height: 8.h),
+          _buildDetailRow('用餐人数', '$partySize人'),
+          SizedBox(height: 8.h),
+          _buildDetailRow('订单金额', '￥$totalAmount'),
+          SizedBox(height: 12.h),
+
+          // 菜品清单折叠组件
+          _buildDishList(dishes),
+        ],
+      ),
+    );
+  }
+
+  // 构建详情行
+  Widget _buildDetailRow(String label, String value) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 70.w,
+          child: Text(
+            '$label：',
+            style: TextStyle(
+              fontSize: 14.sp,
+              color: Colors.grey[700],
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 14.sp,
+              color: Colors.black87,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 构建菜品清单（可折叠）
+  Widget _buildDishList(List dishes) {
+    final dishCount = dishes.isNotEmpty ? dishes.length : 1; // 默认显示1道菜
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.7),
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(
+          color: const Color(0xFF90CAF9).withOpacity(0.5),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        children: [
+          // 菜品标题和折叠按钮
+          InkWell(
+            onTap: () {
+              setState(() {
+                _isDishListExpanded = !_isDishListExpanded;
+              });
+            },
+            borderRadius: BorderRadius.circular(8.r),
+            child: Padding(
+              padding: EdgeInsets.all(12.w),
+              child: Row(
+                children: [
+                  Text(
+                    '菜品清单 ($dishCount道菜)',
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.w600,
+                      color: const Color(0xFF1976D2),
                     ),
-                    child: _isConfirming
-                        ? SizedBox(
-                            width: 20.w,
-                            height: 20.w,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor:
-                                  AlwaysStoppedAnimation<Color>(Colors.white),
-                            ),
-                          )
-                        : Text(
-                            '确认到店',
-                            style: TextStyle(
-                              fontSize: 18.sp,
-                              fontWeight: FontWeight.bold,
-                            ),
+                  ),
+                  const Spacer(),
+                  Icon(
+                    _isDishListExpanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20.sp,
+                    color: const Color(0xFF1976D2),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // 折叠内容
+          if (_isDishListExpanded) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: EdgeInsets.all(12.w),
+              child: dishes.isNotEmpty
+                  ? Column(
+                      children: dishes.map<Widget>((dish) {
+                        return Padding(
+                          padding: EdgeInsets.only(bottom: 8.h),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '• ',
+                                style: TextStyle(
+                                  fontSize: 14.sp,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  dish['name'] ?? '默认菜品',
+                                  style: TextStyle(
+                                    fontSize: 13.sp,
+                                    color: Colors.grey[700],
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                'x${dish['quantity'] ?? 1}',
+                                style: TextStyle(
+                                  fontSize: 13.sp,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                            ],
                           ),
-                  ),
-                ),
-              ],
+                        );
+                      }).toList(),
+                    )
+                  : Text(
+                      '暂无菜品信息',
+                      style: TextStyle(
+                        fontSize: 13.sp,
+                        color: Colors.grey[500],
+                      ),
+                    ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  // 构建备注信息
+  Widget _buildNoteSection(String note) {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: Colors.amber[50],
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(
+          color: Colors.amber[200]!,
+          width: 1,
         ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.note_alt,
+                size: 18.sp,
+                color: Colors.amber[700],
+              ),
+              SizedBox(width: 8.w),
+              Text(
+                '备注信息',
+                style: TextStyle(
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.amber[700],
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 8.h),
+          Text(
+            note,
+            style: TextStyle(
+              fontSize: 14.sp,
+              color: Colors.black87,
+              height: 1.4,
+            ),
+          ),
+        ],
       ),
     );
   }
