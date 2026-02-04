@@ -68,6 +68,11 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
   @override
   void initState() {
     super.initState();
+    // 检查是否传递了角色参数
+    final selectedRole = Get.parameters['selectedRole'];
+    if (selectedRole != null && selectedRole.isNotEmpty) {
+      _selectedRole = selectedRole;
+    }
     _loadRestaurantId();
   }
 
@@ -84,10 +89,16 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
         });
 
         // 获取角色列表和权限设置
-        await Future.wait([
-          _loadAvailableRoles(),
-          _loadPermissionSettings(),
-        ]);
+        await _loadAvailableRoles();
+
+        // 检查是否有传递的角色参数，如果有则加载该角色的权限
+        final paramSelectedRole = Get.parameters['selectedRole'];
+        if (paramSelectedRole != null && paramSelectedRole.isNotEmpty) {
+          _selectedRole = paramSelectedRole;
+          await _loadPermissionsByRole(paramSelectedRole);
+        } else {
+          await _loadPermissionSettings();
+        }
       } else {
         throw Exception(response.data['message'] ?? '获取餐厅信息失败');
       }
@@ -251,73 +262,584 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
     );
   }
 
-  /// 构建角色下拉选择器
-  Widget _buildRoleDropdown() {
-    return DropdownButtonFormField<String>(
-      value: _selectedRole,
-      decoration: InputDecoration(
-        border: InputBorder.none,
-        contentPadding: EdgeInsets.zero,
-      ),
-      style: TextStyle(
-        fontSize: 14.sp,
-        color: Colors.black87,
-        fontWeight: FontWeight.w500,
-      ),
-      icon: Icon(
-        Icons.keyboard_arrow_down,
-        color: const Color(0xFFFF6B35),
-        size: 20.sp,
-      ),
-      items: _availableRoles.map<DropdownMenuItem<String>>((role) {
-        final roleCode = role['code'] as String;
-        final roleName = role['name'] as String;
-        final roleType = role['role_type'] as String? ?? 'custom';
-
-        return DropdownMenuItem<String>(
-          value: roleCode,
-          child: Row(
-            children: [
-              Icon(
-                roleType == 'system' ? Icons.verified : Icons.star_outline,
-                size: 16.sp,
-                color: roleType == 'system' ? Colors.blue : Colors.orange,
-              ),
-              SizedBox(width: 8.w),
-              Flexible(
-                child: Text(
-                  roleName,
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  overflow: TextOverflow.ellipsis,
+  /// 显示角色选择对话框
+  void _showRoleSelectionDialog() {
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20.r),
+          ),
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.7,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20.r),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 20,
+                  offset: const Offset(0, 10),
                 ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 弹窗标题
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(24.w),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF6B35).withOpacity(0.05),
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(20.r),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32.w,
+                        height: 32.w,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF6B35),
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        child: Icon(
+                          Icons.admin_panel_settings,
+                          color: Colors.white,
+                          size: 18.sp,
+                        ),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '选择身份',
+                              style: TextStyle(
+                                fontSize: 18.sp,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            SizedBox(height: 4.h),
+                            Text(
+                              '选择要配置权限的身份角色',
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          padding: EdgeInsets.all(4.w),
+                          child: Icon(
+                            Icons.close,
+                            color: Colors.grey[600],
+                            size: 20.sp,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // 角色列表
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(vertical: 16.h),
+                    child: Column(
+                      children: _buildGroupedRoles(),
+                    ),
+                  ),
+                ),
+
+                // 底部按钮
+                Container(
+                  padding: EdgeInsets.all(20.w),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[50],
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(20.r),
+                    ),
+                  ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(vertical: 16.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        side: BorderSide(color: Colors.grey[300]!),
+                      ),
+                      child: Text(
+                        '取消',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 显示角色选择底部弹窗（保留原方法）
+  void _showRoleSelectionBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (BuildContext context) {
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(24.r),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.1),
+                blurRadius: 20,
+                offset: const Offset(0, -5),
               ),
             ],
           ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 顶部拖动条
+              Container(
+                margin: EdgeInsets.only(top: 16.h, bottom: 8.h),
+                width: 48.w,
+                height: 4.h,
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2.r),
+                ),
+              ),
+
+              // 标题区域
+              Container(
+                width: double.infinity,
+                padding: EdgeInsets.all(24.w),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF6B35).withOpacity(0.05),
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(24.r),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32.w,
+                      height: 32.w,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF6B35),
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      child: Icon(
+                        Icons.admin_panel_settings,
+                        color: Colors.white,
+                        size: 18.sp,
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '选择身份',
+                            style: TextStyle(
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.black87,
+                            ),
+                          ),
+                          SizedBox(height: 4.h),
+                          Text(
+                            '选择要配置权限的身份角色',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // 角色列表
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(vertical: 16.h),
+                  child: Column(
+                    children: _buildGroupedRoles(),
+                  ),
+                ),
+              ),
+
+              // 底部安全区域
+              SizedBox(height: MediaQuery.of(context).padding.bottom + 16.h),
+            ],
+          ),
         );
-      }).toList(),
-      onChanged: (String? newValue) {
-        if (newValue != null) {
-          _switchRole(newValue);
-          _loadPermissionsByRole(newValue);
-        }
       },
-      selectedItemBuilder: (BuildContext context) {
-        return _availableRoles.map<Widget>((role) {
-          final roleName = role['name'] as String;
-          return Text(
-            roleName,
-            style: TextStyle(
-              fontSize: 14.sp,
-              color: const Color(0xFFFF6B35),
-              fontWeight: FontWeight.w600,
+    );
+  }
+
+  /// 构建分组的角色列表
+  List<Widget> _buildGroupedRoles() {
+    // 过滤掉店长角色，分组角色：管理层和员工
+    final filteredRoles = _availableRoles.where((role) {
+      final level = role['level'] as int? ?? 3;
+      final code = role['code'] as String? ?? '';
+      return level != 1 && code != 'owner'; // 过滤掉店长
+    }).toList();
+
+    final managerRoles = filteredRoles.where((role) {
+      final level = role['level'] as int? ?? 3;
+      return level == 2; // level 2: 管理层
+    }).toList();
+
+    final staffRoles = filteredRoles.where((role) {
+      final level = role['level'] as int? ?? 3;
+      return level == 3; // level 3: 员工
+    }).toList();
+
+    List<Widget> widgets = [];
+
+    // 管理层分组
+    if (managerRoles.isNotEmpty) {
+      widgets.add(_buildRoleGroupHeader(
+          '管理层', Icons.admin_panel_settings, Colors.purple));
+      widgets.addAll(
+          managerRoles.map((role) => _buildRoleItem(role, isManager: true)));
+      widgets.add(SizedBox(height: 16.h));
+    }
+
+    // 员工分组
+    if (staffRoles.isNotEmpty) {
+      widgets.add(_buildRoleGroupHeader('员工', Icons.person, Colors.blue));
+      widgets.addAll(
+          staffRoles.map((role) => _buildRoleItem(role, isManager: false)));
+    }
+
+    return widgets;
+  }
+
+  /// 构建角色分组标题
+  Widget _buildRoleGroupHeader(String title, IconData icon, Color color) {
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: 20.w, vertical: 8.h),
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: color.withOpacity(0.2)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 28.w,
+            height: 28.w,
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(8.r),
             ),
-            overflow: TextOverflow.ellipsis,
-          );
-        }).toList();
-      },
+            child: Icon(
+              icon,
+              color: color,
+              size: 16.sp,
+            ),
+          ),
+          SizedBox(width: 12.w),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 16.sp,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建单个角色项
+  Widget _buildRoleItem(Map<String, dynamic> role, {required bool isManager}) {
+    final roleCode = role['code'] as String;
+    final roleName = role['name'] as String;
+    final roleType = role['role_type'] as String? ?? 'custom';
+    final isSelected = _selectedRole == roleCode;
+
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: 20.w, vertical: 4.h),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? const Color(0xFFFF6B35).withOpacity(0.05)
+            : Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(
+          color: isSelected ? const Color(0xFFFF6B35) : Colors.grey[200]!,
+          width: isSelected ? 2 : 1,
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            Navigator.pop(context);
+            if (roleCode != _selectedRole) {
+              _switchRole(roleCode);
+              _loadPermissionsByRole(roleCode);
+            }
+          },
+          borderRadius: BorderRadius.circular(16.r),
+          child: Padding(
+            padding: EdgeInsets.all(20.w),
+            child: Row(
+              children: [
+                // 选择状态指示
+                Container(
+                  width: 24.w,
+                  height: 24.w,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isSelected
+                        ? const Color(0xFFFF6B35)
+                        : Colors.transparent,
+                    border: Border.all(
+                      color: isSelected
+                          ? const Color(0xFFFF6B35)
+                          : Colors.grey[300]!,
+                      width: 2,
+                    ),
+                  ),
+                  child: isSelected
+                      ? Icon(
+                          Icons.check,
+                          color: Colors.white,
+                          size: 14.sp,
+                        )
+                      : null,
+                ),
+
+                SizedBox(width: 16.w),
+
+                // 角色图标
+                Container(
+                  width: 44.w,
+                  height: 44.w,
+                  decoration: BoxDecoration(
+                    color: isManager
+                        ? Colors.purple.withOpacity(0.1)
+                        : Colors.blue.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Icon(
+                    isManager ? Icons.admin_panel_settings : Icons.person,
+                    color: isManager ? Colors.purple : Colors.blue,
+                    size: 20.sp,
+                  ),
+                ),
+
+                SizedBox(width: 16.w),
+
+                // 角色信息
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        roleName,
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          fontWeight:
+                              isSelected ? FontWeight.w600 : FontWeight.w500,
+                          color: isSelected
+                              ? const Color(0xFFFF6B35)
+                              : Colors.black87,
+                        ),
+                      ),
+                      SizedBox(height: 6.h),
+                      Row(
+                        children: [
+                          // 层级标签
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 8.w,
+                              vertical: 3.h,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isManager
+                                  ? Colors.purple.withOpacity(0.1)
+                                  : Colors.blue.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(12.r),
+                            ),
+                            child: Text(
+                              isManager ? '管理层' : '员工',
+                              style: TextStyle(
+                                fontSize: 11.sp,
+                                color: isManager ? Colors.purple : Colors.blue,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+
+                          SizedBox(width: 8.w),
+
+                          // 系统/自定义标签
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 8.w,
+                              vertical: 3.h,
+                            ),
+                            decoration: BoxDecoration(
+                              color: roleType == 'system'
+                                  ? Colors.green.withOpacity(0.1)
+                                  : Colors.orange.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(12.r),
+                            ),
+                            child: Text(
+                              roleType == 'system' ? '系统' : '自定义',
+                              style: TextStyle(
+                                fontSize: 11.sp,
+                                color: roleType == 'system'
+                                    ? Colors.green[700]
+                                    : Colors.orange[700],
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 构建角色选择按钮
+  Widget _buildRoleSelector() {
+    // 查找当前选中角色的信息
+    final currentRole = _availableRoles.firstWhere(
+      (role) => role['code'] == _selectedRole,
+      orElse: () => {'name': '未知身份', 'role_type': 'unknown'},
+    );
+    final roleName = currentRole['name'] as String;
+    final roleType = currentRole['role_type'] as String? ?? 'custom';
+
+    return GestureDetector(
+      onTap: _showRoleSelectionBottomSheet,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(16.w),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(color: Colors.grey[200]!),
+          color: Colors.grey[50],
+        ),
+        child: Row(
+          children: [
+            // 角色图标
+            Container(
+              width: 36.w,
+              height: 36.w,
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF6B35).withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10.r),
+              ),
+              child: Icon(
+                Icons.admin_panel_settings_outlined,
+                color: const Color(0xFFFF6B35),
+                size: 18.sp,
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    roleName,
+                    style: TextStyle(
+                      fontSize: 15.sp,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  SizedBox(height: 3.h),
+                  Row(
+                    children: [
+                      // 角色类型标签
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 6.w,
+                          vertical: 2.h,
+                        ),
+                        decoration: BoxDecoration(
+                          color: roleType == 'system'
+                              ? Colors.blue.withOpacity(0.1)
+                              : Colors.orange.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        child: Text(
+                          roleType == 'system' ? '系统' : '自定义',
+                          style: TextStyle(
+                            fontSize: 10.sp,
+                            color: roleType == 'system'
+                                ? Colors.blue[600]
+                                : Colors.orange[600],
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.keyboard_arrow_right,
+              color: Colors.grey[400],
+              size: 20.sp,
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -335,6 +857,7 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
           _permissions = Map<String, dynamic>.from(
             data['current_permissions'] ?? {},
           );
+          _isLoading = false; // 设置加载完成状态
         });
         print('✅ [权限设置] 角色 $roleCode 权限加载成功，共 ${_permissions.length} 项');
       } else {
@@ -342,6 +865,7 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
       }
     } catch (e) {
       print('❌ 加载角色权限失败: $e');
+      setState(() => _isLoading = false);
       _showErrorSnackbar('加载权限失败: $e');
     }
   }
@@ -523,7 +1047,7 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
                         ),
                         SizedBox(width: 12.w),
                         Text(
-                          '选择身份：',
+                          '选择身份2：',
                           style: TextStyle(
                             fontSize: 14.sp,
                             fontWeight: FontWeight.w500,
@@ -532,7 +1056,7 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
                         ),
                         SizedBox(width: 12.w),
                         Expanded(
-                          child: _buildRoleDropdown(),
+                          child: _buildRoleSelector(),
                         ),
                       ],
                     ),
