@@ -37,6 +37,66 @@ class GiftItem {
   }
 }
 
+/// 折扣阶梯模型类
+class DiscountTier {
+  final String id;
+  double minAmount;
+  int discountRate;
+  final TextEditingController minAmountController;
+  final TextEditingController discountRateController;
+
+  DiscountTier({
+    required this.id,
+    this.minAmount = 0,
+    this.discountRate = 95,
+  })  : minAmountController = TextEditingController(text: minAmount.toString()),
+        discountRateController =
+            TextEditingController(text: discountRate.toString());
+
+  void dispose() {
+    minAmountController.dispose();
+    discountRateController.dispose();
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'min_amount': double.tryParse(minAmountController.text) ?? minAmount,
+      'discount_rate':
+          int.tryParse(discountRateController.text) ?? discountRate,
+    };
+  }
+}
+
+/// 满减阶梯模型类
+class FullReductionTier {
+  final String id;
+  double minAmount;
+  double discountAmount;
+  final TextEditingController minAmountController;
+  final TextEditingController discountAmountController;
+
+  FullReductionTier({
+    required this.id,
+    this.minAmount = 100,
+    this.discountAmount = 5,
+  })  : minAmountController = TextEditingController(text: minAmount.toString()),
+        discountAmountController =
+            TextEditingController(text: discountAmount.toString());
+
+  void dispose() {
+    minAmountController.dispose();
+    discountAmountController.dispose();
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'min_amount': double.tryParse(minAmountController.text) ?? minAmount,
+      'discount_amount':
+          double.tryParse(discountAmountController.text) ?? discountAmount,
+    };
+  }
+}
+
 /// 赠送规则模型类
 class GiftRule {
   final String id;
@@ -120,11 +180,17 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
   final TextEditingController _discountRateController =
       TextEditingController(text: '95');
 
+  // 阶梯折扣配置
+  List<DiscountTier> _discountTiers = [];
+
   // 满减优惠配置
   final TextEditingController _fullReductionMinAmountController =
       TextEditingController(text: '100');
   final TextEditingController _fullReductionDiscountController =
       TextEditingController(text: '5');
+
+  // 阶梯满减配置
+  List<FullReductionTier> _fullReductionTiers = [];
 
   // 自选赠送配置 - 动态规则列表
   List<GiftRule> _giftRules = [];
@@ -166,6 +232,18 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
     _fullReductionMinAmountController.dispose();
     _fullReductionDiscountController.dispose();
 
+    // 清理阶梯折扣控制器
+    for (var tier in _discountTiers) {
+      tier.dispose();
+    }
+    _discountTiers.clear();
+
+    // 清理阶梯满减控制器
+    for (var tier in _fullReductionTiers) {
+      tier.dispose();
+    }
+    _fullReductionTiers.clear();
+
     // 清理动态赠送规则控制器
     for (var rule in _giftRules) {
       rule.dispose();
@@ -202,6 +280,29 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
           _isFullReductionEnabled = benefitTypes.contains('full_reduction');
           _isFreeGiftEnabled = benefitTypes.contains('free_gift');
 
+          // 解析折扣阶梯配置
+          if (data['discount_tiers'] != null &&
+              data['discount_tiers'] is List &&
+              data['discount_tiers'].isNotEmpty) {
+            _discountTiers.clear();
+            for (var tierData in data['discount_tiers']) {
+              final tier = DiscountTier(
+                id: DateTime.now().millisecondsSinceEpoch.toString() +
+                    _discountTiers.length.toString(),
+                minAmount: (tierData['min_amount'] ?? 0).toDouble(),
+                discountRate: tierData['discount_rate'] ?? 95,
+              );
+              _discountTiers.add(tier);
+            }
+          } else if (_isDiscountEnabled && _discountTiers.isEmpty) {
+            // 如果启用了折扣但没有阶梯配置，创建默认阶梯
+            _discountTiers.add(DiscountTier(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              minAmount: 0,
+              discountRate: int.tryParse(_discountRateController.text) ?? 95,
+            ));
+          }
+
           // 解析满减配置
           if (data['full_reduction_config'] != null) {
             _fullReductionMinAmountController.text =
@@ -210,6 +311,32 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
             _fullReductionDiscountController.text =
                 data['full_reduction_config']['discount_amount']?.toString() ??
                     '5';
+          }
+
+          // 解析满减阶梯配置
+          if (data['full_reduction_tiers'] != null &&
+              data['full_reduction_tiers'] is List &&
+              data['full_reduction_tiers'].isNotEmpty) {
+            _fullReductionTiers.clear();
+            for (var tierData in data['full_reduction_tiers']) {
+              final tier = FullReductionTier(
+                id: DateTime.now().millisecondsSinceEpoch.toString() +
+                    _fullReductionTiers.length.toString(),
+                minAmount: (tierData['min_amount'] ?? 100).toDouble(),
+                discountAmount: (tierData['discount_amount'] ?? 5).toDouble(),
+              );
+              _fullReductionTiers.add(tier);
+            }
+          } else if (_isFullReductionEnabled && _fullReductionTiers.isEmpty) {
+            // 如果启用了满减但没有阶梯配置，创建默认阶梯
+            _fullReductionTiers.add(FullReductionTier(
+              id: DateTime.now().millisecondsSinceEpoch.toString(),
+              minAmount:
+                  double.tryParse(_fullReductionMinAmountController.text) ??
+                      100,
+              discountAmount:
+                  double.tryParse(_fullReductionDiscountController.text) ?? 5,
+            ));
           }
 
           // 解析赠送配置
@@ -599,6 +726,196 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
     });
   }
 
+  /// 添加折扣阶梯
+  void _addDiscountTier() {
+    if (!_isEditing) {
+      Fluttertoast.showToast(msg: '请先进入编辑模式');
+      return;
+    }
+
+    setState(() {
+      _discountTiers.add(DiscountTier(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        minAmount:
+            _discountTiers.isEmpty ? 0 : (_discountTiers.last.minAmount + 100),
+        discountRate: _discountTiers.isEmpty
+            ? 95
+            : (_discountTiers.last.discountRate - 5),
+      ));
+    });
+  }
+
+  /// 删除折扣阶梯
+  void _removeDiscountTier(String tierId) {
+    if (!_isEditing) {
+      Fluttertoast.showToast(msg: '请先进入编辑模式');
+      return;
+    }
+
+    setState(() {
+      final tierIndex = _discountTiers.indexWhere((tier) => tier.id == tierId);
+      if (tierIndex != -1 && _discountTiers.length > 1) {
+        _discountTiers[tierIndex].dispose();
+        _discountTiers.removeAt(tierIndex);
+      }
+    });
+  }
+
+  /// 添加满减阶梯
+  void _addFullReductionTier() {
+    if (!_isEditing) {
+      Fluttertoast.showToast(msg: '请先进入编辑模式');
+      return;
+    }
+
+    setState(() {
+      _fullReductionTiers.add(FullReductionTier(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        minAmount: _fullReductionTiers.isEmpty
+            ? 100
+            : (_fullReductionTiers.last.minAmount + 100),
+        discountAmount: _fullReductionTiers.isEmpty
+            ? 5
+            : (_fullReductionTiers.last.discountAmount + 5),
+      ));
+    });
+  }
+
+  /// 删除满减阶梯
+  void _removeFullReductionTier(String tierId) {
+    if (!_isEditing) {
+      Fluttertoast.showToast(msg: '请先进入编辑模式');
+      return;
+    }
+
+    setState(() {
+      final tierIndex =
+          _fullReductionTiers.indexWhere((tier) => tier.id == tierId);
+      if (tierIndex != -1 && _fullReductionTiers.length > 1) {
+        _fullReductionTiers[tierIndex].dispose();
+        _fullReductionTiers.removeAt(tierIndex);
+      }
+    });
+  }
+
+  /// 验证折扣阶梯配置
+  String? _validateDiscountTiers() {
+    if (_discountTiers.isEmpty) {
+      return null;
+    }
+
+    // 按满额度排序
+    _discountTiers.sort((a, b) {
+      final aAmount = double.tryParse(a.minAmountController.text) ?? 0;
+      final bAmount = double.tryParse(b.minAmountController.text) ?? 0;
+      return aAmount.compareTo(bAmount);
+    });
+
+    for (int i = 0; i < _discountTiers.length; i++) {
+      final tier = _discountTiers[i];
+      final minAmount = double.tryParse(tier.minAmountController.text) ?? 0;
+      final discountRate =
+          int.tryParse(tier.discountRateController.text) ?? 100;
+
+      // 验证折扣率范围
+      if (discountRate <= 0 || discountRate >= 100) {
+        return '阶梯${i + 1}的折扣率必须在 1-99 之间';
+      }
+
+      // 验证金额递增
+      if (i > 0) {
+        final prevAmount =
+            double.tryParse(_discountTiers[i - 1].minAmountController.text) ??
+                0;
+        if (minAmount <= prevAmount) {
+          return '阶梯${i + 1}的满额度必须大于阶梯$i';
+        }
+      }
+
+      // 验证折扣率递减（可选验证）
+      if (i > 0) {
+        final prevRate =
+            int.tryParse(_discountTiers[i - 1].discountRateController.text) ??
+                100;
+        if (discountRate >= prevRate) {
+          return '阶梯${i + 1}的折扣率应该低于阶梯$i的折扣率';
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /// 验证满减阶梯配置
+  String? _validateFullReductionTiers() {
+    if (_fullReductionTiers.isEmpty) {
+      return null;
+    }
+
+    // 按满金额排序
+    _fullReductionTiers.sort((a, b) {
+      final aAmount = double.tryParse(a.minAmountController.text) ?? 0;
+      final bAmount = double.tryParse(b.minAmountController.text) ?? 0;
+      return aAmount.compareTo(bAmount);
+    });
+
+    for (int i = 0; i < _fullReductionTiers.length; i++) {
+      final tier = _fullReductionTiers[i];
+      final minAmount = double.tryParse(tier.minAmountController.text) ?? 0;
+      final discountAmount =
+          double.tryParse(tier.discountAmountController.text) ?? 0;
+
+      // 验证基本数值
+      if (minAmount <= 0) {
+        return '阶梯${i + 1}的满金额必须大于 0';
+      }
+      if (discountAmount <= 0) {
+        return '阶梯${i + 1}的减免金额必须大于 0';
+      }
+
+      // 验证减免金额不能超过满金额
+      if (discountAmount >= minAmount) {
+        return '阶梯${i + 1}的减免金额不能大于或等于满金额';
+      }
+
+      // 验证金额递增
+      if (i > 0) {
+        final prevAmount = double.tryParse(
+                _fullReductionTiers[i - 1].minAmountController.text) ??
+            0;
+        if (minAmount <= prevAmount) {
+          return '阶梯${i + 1}的满金额必须大于阶梯$i';
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /// 自动排序折扣阶梯
+  void _sortDiscountTiers() {
+    setState(() {
+      _discountTiers.sort((a, b) {
+        final aAmount = double.tryParse(a.minAmountController.text) ?? 0;
+        final bAmount = double.tryParse(b.minAmountController.text) ?? 0;
+        return aAmount.compareTo(bAmount);
+      });
+    });
+    Fluttertoast.showToast(msg: '折扣阶梯已按满额度排序');
+  }
+
+  /// 自动排序满减阶梯
+  void _sortFullReductionTiers() {
+    setState(() {
+      _fullReductionTiers.sort((a, b) {
+        final aAmount = double.tryParse(a.minAmountController.text) ?? 0;
+        final bAmount = double.tryParse(b.minAmountController.text) ?? 0;
+        return aAmount.compareTo(bAmount);
+      });
+    });
+    Fluttertoast.showToast(msg: '满减阶梯已按满金额排序');
+  }
+
   /// 更新满减提示
   void _updateFullReductionHint() {
     // 可以在这里添加动态提示逻辑
@@ -622,6 +939,33 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
     try {
       setState(() => _isLoading = true);
 
+      // 验证阶梯配置
+      if (_isDiscountEnabled) {
+        final discountError = _validateDiscountTiers();
+        if (discountError != null) {
+          Fluttertoast.showToast(
+            msg: '折扣阶梯配置错误：$discountError',
+            backgroundColor: Colors.red,
+            textColor: Colors.white,
+          );
+          setState(() => _isLoading = false);
+          return;
+        }
+      }
+
+      if (_isFullReductionEnabled) {
+        final fullReductionError = _validateFullReductionTiers();
+        if (fullReductionError != null) {
+          Fluttertoast.showToast(
+            msg: '满减阶梯配置错误：$fullReductionError',
+            backgroundColor: Colors.red,
+            textColor: Colors.white,
+          );
+          setState(() => _isLoading = false);
+          return;
+        }
+      }
+
       // 构建优惠类型列表
       List<String> benefitTypes = [];
       if (_isDiscountEnabled) benefitTypes.add('discount');
@@ -636,14 +980,27 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
         'discount_rate': double.tryParse(_discountRateController.text) ?? 95,
       };
 
+      // 添加折扣阶梯配置
+      if (_isDiscountEnabled && _discountTiers.isNotEmpty) {
+        requestData['discount_tiers'] =
+            _discountTiers.map((tier) => tier.toJson()).toList();
+      }
+
       // 添加满减配置
       if (_isFullReductionEnabled) {
-        requestData['full_reduction_config'] = {
-          'min_amount':
-              double.tryParse(_fullReductionMinAmountController.text) ?? 100,
-          'discount_amount':
-              double.tryParse(_fullReductionDiscountController.text) ?? 5,
-        };
+        // 如果有阶梯配置，使用阶梯数据
+        if (_fullReductionTiers.isNotEmpty) {
+          requestData['full_reduction_tiers'] =
+              _fullReductionTiers.map((tier) => tier.toJson()).toList();
+        } else {
+          // 兼容旧版单一配置
+          requestData['full_reduction_config'] = {
+            'min_amount':
+                double.tryParse(_fullReductionMinAmountController.text) ?? 100,
+            'discount_amount':
+                double.tryParse(_fullReductionDiscountController.text) ?? 5,
+          };
+        }
       }
 
       // 添加赠送配置
@@ -831,7 +1188,26 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
             '为会员提供商品折扣优惠',
             Icons.percent,
             _isDiscountEnabled,
-            (value) => setState(() => _isDiscountEnabled = value),
+            (value) {
+              setState(() {
+                _isDiscountEnabled = value;
+                if (value && _discountTiers.isEmpty) {
+                  // 启用折扣时创建默认阶梯
+                  _discountTiers.add(DiscountTier(
+                    id: DateTime.now().millisecondsSinceEpoch.toString(),
+                    minAmount: 0,
+                    discountRate:
+                        int.tryParse(_discountRateController.text) ?? 95,
+                  ));
+                } else if (!value) {
+                  // 禁用折扣时清空阶梯
+                  for (var tier in _discountTiers) {
+                    tier.dispose();
+                  }
+                  _discountTiers.clear();
+                }
+              });
+            },
           ),
           SizedBox(height: 12.h),
           _buildBenefitTypeOption(
@@ -839,7 +1215,29 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
             '消费满指定金额可享受减免',
             Icons.local_offer,
             _isFullReductionEnabled,
-            (value) => setState(() => _isFullReductionEnabled = value),
+            (value) {
+              setState(() {
+                _isFullReductionEnabled = value;
+                if (value && _fullReductionTiers.isEmpty) {
+                  // 启用满减时创建默认阶梯
+                  _fullReductionTiers.add(FullReductionTier(
+                    id: DateTime.now().millisecondsSinceEpoch.toString(),
+                    minAmount: double.tryParse(
+                            _fullReductionMinAmountController.text) ??
+                        100,
+                    discountAmount: double.tryParse(
+                            _fullReductionDiscountController.text) ??
+                        5,
+                  ));
+                } else if (!value) {
+                  // 禁用满减时清空阶梯
+                  for (var tier in _fullReductionTiers) {
+                    tier.dispose();
+                  }
+                  _fullReductionTiers.clear();
+                }
+              });
+            },
           ),
           SizedBox(height: 12.h),
           _buildBenefitTypeOption(
@@ -915,7 +1313,7 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
     );
   }
 
-  /// 构建会员折扣卡片
+  /// 构建会员折扣卡片 - 支持阶梯配置
   Widget _buildDiscountCard() {
     return Container(
       padding: EdgeInsets.all(16.w),
@@ -937,59 +1335,265 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
             children: [
               Icon(Icons.percent, color: const Color(0xFFFF6B35), size: 20.sp),
               SizedBox(width: 8.w),
-              Text(
-                '会员折扣设置',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
+              Expanded(
+                child: Text(
+                  '会员折扣设置',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              Container(
+                height: 32.h,
+                child: ElevatedButton.icon(
+                  onPressed: _addDiscountTier,
+                  icon: Icon(Icons.add, size: 16.sp),
+                  label: Text(
+                    '添加阶梯',
+                    style:
+                        TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w500),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFF6B35).withOpacity(0.1),
+                    foregroundColor: const Color(0xFFFF6B35),
+                    elevation: 0,
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16.r),
+                      side: BorderSide(
+                        color: const Color(0xFFFF6B35).withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
           SizedBox(height: 16.h),
-          Row(
-            children: [
-              Text(
-                '折扣力度：',
-                style: TextStyle(fontSize: 14.sp, color: Colors.grey[700]),
-              ),
-              SizedBox(width: 8.w),
-              SizedBox(
-                width: 80.w,
-                child: TextFormField(
-                  controller: _discountRateController,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
+
+          // 阶梯配置列表
+          if (_discountTiers.isNotEmpty) ...[
+            Row(
+              children: [
+                Text(
+                  '消费金额阶梯折扣配置',
                   style: TextStyle(
-                    fontSize: 16.sp,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFFFF6B35),
-                  ),
-                  decoration: InputDecoration(
-                    suffixText: '折',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.r),
-                      borderSide: const BorderSide(color: Color(0xFFFF6B35)),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.r),
-                      borderSide:
-                          const BorderSide(color: Color(0xFFFF6B35), width: 2),
-                    ),
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 8.w, vertical: 8.h),
+                    fontSize: 13.sp,
+                    color: Colors.grey[600],
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
+                const Spacer(),
+                if (_discountTiers.length > 1)
+                  TextButton.icon(
+                    onPressed: _sortDiscountTiers,
+                    icon: Icon(
+                      Icons.sort,
+                      size: 14.sp,
+                      color: Colors.grey[600],
+                    ),
+                    label: Text(
+                      '排序',
+                      style: TextStyle(
+                        fontSize: 11.sp,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+              ],
+            ),
+            SizedBox(height: 12.h),
+            ...List.generate(_discountTiers.length, (index) {
+              final tier = _discountTiers[index];
+              return Container(
+                margin: EdgeInsets.only(bottom: 12.h),
+                padding: EdgeInsets.all(12.w),
+                decoration: BoxDecoration(
+                  color: Colors.grey[50],
+                  borderRadius: BorderRadius.circular(8.r),
+                  border: Border.all(color: Colors.grey.withOpacity(0.3)),
+                ),
+                child: Column(
+                  children: [
+                    // 标题行
+                    Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 8.w, vertical: 4.h),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF6B35).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: Text(
+                            '阶梯 ${index + 1}',
+                            style: TextStyle(
+                              fontSize: 12.sp,
+                              color: const Color(0xFFFF6B35),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (_discountTiers.length > 1)
+                          InkWell(
+                            onTap: () => _removeDiscountTier(tier.id),
+                            child: Container(
+                              padding: EdgeInsets.all(4.w),
+                              child: Icon(
+                                Icons.close,
+                                color: Colors.red.withOpacity(0.7),
+                                size: 18.sp,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    SizedBox(height: 8.h),
+                    // 输入行
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('满额度（元）',
+                                  style: TextStyle(
+                                      fontSize: 11.sp,
+                                      color: Colors.grey[600])),
+                              SizedBox(height: 4.h),
+                              TextFormField(
+                                controller: tier.minAmountController,
+                                keyboardType: TextInputType.number,
+                                style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.w500),
+                                decoration: InputDecoration(
+                                  hintText: '如：100',
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 8.w, vertical: 8.h),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    borderSide:
+                                        BorderSide(color: Colors.grey[300]!),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    borderSide: const BorderSide(
+                                        color: Color(0xFFFF6B35)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('折扣率',
+                                  style: TextStyle(
+                                      fontSize: 11.sp,
+                                      color: Colors.grey[600])),
+                              SizedBox(height: 4.h),
+                              TextFormField(
+                                controller: tier.discountRateController,
+                                keyboardType: TextInputType.number,
+                                style: TextStyle(
+                                  fontSize: 14.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFFFF6B35),
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: '95',
+                                  suffixText: '折',
+                                  suffixStyle: TextStyle(
+                                    fontSize: 12.sp,
+                                    color: const Color(0xFFFF6B35),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 8.w, vertical: 8.h),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    borderSide:
+                                        BorderSide(color: Colors.grey[300]!),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    borderSide: const BorderSide(
+                                        color: Color(0xFFFF6B35)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ] else ...[
+            // 显示提示信息
+            Container(
+              padding: EdgeInsets.all(16.w),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF6B35).withOpacity(0.05),
+                borderRadius: BorderRadius.circular(12.r),
+                border:
+                    Border.all(color: const Color(0xFFFF6B35).withOpacity(0.2)),
               ),
-            ],
-          ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.lightbulb_outline,
+                          color: const Color(0xFFFF6B35), size: 20.sp),
+                      SizedBox(width: 8.w),
+                      Text(
+                        '阶梯折扣配置说明',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: const Color(0xFFFF6B35),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    '点击“添加阶梯”按消费金额设置不同折扣率。\n例如：满0元 95折、满100元 9折、满200元 85折',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: Colors.grey[700],
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  /// 构建满减优惠卡片
+  /// 构建满减优惠卡片 - 支持阶梯配置
   Widget _buildFullReductionCard() {
     return Container(
       padding: EdgeInsets.all(16.w),
@@ -1012,66 +1616,259 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
               Icon(Icons.local_offer,
                   color: const Color(0xFFFF6B35), size: 20.sp),
               SizedBox(width: 8.w),
-              Text(
-                '满减优惠设置',
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
+              Expanded(
+                child: Text(
+                  '满减优惠设置',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              Container(
+                height: 32.h,
+                child: ElevatedButton.icon(
+                  onPressed: _addFullReductionTier,
+                  icon: Icon(Icons.add, size: 16.sp),
+                  label: Text(
+                    '添加阶梯',
+                    style:
+                        TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w500),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFF6B35).withOpacity(0.1),
+                    foregroundColor: const Color(0xFFFF6B35),
+                    elevation: 0,
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16.r),
+                      side: BorderSide(
+                        color: const Color(0xFFFF6B35).withOpacity(0.3),
+                        width: 1,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
           SizedBox(height: 16.h),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('消费满',
-                        style: TextStyle(
-                            fontSize: 14.sp, color: Colors.grey[700])),
-                    SizedBox(height: 8.h),
-                    TextFormField(
-                      controller: _fullReductionMinAmountController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        prefixText: '¥',
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8.r)),
-                        contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12.w, vertical: 8.h),
+
+          // 阶梯配置列表
+          if (_fullReductionTiers.isNotEmpty) ...[
+            Row(
+              children: [
+                Text(
+                  '消费金额阶梯满减配置',
+                  style: TextStyle(
+                    fontSize: 13.sp,
+                    color: Colors.grey[600],
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const Spacer(),
+                if (_fullReductionTiers.length > 1)
+                  TextButton.icon(
+                    onPressed: _sortFullReductionTiers,
+                    icon: Icon(
+                      Icons.sort,
+                      size: 14.sp,
+                      color: Colors.grey[600],
+                    ),
+                    label: Text(
+                      '排序',
+                      style: TextStyle(
+                        fontSize: 11.sp,
+                        color: Colors.grey[600],
                       ),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+              ],
+            ),
+            SizedBox(height: 12.h),
+            ...List.generate(_fullReductionTiers.length, (index) {
+              final tier = _fullReductionTiers[index];
+              return Container(
+                margin: EdgeInsets.only(bottom: 12.h),
+                padding: EdgeInsets.all(12.w),
+                decoration: BoxDecoration(
+                  color: Colors.grey[50],
+                  borderRadius: BorderRadius.circular(8.r),
+                  border: Border.all(color: Colors.grey.withOpacity(0.3)),
+                ),
+                child: Column(
+                  children: [
+                    // 标题行
+                    Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 8.w, vertical: 4.h),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF6B35).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: Text(
+                            '阶梯 ${index + 1}',
+                            style: TextStyle(
+                              fontSize: 12.sp,
+                              color: const Color(0xFFFF6B35),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        if (_fullReductionTiers.length > 1)
+                          InkWell(
+                            onTap: () => _removeFullReductionTier(tier.id),
+                            child: Container(
+                              padding: EdgeInsets.all(4.w),
+                              child: Icon(
+                                Icons.close,
+                                color: Colors.red.withOpacity(0.7),
+                                size: 18.sp,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    SizedBox(height: 8.h),
+                    // 输入行
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('满金额（元）',
+                                  style: TextStyle(
+                                      fontSize: 11.sp,
+                                      color: Colors.grey[600])),
+                              SizedBox(height: 4.h),
+                              TextFormField(
+                                controller: tier.minAmountController,
+                                keyboardType: TextInputType.number,
+                                style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.w500),
+                                decoration: InputDecoration(
+                                  hintText: '如：100',
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 8.w, vertical: 8.h),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    borderSide:
+                                        BorderSide(color: Colors.grey[300]!),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    borderSide: const BorderSide(
+                                        color: Color(0xFFFF6B35)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 12.w),
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('减免金额',
+                                  style: TextStyle(
+                                      fontSize: 11.sp,
+                                      color: Colors.grey[600])),
+                              SizedBox(height: 4.h),
+                              TextFormField(
+                                controller: tier.discountAmountController,
+                                keyboardType: TextInputType.number,
+                                style: TextStyle(
+                                  fontSize: 14.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFFFF6B35),
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: '5',
+                                  prefixText: '¥',
+                                  prefixStyle: TextStyle(
+                                    fontSize: 12.sp,
+                                    color: const Color(0xFFFF6B35),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 8.w, vertical: 8.h),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    borderSide:
+                                        BorderSide(color: Colors.grey[300]!),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    borderSide: const BorderSide(
+                                        color: Color(0xFFFF6B35)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
+              );
+            }),
+          ] else ...[
+            // 显示提示信息
+            Container(
+              padding: EdgeInsets.all(16.w),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFF6B35).withOpacity(0.05),
+                borderRadius: BorderRadius.circular(12.r),
+                border:
+                    Border.all(color: const Color(0xFFFF6B35).withOpacity(0.2)),
               ),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('可减免',
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.lightbulb_outline,
+                          color: const Color(0xFFFF6B35), size: 20.sp),
+                      SizedBox(width: 8.w),
+                      Text(
+                        '阶梯满减配置说明',
                         style: TextStyle(
-                            fontSize: 14.sp, color: Colors.grey[700])),
-                    SizedBox(height: 8.h),
-                    TextFormField(
-                      controller: _fullReductionDiscountController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        prefixText: '¥',
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(8.r)),
-                        contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12.w, vertical: 8.h),
+                          fontSize: 14.sp,
+                          color: const Color(0xFFFF6B35),
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
+                    ],
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    '点击“添加阶梯”按消费金额设置不同减免额度。\n例如：满100元减5元、满200元减15元、满300元减30元',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: Colors.grey[700],
+                      height: 1.4,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );

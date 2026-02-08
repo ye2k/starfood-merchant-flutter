@@ -269,9 +269,8 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
       margin: EdgeInsets.all(16.w),
       child: Row(
         children: [
-          // 身份管理按钮
-          if (PermissionHelper.isOwner() ||
-              capabilities['can_add_staff'] == true)
+          // 身份管理按钮（只有level 1店长才显示）
+          if (PermissionHelper.getUserLevel() == 1)
             Expanded(
               child: ElevatedButton.icon(
                 onPressed: _openRoleManagement,
@@ -316,10 +315,29 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 
   /// 构建底部添加成员按钮
   Widget _buildBottomAddButton() {
+    print('🔍 [成员管理页面] 检查添加成员按钮显示权限');
+    print('🔍 [成员管理页面] 当前用户权限状态:');
+    print('  - PermissionHelper.isOwner(): ${PermissionHelper.isOwner()}');
+    print(
+        '  - PermissionHelper.getCurrentRole(): ${PermissionHelper.getCurrentRole()}');
+    print(
+        '  - PermissionHelper.getSpecificRole(): ${PermissionHelper.getSpecificRole()}');
+    print(
+        '  - PermissionHelper.getUserLevel(): ${PermissionHelper.getUserLevel()}');
+
     final capabilities = PermissionHelper.getMemberManagementCapabilities();
+    print('🔍 [成员管理页面] 成员管理权限能力:');
+    capabilities.forEach((key, value) {
+      print('  - $key: $value');
+    });
 
     // 检查添加权限
-    if (!PermissionHelper.isOwner() && capabilities['can_add_staff'] != true) {
+    final canShow =
+        PermissionHelper.isOwner() || capabilities['can_add_staff'] == true;
+    print('🔍 [成员管理页面] 最终按钮显示决策: $canShow');
+
+    if (!canShow) {
+      print('🔍 [成员管理页面] 添加成员按钮不显示，返回空组件');
       return SizedBox.shrink();
     }
 
@@ -490,10 +508,44 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     );
   }
 
+  /// 检查是否可以管理指定成员
+  bool _canManageMember(Map<String, dynamic> member) {
+    final currentUserLevel = PermissionHelper.getUserLevel();
+    final isCurrentUser = PermissionHelper.isCurrentUser(member);
+
+    // 可以管理自己
+    if (isCurrentUser) {
+      return true;
+    }
+
+    // 获取目标成员的级别
+    Map<String, dynamic>? memberRoleData;
+    try {
+      memberRoleData = _availableRoles.firstWhere(
+        (role) => role['value'] == (member['role'] ?? 'staff'),
+      );
+    } catch (e) {
+      // 如果找不到角色，默认为员工级别
+      memberRoleData = {'level': 3};
+    }
+    final targetLevel = memberRoleData['level'] as int? ?? 3;
+
+    print('🔍 [权限检查] 当前用户级别: $currentUserLevel, 目标成员级别: $targetLevel');
+
+    // 只能管理比自己级别低的成员
+    // Level 1 (店长) > Level 2 (管理员) > Level 3 (员工)
+    return currentUserLevel < targetLevel;
+  }
+
   /// 显示成员操作底部弹窗
   void _showMemberActionSheet(Map<String, dynamic> member) {
     final memberRole = member['role'] as String? ?? 'staff';
     final isOwner = memberRole == 'owner' || memberRole == 'own';
+    final isCurrentUser = PermissionHelper.isCurrentUser(member);
+    final canManage = _canManageMember(member);
+
+    print(
+        '🔍 [成员操作] 成员: ${member['name']}, 是否当前用户: $isCurrentUser, 是否可管理: $canManage');
 
     showModalBottomSheet(
       context: context,
@@ -608,29 +660,64 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                     },
                   ),
                 ] else ...[
-                  // 普通成员选项
-                  _buildModernActionItem(
-                    icon: Icons.edit_outlined,
-                    iconColor: const Color(0xFFFF6B35),
-                    iconBgColor: const Color(0xFFFF6B35).withOpacity(0.1),
-                    title: '编辑成员',
-                    subtitle: '修改身份、姓名、手机号',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _showEditMemberDialog(member);
-                    },
-                  ),
-                  _buildModernActionItem(
-                    icon: Icons.remove_circle_outline,
-                    iconColor: Colors.red[600]!,
-                    iconBgColor: Colors.red[50]!,
-                    title: '移除成员',
-                    subtitle: '从店铺中移除该成员',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _showRemoveMemberConfirm(member);
-                    },
-                  ),
+                  // 编辑选项 - 根据权限显示
+                  if (canManage || isCurrentUser)
+                    _buildModernActionItem(
+                      icon: Icons.edit_outlined,
+                      iconColor: const Color(0xFFFF6B35),
+                      iconBgColor: const Color(0xFFFF6B35).withOpacity(0.1),
+                      title: isCurrentUser ? '编辑我的信息' : '编辑成员',
+                      subtitle: isCurrentUser ? '修改我的姓名' : '修改身份、姓名、手机号',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showEditMemberDialog(member,
+                            isCurrentUser: isCurrentUser);
+                      },
+                    )
+                  else
+                    _buildModernActionItem(
+                      icon: Icons.block,
+                      iconColor: Colors.grey[400]!,
+                      iconBgColor: Colors.grey[100]!,
+                      title: '无法编辑该成员',
+                      subtitle: '没有编辑同级成员的权限',
+                      onTap: null,
+                      isDisabled: true,
+                    ),
+
+                  // 删除选项 - 根据权限显示
+                  if (!isCurrentUser && canManage)
+                    _buildModernActionItem(
+                      icon: Icons.remove_circle_outline,
+                      iconColor: Colors.red[600]!,
+                      iconBgColor: Colors.red[50]!,
+                      title: '移除成员',
+                      subtitle: '从店铺中移除该成员',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showRemoveMemberConfirm(member);
+                      },
+                    )
+                  else if (isCurrentUser)
+                    _buildModernActionItem(
+                      icon: Icons.block,
+                      iconColor: Colors.grey[400]!,
+                      iconBgColor: Colors.grey[100]!,
+                      title: '无法删除自己',
+                      subtitle: '不能删除自己的账号',
+                      onTap: null,
+                      isDisabled: true,
+                    )
+                  else
+                    _buildModernActionItem(
+                      icon: Icons.block,
+                      iconColor: Colors.grey[400]!,
+                      iconBgColor: Colors.grey[100]!,
+                      title: '无法删除该成员',
+                      subtitle: '没有删除同级成员的权限',
+                      onTap: null,
+                      isDisabled: true,
+                    ),
                 ],
 
                 SizedBox(height: 16.h),
@@ -785,7 +872,14 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   }
 
   /// 显示编辑成员对话框（合并身份和信息修改）
-  void _showEditMemberDialog(Map<String, dynamic> member) {
+  void _showEditMemberDialog(Map<String, dynamic> member,
+      {bool isCurrentUser = false}) {
+    // 检查权限
+    final canManage = _canManageMember(member);
+    if (!canManage && !isCurrentUser) {
+      Fluttertoast.showToast(msg: '没有编辑该成员的权限');
+      return;
+    }
     final nameController = TextEditingController(text: member['name'] ?? '');
     final phoneController = TextEditingController(text: member['phone'] ?? '');
     final currentRole = member['role'] as String? ?? 'staff';
@@ -851,7 +945,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                '编辑成员',
+                                isCurrentUser ? '编辑我的信息' : '编辑成员',
                                 style: TextStyle(
                                   fontSize: 20.sp,
                                   fontWeight: FontWeight.w700,
@@ -860,7 +954,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                               ),
                               SizedBox(height: 4.h),
                               Text(
-                                '修改成员的身份、姓名和手机号',
+                                isCurrentUser ? '修改我的姓名信息' : '修改成员的身份、姓名和手机号',
                                 style: TextStyle(
                                   fontSize: 14.sp,
                                   color: Colors.grey[600],
@@ -881,19 +975,27 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 
                     // 身份选择输入框
                     GestureDetector(
-                      onTap: () =>
-                          _showRoleSelectionDialog(selectedRole, (role) {
-                        setState(() {
-                          selectedRole = role;
-                        });
-                      }),
+                      onTap: isCurrentUser
+                          ? null // 当前用户编辑自己时不可点击
+                          : () =>
+                              _showRoleSelectionDialog(selectedRole, (role) {
+                                setState(() {
+                                  selectedRole = role;
+                                });
+                              }),
                       child: Container(
                         width: double.infinity,
                         padding: EdgeInsets.all(20.w),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16.r),
-                          border: Border.all(color: Colors.grey[200]!),
-                          color: Colors.grey[50],
+                          border: Border.all(
+                            color: isCurrentUser
+                                ? Colors.grey[300]! // 不可编辑时使用灰色边框
+                                : Colors.grey[200]!,
+                          ),
+                          color: isCurrentUser
+                              ? Colors.grey[100] // 不可编辑时使用灰色背景
+                              : Colors.grey[50],
                         ),
                         child: Row(
                           children: [
@@ -901,12 +1003,16 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                               width: 44.w,
                               height: 44.w,
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFF6B35).withOpacity(0.1),
+                                color: isCurrentUser
+                                    ? Colors.grey.withOpacity(0.3) // 不可编辑时使用灰色
+                                    : const Color(0xFFFF6B35).withOpacity(0.1),
                                 borderRadius: BorderRadius.circular(12.r),
                               ),
                               child: Icon(
                                 Icons.admin_panel_settings_outlined,
-                                color: const Color(0xFFFF6B35),
+                                color: isCurrentUser
+                                    ? Colors.grey[500] // 不可编辑时使用灰色图标
+                                    : const Color(0xFFFF6B35),
                                 size: 20.sp,
                               ),
                             ),
@@ -915,17 +1021,34 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    _getRoleLabel(selectedRole),
-                                    style: TextStyle(
-                                      fontSize: 16.sp,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.black87,
-                                    ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          _getRoleLabel(selectedRole),
+                                          style: TextStyle(
+                                            fontSize: 16.sp,
+                                            fontWeight: FontWeight.w600,
+                                            color: isCurrentUser
+                                                ? Colors
+                                                    .grey[600] // 不可编辑时使用灰色文字
+                                                : Colors.black87,
+                                          ),
+                                        ),
+                                      ),
+                                      if (isCurrentUser) // 当前用户编辑自己时显示锁定图标
+                                        Icon(
+                                          Icons.lock_outline,
+                                          color: Colors.grey[500],
+                                          size: 16.sp,
+                                        ),
+                                    ],
                                   ),
                                   SizedBox(height: 4.h),
                                   Text(
-                                    _getRoleDescription(selectedRole),
+                                    isCurrentUser
+                                        ? '身份不可修改' // 当前用户编辑自己时显示提示
+                                        : _getRoleDescription(selectedRole),
                                     style: TextStyle(
                                       fontSize: 12.sp,
                                       color: Colors.grey[600],
@@ -935,7 +1058,9 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                               ),
                             ),
                             Icon(
-                              Icons.keyboard_arrow_right,
+                              isCurrentUser
+                                  ? Icons.lock_outline // 不可编辑时显示锁定图标
+                                  : Icons.keyboard_arrow_right,
                               color: Colors.grey[400],
                               size: 24.sp,
                             ),
@@ -958,15 +1083,15 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                       hintText: '请输入成员姓名',
                     ),
 
-                    SizedBox(height: 20.h),
-
                     // 手机号输入
+                    SizedBox(height: 20.h),
                     _buildInputField(
                       label: '手机号',
                       controller: phoneController,
                       icon: Icons.phone_outlined,
                       hintText: '请输入手机号码',
                       keyboardType: TextInputType.phone,
+                      isReadOnly: isCurrentUser, // 当前用户编辑自己时设为只读
                     ),
 
                     SizedBox(height: 40.h),
@@ -1007,7 +1132,8 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                                         member,
                                         selectedRole,
                                         nameController.text,
-                                        phoneController.text);
+                                        phoneController.text,
+                                        isCurrentUser: isCurrentUser);
                                   }
                                 : null,
                             style: ElevatedButton.styleFrom(
@@ -1075,6 +1201,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     required IconData icon,
     required String hintText,
     TextInputType? keyboardType,
+    bool isReadOnly = false,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1091,27 +1218,38 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
         Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16.r),
-            border: Border.all(color: Colors.grey[200]!),
-            color: Colors.grey[50],
+            border: Border.all(
+              color: isReadOnly ? Colors.grey[300]! : Colors.grey[200]!,
+            ),
+            color: isReadOnly ? Colors.grey[100] : Colors.grey[50],
           ),
           child: TextField(
             controller: controller,
             keyboardType: keyboardType,
+            readOnly: isReadOnly,
             style: TextStyle(
               fontSize: 16.sp,
               fontWeight: FontWeight.w500,
+              color: isReadOnly ? Colors.grey[600] : Colors.black87,
             ),
             decoration: InputDecoration(
-              hintText: hintText,
+              hintText: isReadOnly ? '不可修改' : hintText,
               hintStyle: TextStyle(
                 color: Colors.grey[400],
                 fontSize: 16.sp,
               ),
               prefixIcon: Icon(
                 icon,
-                color: const Color(0xFFFF6B35),
+                color: isReadOnly ? Colors.grey[500] : const Color(0xFFFF6B35),
                 size: 20.sp,
               ),
+              suffixIcon: isReadOnly
+                  ? Icon(
+                      Icons.lock_outline,
+                      color: Colors.grey[500],
+                      size: 16.sp,
+                    )
+                  : null,
               border: InputBorder.none,
               contentPadding:
                   EdgeInsets.symmetric(horizontal: 20.w, vertical: 18.h),
@@ -1431,12 +1569,45 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 
   /// 更新成员完整信息
   Future<void> _updateMemberComplete(Map<String, dynamic> member,
-      String newRole, String newName, String newPhone) async {
+      String newRole, String newName, String newPhone,
+      {bool isCurrentUser = false}) async {
     if (newName.trim().isEmpty) {
       Fluttertoast.showToast(msg: '姓名不能为空');
       return;
     }
 
+    // 如果是当前用户编辑自己，只允许修改姓名
+    if (isCurrentUser) {
+      if (newName.trim() == (member['name'] as String? ?? '').trim()) {
+        Fluttertoast.showToast(msg: '姓名没有变化');
+        return;
+      }
+
+      try {
+        print('🔍 [更新当前用户姓名] ID: ${member['id']}, 姓名: $newName');
+
+        // 只更新姓名，保持原有角色和手机号
+        final result = await MemberService.updateMemberComplete(
+          memberId: member['id'],
+          name: newName,
+          phone: member['phone'] as String? ?? '',
+          role: member['role'] as String? ?? 'staff',
+        );
+
+        if (result['success'] == true) {
+          Fluttertoast.showToast(msg: '姓名修改成功');
+          _loadMembers(); // 重新加载成员列表
+        } else {
+          Fluttertoast.showToast(msg: result['message'] ?? '姓名修改失败');
+        }
+      } catch (e) {
+        print('❌ [更新当前用户姓名] 失败: $e');
+        Fluttertoast.showToast(msg: '姓名修改失败，请重试');
+      }
+      return;
+    }
+
+    // 非当前用户的完整更新逻辑
     if (newPhone.trim().isEmpty) {
       Fluttertoast.showToast(msg: '手机号不能为空');
       return;
@@ -1672,6 +1843,19 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 
   /// 显示移除成员确认弹窗
   void _showRemoveMemberConfirm(Map<String, dynamic> member) {
+    // 检查权限
+    final canManage = _canManageMember(member);
+    final isCurrentUser = PermissionHelper.isCurrentUser(member);
+
+    if (isCurrentUser) {
+      Fluttertoast.showToast(msg: '不能删除自己的账号');
+      return;
+    }
+
+    if (!canManage) {
+      Fluttertoast.showToast(msg: '没有删除该成员的权限');
+      return;
+    }
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -2037,25 +2221,113 @@ class _AddMemberFormWidget extends StatefulWidget {
 class _AddMemberFormWidgetState extends State<_AddMemberFormWidget> {
   final TextEditingController nameController = TextEditingController();
   final TextEditingController phoneController = TextEditingController();
-  bool isRoleExpanded = false;
   String selectedRole = '';
 
   @override
   void initState() {
     super.initState();
-    // 初始化选中的角色为第一个可用角色
-    if (widget.availableRoles.isNotEmpty) {
-      selectedRole = widget.availableRoles.first['value'] ?? '';
+    _initializeDefaultRole();
+  }
+
+  /// 根据用户级别智能选择默认角色
+  void _initializeDefaultRole() {
+    if (widget.availableRoles.isEmpty) {
+      selectedRole = '';
+      return;
     }
+
+    // 获取当前用户级别
+    final currentUserLevel = PermissionHelper.getUserLevel();
+    print('🔍 [默认角色选择] 当前用户级别: $currentUserLevel');
+
+    // 根据用户级别筛选可添加的角色
+    final availableRoles = widget.availableRoles.where((role) {
+      final roleLevel = role['level'] as int? ?? 3;
+
+      // 店长(level=1)可以添加管理员(level=2)和员工(level=3)
+      if (currentUserLevel == 1) {
+        return roleLevel >= 2;
+      }
+
+      // 管理员(level=2)只能添加员工(level=3)
+      if (currentUserLevel == 2) {
+        return roleLevel >= 3;
+      }
+
+      return false;
+    }).toList();
+
+    if (availableRoles.isEmpty) {
+      selectedRole = '';
+      print('⚠️ [默认角色选择] 没有可用的角色');
+      return;
+    }
+
+    String defaultRoleCode = '';
+
+    // Level 2 管理员默认选择系统员工角色
+    if (currentUserLevel == 2) {
+      // 查找 role_type='system' 且 level=3 的角色（系统员工角色）
+      Map<String, dynamic>? systemStaffRole;
+      try {
+        systemStaffRole = availableRoles.firstWhere(
+          (role) {
+            final roleType = role['role_type'] as String? ?? '';
+            final roleLevel = role['level'] as int? ?? 3;
+            final roleCode = role['value'] as String? ?? '';
+            final isSystemStaff = roleType == 'system' && roleLevel == 3;
+
+            print(
+                '🔍 [系统员工角色检查] ${role['label']}: role_type=$roleType, level=$roleLevel, code=$roleCode, isSystemStaff=$isSystemStaff');
+
+            return isSystemStaff;
+          },
+        );
+      } catch (e) {
+        print('⚠️ [系统员工角色检查] 未找到符合条件的系统员工角色');
+        systemStaffRole = null;
+      }
+
+      if (systemStaffRole != null && systemStaffRole['value'] != null) {
+        defaultRoleCode = systemStaffRole['value'] as String;
+        print(
+            '✅ [默认角色选择] Level 2 管理员默认选择系统员工角色: ${systemStaffRole['label']} (${defaultRoleCode})');
+      } else {
+        // 如果找不到系统员工角色，选择第一个可用的 level 3 角色
+        Map<String, dynamic>? firstLevel3Role;
+        try {
+          firstLevel3Role = availableRoles.firstWhere(
+            (role) => (role['level'] as int? ?? 3) == 3,
+          );
+        } catch (e) {
+          firstLevel3Role =
+              availableRoles.isNotEmpty ? availableRoles.first : null;
+        }
+
+        if (firstLevel3Role != null) {
+          defaultRoleCode = firstLevel3Role['value'] as String? ?? '';
+          print(
+              '⚠️ [默认角色选择] 未找到系统员工角色，选择第一个Level 3角色: ${firstLevel3Role['label']} (${defaultRoleCode})');
+        }
+      }
+    } else {
+      // 其他情况选择第一个可用角色
+      defaultRoleCode = availableRoles.first['value'] as String? ?? '';
+      print(
+          '✅ [默认角色选择] 选择第一个可用角色: ${availableRoles.first['label']} (${defaultRoleCode})');
+    }
+
+    selectedRole = defaultRoleCode;
+    print('🎯 [默认角色选择] 最终选择的默认角色: $selectedRole');
   }
 
   // 获取角色选项（从动态数据转换为适合UI使用的格式）
   List<Map<String, String>> get roleOptions {
     return widget.availableRoles
-        .map((role) => {
-              'value': role['value'] as String,
-              'label': role['label'] as String,
-              'description': role['description'] as String,
+        .map((role) => <String, String>{
+              'value': role['value'] as String? ?? '',
+              'label': role['label'] as String? ?? '',
+              'description': role['description'] as String? ?? '',
             })
         .toList();
   }
@@ -2065,11 +2337,14 @@ class _AddMemberFormWidgetState extends State<_AddMemberFormWidget> {
     if (roleOptions.isEmpty || selectedRole.isEmpty) {
       return '请选择角色';
     }
-    final role = roleOptions.firstWhere(
-      (role) => role['value'] == selectedRole,
-      orElse: () => <String, String>{'label': '未知角色'},
-    );
-    return role['label'] ?? '未知角色';
+    try {
+      final role = roleOptions.firstWhere(
+        (role) => role['value'] == selectedRole,
+      );
+      return role['label'] ?? '未知角色';
+    } catch (e) {
+      return '未知角色';
+    }
   }
 
   // 获取选中角色的描述
@@ -2077,11 +2352,323 @@ class _AddMemberFormWidgetState extends State<_AddMemberFormWidget> {
     if (roleOptions.isEmpty || selectedRole.isEmpty) {
       return '暂无角色数据';
     }
-    final role = roleOptions.firstWhere(
-      (role) => role['value'] == selectedRole,
-      orElse: () => <String, String>{'description': '暂无描述'},
+    try {
+      final role = roleOptions.firstWhere(
+        (role) => role['value'] == selectedRole,
+      );
+      return role['description'] ?? '暂无描述';
+    } catch (e) {
+      return '暂无描述';
+    }
+  }
+
+  /// 显示添加成员的身份选择弹窗（带级别筛选）
+  void _showAddMemberRoleSelectionDialog(Function(String) onRoleSelected) {
+    // 获取当前用户级别
+    final currentUserLevel = PermissionHelper.getUserLevel();
+    print('🔍 [添加成员角色选择] 当前用户级别: $currentUserLevel');
+
+    // 根据用户级别筛选可添加的角色
+    final filteredRoles = widget.availableRoles.where((role) {
+      final roleLevel = role['level'] as int? ?? 3;
+      final roleCode = role['value'] as String? ?? '';
+
+      print(
+          '🔍 [角色筛选] 检查角色: ${role['label']} (code: $roleCode, level: $roleLevel)');
+
+      // 店长(level=1)可以添加管理员(level=2)和员工(level=3)
+      if (currentUserLevel == 1) {
+        final canAdd = roleLevel >= 2;
+        print('🔍 [角色筛选] 店长可以添加: $canAdd');
+        return canAdd;
+      }
+
+      // 管理员(level=2)只能添加员工(level=3)
+      if (currentUserLevel == 2) {
+        final canAdd = roleLevel >= 3;
+        print('🔍 [角色筛选] 管理员可以添加: $canAdd');
+        return canAdd;
+      }
+
+      // 其他情况不能添加任何角色
+      print('🔍 [角色筛选] 其他情况不能添加');
+      return false;
+    }).toList();
+
+    print('🔍 [添加成员角色选择] 筛选后可用角色数量: ${filteredRoles.length}');
+
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20.r),
+          ),
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.7,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20.r),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 20,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 弹窗标题
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(24.w),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF6B35).withOpacity(0.05),
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(20.r),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32.w,
+                        height: 32.w,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF6B35),
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        child: Icon(
+                          Icons.person_add,
+                          color: Colors.white,
+                          size: 18.sp,
+                        ),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: Text(
+                          '选择身份',
+                          style: TextStyle(
+                            fontSize: 18.sp,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          padding: EdgeInsets.all(4.w),
+                          child: Icon(
+                            Icons.close,
+                            color: Colors.grey[600],
+                            size: 20.sp,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // 身份列表
+                Flexible(
+                  child: filteredRoles.isEmpty
+                      ? Padding(
+                          padding: EdgeInsets.all(40.w),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.info_outline,
+                                color: Colors.grey[400],
+                                size: 48.sp,
+                              ),
+                              SizedBox(height: 16.h),
+                              Text(
+                                '暂无可添加的身份',
+                                style: TextStyle(
+                                  fontSize: 16.sp,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : SingleChildScrollView(
+                          padding: EdgeInsets.symmetric(vertical: 16.h),
+                          child: Column(
+                            children: filteredRoles.map((role) {
+                              final level = role['level'] as int? ?? 3;
+                              final isManager = level == 2;
+                              final roleCode = role['value'] as String? ?? '';
+                              final isSelected = selectedRole == roleCode;
+
+                              return Container(
+                                margin: EdgeInsets.symmetric(
+                                  horizontal: 20.w,
+                                  vertical: 4.h,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? const Color(0xFFFF6B35)
+                                          .withOpacity(0.05)
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(16.r),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? const Color(0xFFFF6B35)
+                                        : Colors.grey[200]!,
+                                    width: isSelected ? 2 : 1,
+                                  ),
+                                ),
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () {
+                                      Navigator.pop(context);
+                                      onRoleSelected(roleCode);
+                                    },
+                                    borderRadius: BorderRadius.circular(16.r),
+                                    child: Padding(
+                                      padding: EdgeInsets.all(20.w),
+                                      child: Row(
+                                        children: [
+                                          // 选择状态指示
+                                          Container(
+                                            width: 24.w,
+                                            height: 24.w,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: isSelected
+                                                  ? const Color(0xFFFF6B35)
+                                                  : Colors.transparent,
+                                              border: Border.all(
+                                                color: isSelected
+                                                    ? const Color(0xFFFF6B35)
+                                                    : Colors.grey[300]!,
+                                                width: 2,
+                                              ),
+                                            ),
+                                            child: isSelected
+                                                ? Icon(
+                                                    Icons.check,
+                                                    color: Colors.white,
+                                                    size: 14.sp,
+                                                  )
+                                                : null,
+                                          ),
+
+                                          SizedBox(width: 16.w),
+
+                                          // 身份信息
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Text(
+                                                      role['label'] as String,
+                                                      style: TextStyle(
+                                                        fontSize: 16.sp,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color: Colors.black87,
+                                                      ),
+                                                    ),
+                                                    SizedBox(width: 8.w),
+                                                    Container(
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                        horizontal: 8.w,
+                                                        vertical: 2.h,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: isManager
+                                                            ? Colors
+                                                                .orange.shade100
+                                                            : Colors
+                                                                .blue.shade100,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(12.r),
+                                                      ),
+                                                      child: Text(
+                                                        isManager
+                                                            ? '管理层'
+                                                            : '员工',
+                                                        style: TextStyle(
+                                                          fontSize: 10.sp,
+                                                          color: isManager
+                                                              ? Colors.orange
+                                                                  .shade700
+                                                              : Colors.blue
+                                                                  .shade700,
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                SizedBox(height: 4.h),
+                                                Text(
+                                                  role['description']
+                                                          as String? ??
+                                                      '',
+                                                  style: TextStyle(
+                                                    fontSize: 12.sp,
+                                                    color: Colors.grey[600],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+
+                                          // 箭头指示
+                                          Icon(
+                                            Icons.arrow_forward_ios,
+                                            color: Colors.grey[400],
+                                            size: 16.sp,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                ),
+
+                // 底部取消按钮
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(20.w),
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(
+                      '取消',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        color: Colors.grey[600],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
-    return role['description'] ?? '暂无描述';
   }
 
   @override
@@ -2125,7 +2712,7 @@ class _AddMemberFormWidgetState extends State<_AddMemberFormWidget> {
 
           // 身份选择区域
           Text(
-            '选择身份',
+            '选择身份2',
             style: TextStyle(
               fontSize: 16.sp,
               fontWeight: FontWeight.w600,
@@ -2138,11 +2725,26 @@ class _AddMemberFormWidgetState extends State<_AddMemberFormWidget> {
           // 身份选择器
           GestureDetector(
             onTap: () {
-              print('🔍 点击身份选择器，当前状态: $isRoleExpanded');
-              setState(() {
-                isRoleExpanded = !isRoleExpanded;
+              print('🔍 点击身份选择器，打开弹窗选择');
+              _showAddMemberRoleSelectionDialog((String roleCode) {
+                print('🔍 选择了角色: $roleCode');
+                setState(() {
+                  selectedRole = roleCode;
+                  // 找到对应的角色信息更新显示
+                  Map<String, dynamic>? selectedRoleInfo;
+                  try {
+                    selectedRoleInfo = widget.availableRoles.firstWhere(
+                      (role) => role['value'] == roleCode,
+                    );
+                  } catch (e) {
+                    selectedRoleInfo = <String, dynamic>{
+                      'label': '未知角色',
+                      'description': ''
+                    };
+                  }
+                  print('🔍 更新显示的角色信息: ${selectedRoleInfo['label']}');
+                });
               });
-              print('🔍 点击后状态: $isRoleExpanded');
             },
             child: Container(
               width: double.infinity,
@@ -2196,9 +2798,7 @@ class _AddMemberFormWidgetState extends State<_AddMemberFormWidget> {
 
                   // 下拉箭头
                   Icon(
-                    isRoleExpanded
-                        ? Icons.keyboard_arrow_up
-                        : Icons.keyboard_arrow_down,
+                    Icons.keyboard_arrow_down,
                     color: Colors.grey.shade600,
                     size: 20.w,
                   ),
@@ -2206,92 +2806,6 @@ class _AddMemberFormWidgetState extends State<_AddMemberFormWidget> {
               ),
             ),
           ),
-
-          // 展开的身份列表
-          if (isRoleExpanded)
-            ...roleOptions.map((role) {
-              final isSelected = selectedRole == role['value'];
-              return GestureDetector(
-                onTap: () {
-                  print('🔍 选择身份: ${role['label']}');
-                  setState(() {
-                    selectedRole = role['value']!;
-                    isRoleExpanded = false;
-                  });
-                },
-                child: Container(
-                  width: double.infinity,
-                  padding: EdgeInsets.all(16.w),
-                  margin: EdgeInsets.only(top: 8.h),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? const Color(0xFFFF6B35).withOpacity(0.1)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(12.r),
-                    border: Border.all(
-                      color: isSelected
-                          ? const Color(0xFFFF6B35)
-                          : Colors.grey.shade200,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      // 单选按钮
-                      Container(
-                        width: 24.w,
-                        height: 24.w,
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? const Color(0xFFFF6B35)
-                              : Colors.transparent,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: isSelected
-                                ? const Color(0xFFFF6B35)
-                                : Colors.grey.shade400,
-                            width: 2,
-                          ),
-                        ),
-                        child: isSelected
-                            ? Icon(
-                                Icons.radio_button_checked,
-                                color: Colors.white,
-                                size: 16.w,
-                              )
-                            : null,
-                      ),
-
-                      SizedBox(width: 12.w),
-
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              role['label']!,
-                              style: TextStyle(
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.w600,
-                                color: isSelected
-                                    ? const Color(0xFFFF6B35)
-                                    : Colors.black87,
-                              ),
-                            ),
-                            Text(
-                              role['description']!,
-                              style: TextStyle(
-                                fontSize: 12.sp,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
 
           SizedBox(height: 24.h),
 

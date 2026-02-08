@@ -378,12 +378,38 @@ class _VerifyCodePageState extends State<VerifyCodePage> {
         ? restaurantRoles.first['role'] ?? ''
         : '';
 
+    // 获取用户级别信息
+    print('🔍 [DEBUG] 详细解析用户级别:');
+    if ((restaurantRoles as List).isNotEmpty) {
+      final firstRole = restaurantRoles.first;
+      print('  - 第一个角色数据: $firstRole');
+      print('  - 角色中的level字段: ${firstRole['level']}');
+      print('  - level字段类型: ${firstRole['level'].runtimeType}');
+    }
+
+    final userLevel = (restaurantRoles as List).isNotEmpty
+        ? restaurantRoles.first['level'] ?? 3 // 默认为员工级别
+        : 3;
+
+    print('🔍 [DEBUG] 最终用户级别: $userLevel (类型: ${userLevel.runtimeType})');
+
     await PermissionHelper.initializePermissions(
       isAdmin: isRestaurantAdmin,
       isStaff: isRestaurantStaff,
       isWaiter: isWaiter,
       specificRole: specificRole,
+      userLevel: userLevel,
     );
+
+    // 🔐 设置当前用户身份信息，用于成员自我管理限制
+    final userId = user['id'] ?? user['public_id'] ?? 0;
+    final userPhone = _phoneNumber ?? '';
+    PermissionHelper.setCurrentUserInfo(
+      phone: userPhone,
+      userId: userId is int ? userId : int.tryParse(userId.toString()) ?? 0,
+    );
+
+    print('🔍 [登录成功] 设置当前用户身份信息: phone=$userPhone, userId=$userId');
 
     // 判断是否有任何餐厅相关权限
     final hasAnyRestaurantPermission = isRestaurantAdmin ||

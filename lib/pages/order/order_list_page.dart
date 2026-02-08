@@ -4905,39 +4905,11 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ),
                   SizedBox(width: 8.w),
-                  // 根据后端返回的action_button字段动态显示按钮
-                  ElevatedButton(
-                    onPressed: () {
-                      final actionButton = order['action_button'];
-                      if (actionButton != null &&
-                          actionButton['type'] == 'complete') {
-                        // 完成订单
-                        _completeOrder(order['id'], order['order_id']);
-                      } else {
-                        // 发送账单
-                        _sendBill(order['id'], order['order_id']);
-                      }
+                  // 智能显示按钮：优先检查是否已结清 - 强制状态更新
+                  StatefulBuilder(
+                    builder: (context, setState) {
+                      return _buildActionButton(order);
                     },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF6B35),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      // 动态显示按钮文字
-                      order['action_button'] != null &&
-                              order['action_button']['text'] != null
-                          ? order['action_button']['text']
-                          : '发送账单',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: Colors.white,
-                      ),
-                    ),
                   ),
                 ],
 
@@ -5049,6 +5021,87 @@ class _OrderListPageState extends State<OrderListPage>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 构建订单操作按钮（就餐中状态）
+  Widget _buildActionButton(Map<String, dynamic> order) {
+    // 计算是否已结清
+    final finalAmount = (order['final_amount'] ?? 0.0).toDouble();
+    final paidAmount = (order['paid_amount'] ?? 0.0).toDouble();
+    final balance = finalAmount - paidAmount;
+    final isPaidFull = balance <= 0.01; // 考虑浮点数精度
+
+    // 调试输出
+    print('🔍 [订单按钮] ${order['order_id']} - 金额计算:');
+    print('   final_amount: ${order['final_amount']} -> $finalAmount');
+    print('   paid_amount: ${order['paid_amount']} -> $paidAmount');
+    print('   balance: $balance');
+    print('   isPaidFull: $isPaidFull');
+    print('   action_button: ${order['action_button']}');
+    print('   status: ${order['status']}');
+
+    // 如果已结清，显示完成按钮
+    if (isPaidFull) {
+      print('✅ [订单按钮] 显示完成按钮 - 订单已结清');
+      return ElevatedButton(
+        key: ValueKey(
+            'complete_${order['order_id']}_${order['final_amount']}_${order['paid_amount']}'),
+        onPressed: () => _completeOrder(order['id'], order['order_id']),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF4CAF50), // 绿色表示完成
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8.r),
+          ),
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+          elevation: 0,
+        ),
+        child: Text(
+          '完成',
+          style: TextStyle(
+            fontSize: 14.sp,
+            color: Colors.white,
+          ),
+        ),
+      );
+    }
+
+    // 未结清，根据后端action_button或默认显示发送账单
+    final actionButton = order['action_button'];
+    final isComplete =
+        actionButton != null && actionButton['type'] == 'complete';
+
+    print('❌ [订单按钮] 显示发送账单按钮 - 订单未结清');
+    return ElevatedButton(
+      key: ValueKey(
+          'action_${order['order_id']}_${order['final_amount']}_${order['paid_amount']}_${actionButton?.toString()}'),
+      onPressed: () {
+        if (isComplete) {
+          _completeOrder(order['id'], order['order_id']);
+        } else {
+          _sendBill(order['id'], order['order_id']);
+        }
+      },
+      style: ElevatedButton.styleFrom(
+        backgroundColor: isComplete
+            ? const Color(0xFF4CAF50) // 完成：绿色
+            : const Color(0xFFFF6B35), // 发送账单：橙色
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8.r),
+        ),
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+        elevation: 0,
+      ),
+      child: Text(
+        // 动态显示按钮文字
+        actionButton != null && actionButton['text'] != null
+            ? actionButton['text']
+            : '发送账单',
+        style: TextStyle(
+          fontSize: 14.sp,
+          color: Colors.white,
+        ),
       ),
     );
   }

@@ -13,6 +13,7 @@ class PermissionHelper {
   static bool _isWaiter = false;
   static String _userRole = 'staff'; // 默认为员工角色
   static String _specificRole = ''; // 具体角色：own, manager, staff
+  static int _userLevel = 3; // 用户级别：1=店长, 2=管理层, 3=员工
 
   // 从后端加载的动态权限配置
   static Map<String, bool> _dynamicPermissions = {};
@@ -101,33 +102,39 @@ class PermissionHelper {
   /// @param isStaff 是否为员工
   /// @param isWaiter 是否为服务员
   /// @param specificRole 具体角色：own, manager, staff
+  /// @param userLevel 用户级别：1=店长, 2=管理层, 3=员工
   static Future<void> initializePermissions({
     bool isAdmin = false,
     bool isStaff = false,
     bool isWaiter = false,
     String specificRole = '',
+    int userLevel = 3,
   }) async {
     _isAdmin = isAdmin;
     _isStaff = isStaff;
     _isWaiter = isWaiter;
     _specificRole = specificRole;
+    _userLevel = userLevel;
 
-    // 确定主要角色
+    // 确定主要角色和级别
     // 店长(own/owner)应该被视为管理员
     if (specificRole == 'own' || specificRole == 'owner') {
       _userRole = 'admin';
       _isAdmin = true; // 确保店长被标记为管理员
+      _userLevel = 1; // 店长级别为1
     } else if (isAdmin || specificRole == 'manager') {
       _userRole = 'admin';
+      _userLevel = userLevel <= 2 ? userLevel : 2; // 管理层级别为2，但可以根据传入的级别调整
     } else if (isStaff || isWaiter) {
       _userRole = 'staff';
+      _userLevel = userLevel >= 3 ? userLevel : 3; // 员工级别至少为3
     }
 
     // 持久化保存权限状态
     await _savePermissionsToStorage();
 
     print(
-        '🔐 [权限初始化] 用户角色: $_userRole, 具体角色: $_specificRole (管理员: $_isAdmin, 员工: $isStaff, 服务员: $isWaiter)');
+        '🔐 [权限初始化] 用户角色: $_userRole, 具体角色: $_specificRole, 级别: $_userLevel (管理员: $_isAdmin, 员工: $isStaff, 服务员: $isWaiter)');
   }
 
   /// 从存储中恢复权限状态
@@ -140,9 +147,10 @@ class PermissionHelper {
       _isWaiter = prefs.getBool('permission_is_waiter') ?? false;
       _specificRole = prefs.getString('permission_specific_role') ?? '';
       _userRole = prefs.getString('permission_user_role') ?? 'staff';
+      _userLevel = prefs.getInt('permission_user_level') ?? 3;
 
       print(
-          '🔄 [权限恢复] 从存储恢复权限: 角色=$_userRole, 具体角色=$_specificRole, 管理员=$_isAdmin, 员工=$_isStaff, 服务员=$_isWaiter');
+          '🔄 [权限恢复] 从存储恢复权限: 角色=$_userRole, 具体角色=$_specificRole, 级别=$_userLevel, 管理员=$_isAdmin, 员工=$_isStaff, 服务员=$_isWaiter');
     } catch (e) {
       print('❌ [权限恢复] 恢复权限失败: $e');
       // 恢复失败时使用默认权限
@@ -151,6 +159,7 @@ class PermissionHelper {
       _isWaiter = false;
       _specificRole = '';
       _userRole = 'staff';
+      _userLevel = 3;
     }
   }
 
@@ -164,6 +173,7 @@ class PermissionHelper {
       await prefs.setBool('permission_is_waiter', _isWaiter);
       await prefs.setString('permission_specific_role', _specificRole);
       await prefs.setString('permission_user_role', _userRole);
+      await prefs.setInt('permission_user_level', _userLevel);
 
       print('💾 [权限保存] 权限状态已保存到本地存储');
     } catch (e) {
@@ -181,6 +191,7 @@ class PermissionHelper {
       await prefs.remove('permission_is_waiter');
       await prefs.remove('permission_specific_role');
       await prefs.remove('permission_user_role');
+      await prefs.remove('permission_user_level');
       await prefs.remove('dynamic_permissions'); // 清除动态权限
 
       // 重置内存中的权限状态
@@ -189,6 +200,7 @@ class PermissionHelper {
       _isWaiter = false;
       _specificRole = '';
       _userRole = 'staff';
+      _userLevel = 3;
       _dynamicPermissions = {}; // 清空动态权限
 
       print('🧹 [权限清除] 权限状态已清除');
@@ -449,7 +461,34 @@ class PermissionHelper {
   }
 
   /// 是否可以添加员工
-  static bool canAddStaff() => hasPermission('add_staff');
+  /// 支持基于级别的权限控制：高级别用户可以添加低级别员工
+  static bool canAddStaff() {
+    print('🔍 [canAddStaff权限检查] 开始检查添加员工权限');
+    print('🔍 [canAddStaff权限检查] 当前用户状态:');
+    print('  - _userRole: $_userRole');
+    print('  - _specificRole: $_specificRole');
+    print('  - _userLevel: $_userLevel');
+    print('  - _isAdmin: $_isAdmin');
+    print('  - _isStaff: $_isStaff');
+    print('  - isOwner(): ${isOwner()}');
+
+    // 店长拥有所有权限
+    if (isOwner()) {
+      print('🔍 [canAddStaff权限检查] 店长身份，拥有所有权限');
+      return true;
+    }
+
+    // 基于级别的权限控制：level 2 可以添加 level 3 的员工
+    if (_userLevel <= 2) {
+      print('🔍 [canAddStaff权限检查] 级别 $_userLevel 的用户可以添加员工');
+      return true;
+    }
+
+    // 其他情况使用动态权限
+    final dynamicResult = hasPermission('add_staff');
+    print('🔍 [canAddStaff权限检查] 动态权限检查结果: $dynamicResult');
+    return dynamicResult;
+  }
 
   /// 是否可以编辑管理员角色 (仅店长)
   static bool canEditManagerRole() {
@@ -503,6 +542,10 @@ class PermissionHelper {
   /// 是否为服务员
   static bool get isWaiter => _isWaiter;
 
+  /// 获取当前用户级别
+  /// @return 用户级别：1=店长, 2=管理层, 3=员工
+  static int getUserLevel() => _userLevel;
+
   // ===== 会员优惠权限检查方法 =====
 
   /// 是否可以编辑会员优惠配置
@@ -518,5 +561,43 @@ class PermissionHelper {
   /// 当员工无权查看营收时显示的占位文本
   static String getRevenueHiddenPlaceholder() {
     return '---';
+  }
+
+  // 当前用户身份信息
+  static String _currentUserPhone = '';
+  static int _currentUserId = 0;
+
+  /// 设置当前用户信息
+  static void setCurrentUserInfo({
+    required String phone,
+    required int userId,
+  }) {
+    _currentUserPhone = phone;
+    _currentUserId = userId;
+    print('🔍 [PermissionHelper] 设置当前用户信息: phone=$phone, userId=$userId');
+  }
+
+  /// 获取当前用户手机号
+  static String getCurrentUserPhone() => _currentUserPhone;
+
+  /// 获取当前用户ID
+  static int getCurrentUserId() => _currentUserId;
+
+  /// 检查是否为当前用户自己
+  static bool isCurrentUser(Map<String, dynamic> member) {
+    final memberPhone = member['phone'] as String? ?? '';
+    final memberUserId = member['user_id'] as int? ?? 0;
+
+    // 优先使用user_id进行匹配
+    if (_currentUserId > 0 && memberUserId > 0) {
+      return _currentUserId == memberUserId;
+    }
+
+    // 备用：使用手机号匹配
+    if (_currentUserPhone.isNotEmpty && memberPhone.isNotEmpty) {
+      return _currentUserPhone == memberPhone;
+    }
+
+    return false;
   }
 }

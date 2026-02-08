@@ -818,6 +818,35 @@ class _HomeTabPageState extends State<HomeTabPage> {
         },
         'permission': 'scan_checkin', // 需要扫码到店权限
       },
+      {
+        'icon': Icons.rule,
+        'label': '预订限制',
+        'onTap': () async {
+          // 从SharedPreferences获取餐厅信息
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final restaurantInfoStr = prefs.getString('selected_restaurant');
+
+            if (restaurantInfoStr != null) {
+              final restaurantInfo = jsonDecode(restaurantInfoStr);
+              final restaurantId = restaurantInfo['id'];
+              print(' [预订限制规则] 使用餐厅ID: $restaurantId');
+
+              // 进入违约规则配置页面
+              Get.toNamed(AppRoutes.violationRules, arguments: {
+                'restaurantId': restaurantId,
+                'restaurantName': restaurantInfo['name'] ?? '餐厅',
+              });
+            } else {
+              Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
+            }
+          } catch (e) {
+            print(' [预订限制规则] 获取餐厅信息失败: $e');
+            Fluttertoast.showToast(msg: '获取餐厅信息失败');
+          }
+        },
+        'permission': 'edit_violation_rules', // 需要违约规则编辑权限
+      },
     ];
 
     // 店长显示所有功能，其他角色根据权限筛选
@@ -839,6 +868,8 @@ class _HomeTabPageState extends State<HomeTabPage> {
                 return PermissionHelper.canEditMemberBenefit();
               case 'scan_checkin':
                 return true; // 扫码到店功能对所有商家用户开放
+              case 'edit_violation_rules':
+                return PermissionHelper.isOwner(); // 违约规则设置仅店长可用
               default:
                 return true;
             }

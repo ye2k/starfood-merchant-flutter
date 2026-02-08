@@ -59,6 +59,7 @@ class RoleService {
                   'description': role['description'] ?? '',
                   'role_type': role['role_type'],
                   'is_active': role['is_active'],
+                  'level': role['level'] ?? 3, // 添加level字段，默认为3
                 })
             .toList();
 
