@@ -20,12 +20,25 @@ class ActivityService {
   }
 
   /// 参与活动
-  Future<Response> joinActivity(int activityId) async {
+  Future<Response> joinActivity(int activityId,
+      {Map<String, dynamic>? timeData}) async {
     try {
-      print('🔍 [ActivityService] 参与活动: $activityId');
+      print('🔍 [ActivityService] 参与活动: $activityId, timeData: $timeData');
+
+      // 构建请求数据
+      Map<String, dynamic> requestData = {
+        'activity_id': activityId,
+        'action': 'join',
+      };
+
+      // 添加时间数据（如果提供）
+      if (timeData != null && timeData.isNotEmpty) {
+        requestData.addAll(timeData);
+      }
+
       final response = await _apiService.post(
         '${ApiConfig.baseUrl}/merchant/activities/participation/',
-        data: {'activity_id': activityId},
+        data: requestData,
       );
       print('✅ [ActivityService] 活动参与成功: ${response.data}');
       return response;

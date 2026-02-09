@@ -80,7 +80,8 @@ class ActivityController extends GetxController {
   }
 
   /// 参与活动
-  Future<bool> joinActivity(int activityId) async {
+  Future<bool> joinActivity(int activityId,
+      {Map<String, dynamic>? timeData}) async {
     try {
       // 先检查当前是否已经参与
       final activity = getActivityById(activityId);
@@ -89,7 +90,8 @@ class ActivityController extends GetxController {
         return true;
       }
 
-      final response = await _activityService.joinActivity(activityId);
+      final response =
+          await _activityService.joinActivity(activityId, timeData: timeData);
 
       if (response.data['code'] == 200) {
         // 更新本地状态
