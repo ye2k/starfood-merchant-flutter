@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'merchant_activity_detail_page.dart';
+import 'merchant_activity_detail_display_page.dart';
 import '../../controllers/activity_controller.dart';
 
 class MerchantActivitiesPage extends StatelessWidget {
@@ -244,13 +245,26 @@ class MerchantActivitiesPage extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 16.h),
       child: GestureDetector(
         onTap: () {
-          Get.to(
-            () => MerchantActivityDetailPage(
-              activity: activity,
-              controller: controller,
-            ),
-            transition: Transition.rightToLeft,
-          );
+          // 根据参与状态显示不同页面
+          if (isParticipating) {
+            // 已参与 -> 显示查看模式页面
+            Get.to(
+              () => MerchantActivityDetailDisplayPage(
+                activity: activity,
+                controller: controller,
+              ),
+              transition: Transition.rightToLeft,
+            );
+          } else {
+            // 未参与 -> 显示编辑模式页面
+            Get.to(
+              () => MerchantActivityDetailPage(
+                activity: activity,
+                controller: controller,
+              ),
+              transition: Transition.rightToLeft,
+            );
+          }
         },
         child: Container(
           padding: EdgeInsets.all(16.w),

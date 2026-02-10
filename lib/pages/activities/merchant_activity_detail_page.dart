@@ -3,7 +3,10 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../controllers/activity_controller.dart';
+import 'merchant_activity_detail_display_page.dart';
 
+/// 商家活动详情页面（编辑模式）
+/// 用于配置未参与的活动信息，提供参与功能
 class MerchantActivityDetailPage extends StatefulWidget {
   final Map<String, dynamic> activity;
   final ActivityController? controller;
@@ -18,18 +21,31 @@ class MerchantActivityDetailPage extends StatefulWidget {
 
 class _MerchantActivityDetailPageState
     extends State<MerchantActivityDetailPage> {
-  late bool isParticipating;
+  bool isParticipating = false; // 编辑模式默认为未参与
 
   // 时间选择相关状态
   DateTime? selectedStartDate;
   DateTime? selectedEndDate;
   List<DateTime> selectedDates = [];
 
+  // 限量相关状态（用于"今天不买单"活动）
+  bool quotaEnabled = true; // 默认启用限量
+  int quotaLimit = 100; // 默认限量100份
+  final TextEditingController _quotaController =
+      TextEditingController(text: '100');
+
   @override
   void initState() {
     super.initState();
+    // 初始化参与状态，编辑模式通常是未参与的活动
     isParticipating = widget.activity['isParticipating'] ?? false;
     _initializeDefaultDates();
+  }
+
+  @override
+  void dispose() {
+    _quotaController.dispose();
+    super.dispose();
   }
 
   void _initializeDefaultDates() {
@@ -54,6 +70,14 @@ class _MerchantActivityDetailPageState
       final chineseNewYearEve = DateTime(currentYear + 1, 2, 9); // 2025年除夕
       selectedStartDate = chineseNewYearEve;
       selectedEndDate = chineseNewYearEve.add(const Duration(days: 2));
+    } else if (activityType == 'today_nopay' ||
+        activityType == 'free_bill' ||
+        activityType?.contains('nopay') == true ||
+        activityType?.contains('free') == true) {
+      // 今天不买单：默认今天
+      final now = DateTime.now();
+      selectedStartDate = DateTime(now.year, now.month, now.day);
+      selectedEndDate = selectedStartDate;
     }
   }
 
@@ -63,195 +87,86 @@ class _MerchantActivityDetailPageState
     final Color themeColor = _parseColor(activity['color']);
 
     return Scaffold(
-      backgroundColor: Color.fromARGB(255, 255, 255, 255),
-      body: CustomScrollView(
-        slivers: [
-          // 自定义AppBar
-          SliverAppBar(
-            expandedHeight: 50.h,
-            floating: false,
-            pinned: true,
-            backgroundColor: Colors.white,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios, color: Colors.black),
-              onPressed: () => Get.back(),
-            ),
-            title: Text(
-              activity['title'] ?? '活动详情',
-              style: TextStyle(
-                color: Colors.black,
-                fontSize: 18.sp,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            centerTitle: true,
-          ),
-
-          // 内容区域
-          SliverToBoxAdapter(
-            child: Container(
-              color: Colors.white,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 活动详情
-                  _buildSection(
-                    '活动详情',
-                    Icons.description,
-                    Colors.blue,
-                    [
-                      _buildDetailItem('活动名称', activity['title']),
-                      _buildDetailItem('优惠力度', activity['discount']),
-                      _buildDetailItem('活动周期', activity['duration']),
-                      _buildDetailItem('活动规则', activity['rules']),
-                    ],
-                  ),
-
-                  // 成本说明
-                  _buildSection(
-                    '成本说明122',
-                    Icons.account_balance_wallet,
-                    Colors.orange,
-                    [
-                      _buildCostExplanation(),
-                    ],
-                  ),
-
-                  // 时间设置区域（根据活动类型显示）
-                  _buildTimeSettingSection(),
-
-                  // 风险提示
-                  _buildRiskWarning(),
-
-                  SizedBox(height: 100.h), // 为底部按钮留出空间
-                ],
-              ),
-            ),
-          ),
-        ],
+      backgroundColor: Colors.grey[50],
+      appBar: AppBar(
+        title: const Text('配置活动'),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 0,
       ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          // 刷新活动数据
+        },
+        color: themeColor,
+        child: ListView(
+          padding: EdgeInsets.all(16.w),
+          children: [
+            // 活动详情卡片
+            _buildActivityDetailsCard(activity, themeColor),
+            SizedBox(height: 12.h),
 
-      // 底部操作按钮
-      bottomNavigationBar: Container(
-        padding: EdgeInsets.only(
-          left: 16.w,
-          right: 16.w,
-          bottom: MediaQuery.of(context).padding.bottom + 16.h,
-          top: 16.h,
-        ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black12,
-              offset: Offset(0, -2),
-              blurRadius: 8,
-            ),
+            // 成本说明卡片
+            _buildCostExplanationCard(activity),
+            SizedBox(height: 12.h),
+
+            // 时间设置卡片（根据活动类型显示）
+            if (_needsTimeSelection(activity['id']))
+              _buildTimeSettingCard(activity, themeColor),
+
+            // 风险提示卡片
+            _buildRiskWarningCard(),
+
+            SizedBox(height: 60.h), // 底部按钮空间
           ],
         ),
-        child: SizedBox(
-          width: double.infinity,
-          height: 48.h,
-          child: ElevatedButton(
-            onPressed: () => _showConfirmDialog(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: isParticipating ? Colors.red : themeColor,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24.r),
-              ),
-            ),
-            child: Text(
-              isParticipating ? '退出活动' : '确认参与活动',
-              style: TextStyle(
-                fontSize: 16.sp,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+      ),
+      bottomNavigationBar: _buildBottomButton(themeColor),
+    );
+  }
+
+  /// 构建活动详情卡片
+  Widget _buildActivityDetailsCard(
+      Map<String, dynamic> activity, Color themeColor) {
+    return _buildDisplayCard(
+      title: '活动详情',
+      icon: Icons.description,
+      color: Colors.blue,
+      children: [
+        _buildDisplayItem(
+          icon: Icons.campaign,
+          label: '活动名称',
+          value: activity['title'] ?? '未知活动',
         ),
-      ),
+        Divider(height: 20.h, color: Colors.grey[200]),
+        _buildDisplayItem(
+          icon: Icons.local_offer,
+          label: '优惠力度',
+          value: activity['discount'] ?? '暂无',
+        ),
+        Divider(height: 20.h, color: Colors.grey[200]),
+        _buildDisplayItem(
+          icon: Icons.schedule,
+          label: '活动周期',
+          value: activity['duration'] ?? '暂无',
+        ),
+        if (activity['rules'] != null) ...[
+          Divider(height: 20.h, color: Colors.grey[200]),
+          _buildRulesDisplayItem(activity['rules']),
+        ],
+      ],
     );
   }
 
-  Widget _buildSection(
-      String title, IconData icon, Color color, List<Widget> children) {
-    return Container(
-      margin: EdgeInsets.all(16.w),
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: color.withOpacity(0.2)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, color: color, size: 20.w),
-              SizedBox(width: 8.w),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.bold,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 16.h),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailItem(String label, String value) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: 12.h),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 80.w,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: Colors.grey[600],
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: Colors.black87,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCostExplanation() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  /// 构建成本说明卡片
+  Widget _buildCostExplanationCard(Map<String, dynamic> activity) {
+    return _buildDisplayCard(
+      title: '成本说明',
+      icon: Icons.account_balance_wallet,
+      color: Colors.orange,
       children: [
         Text(
-          widget.activity['cost'],
+          activity['cost'] ?? '优惠由商家承担，平台提供流量支持',
           style: TextStyle(
             fontSize: 14.sp,
             color: Colors.black87,
@@ -290,27 +205,281 @@ class _MerchantActivityDetailPageState
     );
   }
 
-  /// 构建时间设置区域（显示在主页面）
-  Widget _buildTimeSettingSection() {
-    final activityType = widget.activity['id'];
-    final needsTimeSelection = _needsTimeSelection(activityType);
+  /// 通用展示卡片
+  Widget _buildDisplayCard({
+    required String title,
+    required IconData icon,
+    required Color color,
+    required List<Widget> children,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 卡片头部
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              color: Colors.grey[50],
+              borderRadius: BorderRadius.vertical(top: Radius.circular(12.r)),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 20.sp, color: color),
+                SizedBox(width: 8.w),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // 卡片内容
+          Padding(
+            padding: EdgeInsets.all(16.w),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-    print(
-        '🕐 [主页面] 检查是否需要显示时间设置区域, activityType: $activityType, needsTimeSelection: $needsTimeSelection');
+  /// 通用展示项
+  Widget _buildDisplayItem({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 36.w,
+          height: 36.w,
+          decoration: BoxDecoration(
+            color: Colors.grey.shade100,
+            borderRadius: BorderRadius.circular(8.r),
+          ),
+          child: Icon(icon, size: 18.sp, color: Colors.grey.shade600),
+        ),
+        SizedBox(width: 12.w),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.grey[600],
+                ),
+              ),
+              SizedBox(height: 2.h),
+              Text(
+                value,
+                style: TextStyle(
+                  fontSize: 15.sp,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.black87,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 
-    if (!needsTimeSelection) {
-      return const SizedBox.shrink(); // 不需要时间选择则不显示
-    }
+  /// 构建规则显示项
+  Widget _buildRulesDisplayItem(String rules) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 36.w,
+              height: 36.w,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(8.r),
+              ),
+              child: Icon(Icons.rule, size: 18.sp, color: Colors.grey.shade600),
+            ),
+            SizedBox(width: 12.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '活动规则',
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                  SizedBox(height: 4.h),
+                  Container(
+                    padding: EdgeInsets.all(12.w),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(8.r),
+                      border: Border.all(color: Colors.grey.shade200),
+                    ),
+                    child: Text(
+                      rules,
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.black87,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 
-    final Color themeColor = _parseColor(widget.activity['color']);
+  /// 构建时间设置卡片
+  Widget _buildTimeSettingCard(
+      Map<String, dynamic> activity, Color themeColor) {
+    final activityType = activity['id'];
 
-    return _buildSection(
-      '时间设置',
-      Icons.schedule,
-      themeColor,
-      [
+    return _buildDisplayCard(
+      title: '时间设置',
+      icon: Icons.access_time,
+      color: themeColor,
+      children: [
         _buildMainTimeSelector(activityType, themeColor),
       ],
+    );
+  }
+
+  /// 构建风险提示卡片
+  Widget _buildRiskWarningCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(12.r)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.warning, size: 20.sp, color: Colors.orange.shade700),
+                SizedBox(width: 8.w),
+                Text(
+                  '风险提示',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.orange.shade700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.all(16.w),
+            child: Container(
+              width: double.infinity,
+              padding: EdgeInsets.all(12.w),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade100,
+                borderRadius: BorderRadius.circular(8.r),
+              ),
+              child: Text(
+                '⚠️ 开启后，活动当天将自动生效\n请确保可承受优惠成本',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.orange.shade700,
+                  fontWeight: FontWeight.w500,
+                  height: 1.5,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建底部按钮
+  Widget _buildBottomButton(Color themeColor) {
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        child: SizedBox(
+          width: double.infinity,
+          height: 48.h,
+          child: ElevatedButton(
+            onPressed: () => _showConfirmDialog(),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: themeColor,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24.r),
+              ),
+            ),
+            child: Text(
+              '确认参与活动',
+              style: TextStyle(
+                fontSize: 16.sp,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -322,7 +491,9 @@ class _MerchantActivityDetailPageState
         activityType?.contains('anniversary') == true) {
       return _buildMainAnniversaryTimeSelector(actionColor);
     } else if (activityType == 'free_bill' ||
-        activityType?.contains('free') == true) {
+        activityType == 'today_nopay' ||
+        activityType?.contains('free') == true ||
+        activityType?.contains('nopay') == true) {
       return _buildMainFreeBillTimeSelector(actionColor);
     } else if (activityType == 'surprise_dinner') {
       return _buildMainSurpriseDinnerTimeSelector(actionColor);
@@ -353,27 +524,36 @@ class _MerchantActivityDetailPageState
             width: double.infinity,
             padding: EdgeInsets.all(16.w),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: false ? Colors.grey.shade50 : Colors.white,
               borderRadius: BorderRadius.circular(12.r),
-              border: Border.all(color: actionColor.withOpacity(0.3), width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: actionColor.withOpacity(0.1),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(
+                  color: false
+                      ? Colors.grey.shade300
+                      : actionColor.withOpacity(0.3),
+                  width: 2),
+              boxShadow: true
+                  ? [
+                      BoxShadow(
+                        color: actionColor.withOpacity(0.1),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : [],
             ),
             child: Row(
               children: [
                 Container(
                   padding: EdgeInsets.all(8.w),
                   decoration: BoxDecoration(
-                    color: actionColor.withOpacity(0.1),
+                    color: false
+                        ? Colors.grey.shade200
+                        : actionColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8.r),
                   ),
                   child: Icon(Icons.calendar_today,
-                      color: actionColor, size: 20.w),
+                      color: false ? Colors.grey.shade500 : actionColor,
+                      size: 20.w),
                 ),
                 SizedBox(width: 16.w),
                 Expanded(
@@ -417,13 +597,14 @@ class _MerchantActivityDetailPageState
     );
   }
 
-  /// 主页面：今天不买单时间选择器（1天）
+  /// 主页面：今天不买单时间选择器（1天）+ 限量设置
   Widget _buildMainFreeBillTimeSelector(Color actionColor) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 日期选择
         Text(
-          '请选择"今天不买单"的具体日期',
+          false ? '"今天不买单"活动日期' : '请选择"今天不买单"的具体日期',
           style: TextStyle(
             fontSize: 14.sp,
             color: Colors.grey[700],
@@ -432,45 +613,56 @@ class _MerchantActivityDetailPageState
         ),
         SizedBox(height: 12.h),
         GestureDetector(
-          onTap: () => _selectSingleDate(),
+          onTap: true ? () => _selectSingleDate() : null,
           child: Container(
             width: double.infinity,
             padding: EdgeInsets.all(16.w),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: false ? Colors.grey.shade50 : Colors.white,
               borderRadius: BorderRadius.circular(12.r),
-              border: Border.all(color: actionColor.withOpacity(0.3), width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: actionColor.withOpacity(0.1),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(
+                  color: false
+                      ? Colors.grey.shade300
+                      : actionColor.withOpacity(0.3),
+                  width: 2),
+              boxShadow: true
+                  ? [
+                      BoxShadow(
+                        color: actionColor.withOpacity(0.1),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : [],
             ),
             child: Row(
               children: [
                 Container(
                   padding: EdgeInsets.all(8.w),
                   decoration: BoxDecoration(
-                    color: actionColor.withOpacity(0.1),
+                    color: false
+                        ? Colors.grey.shade200
+                        : actionColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8.r),
                   ),
                   child: Icon(Icons.calendar_today,
-                      color: actionColor, size: 20.w),
+                      color: false ? Colors.grey.shade500 : actionColor,
+                      size: 20.w),
                 ),
                 SizedBox(width: 16.w),
                 Expanded(
                   child: Text(
                     selectedStartDate != null
                         ? _formatDate(selectedStartDate!)
-                        : '点击选择免费日期',
+                        : (false ? '活动日期未设置' : '点击选择免费日期'),
                     style: TextStyle(
                       fontSize: 16.sp,
                       fontWeight: FontWeight.w600,
-                      color: selectedStartDate != null
-                          ? Colors.black87
-                          : Colors.grey[600],
+                      color: false
+                          ? Colors.grey.shade600
+                          : (selectedStartDate != null
+                              ? Colors.black87
+                              : Colors.grey[600]),
                     ),
                   ),
                 ),
@@ -478,6 +670,161 @@ class _MerchantActivityDetailPageState
                     size: 16.w, color: Colors.grey[400]),
               ],
             ),
+          ),
+        ),
+
+        SizedBox(height: 20.h),
+
+        // 限量设置
+        Text(
+          false ? '限量设置' : '限量设置',
+          style: TextStyle(
+            fontSize: 14.sp,
+            color: Colors.grey[700],
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        SizedBox(height: 12.h),
+        Container(
+          padding: EdgeInsets.all(16.w),
+          decoration: BoxDecoration(
+            color: false ? Colors.grey.shade50 : Colors.white,
+            borderRadius: BorderRadius.circular(12.r),
+            border: Border.all(
+                color:
+                    false ? Colors.grey.shade300 : actionColor.withOpacity(0.3),
+                width: 2),
+            boxShadow: true
+                ? [
+                    BoxShadow(
+                      color: actionColor.withOpacity(0.1),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : [],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 启用限量开关
+              Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(8.w),
+                    decoration: BoxDecoration(
+                      color: actionColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8.r),
+                    ),
+                    child:
+                        Icon(Icons.inventory, color: actionColor, size: 20.w),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '启用限量',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        Text(
+                          '限制免单名额，售完即止',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch(
+                    value: quotaEnabled,
+                    onChanged: true
+                        ? (value) {
+                            setState(() {
+                              quotaEnabled = value;
+                              if (!value) {
+                                quotaLimit = 0; // 不限量时设为0
+                              } else if (quotaLimit == 0) {
+                                quotaLimit = 100; // 启用时如果是0则设为默认值
+                                _quotaController.text = '100';
+                              }
+                            });
+                          }
+                        : null,
+                    activeColor: false ? Colors.grey.shade400 : actionColor,
+                    inactiveThumbColor: false ? Colors.grey.shade400 : null,
+                    inactiveTrackColor: false ? Colors.grey.shade300 : null,
+                  ),
+                ],
+              ),
+
+              // 限量数量输入框
+              if (quotaEnabled) ...[
+                SizedBox(height: 16.h),
+                Row(
+                  children: [
+                    Text(
+                      '限量数量：',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.grey[700],
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _quotaController,
+                        keyboardType: TextInputType.number,
+                        enabled: true,
+                        decoration: InputDecoration(
+                          hintText: false ? '' : '请输入限量数量',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8.r),
+                            borderSide: BorderSide(color: Colors.grey.shade300),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8.r),
+                            borderSide: BorderSide(color: actionColor),
+                          ),
+                          disabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8.r),
+                            borderSide: BorderSide(color: Colors.grey.shade300),
+                          ),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12.w,
+                            vertical: 8.h,
+                          ),
+                          suffixText: '份',
+                          fillColor: false ? Colors.grey.shade100 : null,
+                          filled: false,
+                        ),
+                        onChanged: (value) {
+                          final intValue = int.tryParse(value);
+                          if (intValue != null && intValue > 0) {
+                            quotaLimit = intValue;
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 8.h),
+                Text(
+                  '建议设置 50-500 份，超出限额的用户将无法获得免单机会',
+                  style: TextStyle(
+                    fontSize: 11.sp,
+                    color: Colors.grey[500],
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ],
@@ -639,27 +986,36 @@ class _MerchantActivityDetailPageState
             width: double.infinity,
             padding: EdgeInsets.all(16.w),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: false ? Colors.grey.shade50 : Colors.white,
               borderRadius: BorderRadius.circular(12.r),
-              border: Border.all(color: actionColor.withOpacity(0.3), width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: actionColor.withOpacity(0.1),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              border: Border.all(
+                  color: false
+                      ? Colors.grey.shade300
+                      : actionColor.withOpacity(0.3),
+                  width: 2),
+              boxShadow: true
+                  ? [
+                      BoxShadow(
+                        color: actionColor.withOpacity(0.1),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : [],
             ),
             child: Row(
               children: [
                 Container(
                   padding: EdgeInsets.all(8.w),
                   decoration: BoxDecoration(
-                    color: actionColor.withOpacity(0.1),
+                    color: false
+                        ? Colors.grey.shade200
+                        : actionColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8.r),
                   ),
                   child: Icon(Icons.calendar_today,
-                      color: actionColor, size: 20.w),
+                      color: false ? Colors.grey.shade500 : actionColor,
+                      size: 20.w),
                 ),
                 SizedBox(width: 16.w),
                 Expanded(
@@ -996,6 +1352,39 @@ class _MerchantActivityDetailPageState
           // 更新 activity 数据
           widget.activity['isParticipating'] = isParticipating;
         });
+
+        // 如果是参与活动成功，跳转到查看模式页面
+        if (isParticipating) {
+          final String message = '成功参与活动 ${widget.activity['title']}';
+          Fluttertoast.showToast(
+            msg: message,
+            toastLength: Toast.LENGTH_SHORT,
+            gravity: ToastGravity.CENTER,
+          );
+
+          // 延迟一下让用户看到成功提示
+          Future.delayed(const Duration(milliseconds: 1500), () {
+            if (mounted) {
+              Get.off(() => MerchantActivityDetailDisplayPage(
+                    activity: widget.activity,
+                    controller: widget.controller,
+                  ));
+            }
+          });
+        } else {
+          // 退出活动成功，显示提示并返回活动列表
+          Fluttertoast.showToast(
+            msg: '已退出活动 ${widget.activity['title']}',
+            toastLength: Toast.LENGTH_SHORT,
+            gravity: ToastGravity.CENTER,
+          );
+
+          Future.delayed(const Duration(milliseconds: 1500), () {
+            if (mounted) {
+              Get.back(result: true);
+            }
+          });
+        }
       }
     } else {
       // 降级处理：如果没有controller，使用本地状态
@@ -1023,11 +1412,13 @@ class _MerchantActivityDetailPageState
     final needsTime = activityType == 'tenth_anniversary' || // 十周年庆典
         activityType == 'surprise_dinner' || // 惊喜年夜饭
         activityType == 'free_bill' || // 今天不买单
+        activityType == 'today_nopay' || // 今天不买单（新增）
         activityType == 'black_fifth' || // 黑月五号
         activityType == 'anniversary' || // 周年庆（变体）
         activityType == 'today_free' || // 今天不买单（变体）
         activityType?.contains('anniversary') == true || // 包含周年庆的活动
         activityType?.contains('free') == true || // 包含免费的活动
+        activityType?.contains('nopay') == true || // 包含不买单的活动（新增）
         activityType?.contains('dinner') == true; // 包含年夜饭的活动
 
     print(' [_needsTimeSelection] 结果: $needsTime');
@@ -1324,7 +1715,9 @@ class _MerchantActivityDetailPageState
       case 'tenth_anniversary':
         return '确认参与十周年庆典活动吗？活动将在所选日期自动生效，持续3天。';
       case 'free_bill':
-        return '确认参与"今天不买单"活动吗？活动将在所选日期自动生效。';
+      case 'today_nopay':
+        final quotaText = quotaEnabled ? '限量${quotaLimit}份，' : '';
+        return '确认参与"今天不买单"活动吗？${quotaText}活动将在所选日期自动生效。';
       case 'black_fifth':
         return '确认参与"黑月五号"活动吗？活动将在每月5号自动生效。';
       case 'surprise_dinner':
@@ -1334,9 +1727,12 @@ class _MerchantActivityDetailPageState
     }
   }
 
-  /// 验证时间选择
+  /// 验证时间选择和配置
   bool _validateTimeSelection(String? activityType) {
-    if (activityType == 'tenth_anniversary' || activityType == 'free_bill') {
+    // 验证时间选择
+    if (activityType == 'tenth_anniversary' ||
+        activityType == 'free_bill' ||
+        activityType == 'today_nopay') {
       if (selectedStartDate == null) {
         Fluttertoast.showToast(
           msg: '请先选择活动时间',
@@ -1346,17 +1742,43 @@ class _MerchantActivityDetailPageState
         return false;
       }
     }
+
+    // 验证限量设置（针对今天不买单活动）
+    if (activityType == 'free_bill' || activityType == 'today_nopay') {
+      if (quotaEnabled) {
+        if (quotaLimit <= 0) {
+          Fluttertoast.showToast(
+            msg: '启用限量时，限量数量必须大于0',
+            toastLength: Toast.LENGTH_SHORT,
+            gravity: ToastGravity.CENTER,
+          );
+          return false;
+        }
+        if (quotaLimit > 10000) {
+          Fluttertoast.showToast(
+            msg: '限量数量不能超过10000',
+            toastLength: Toast.LENGTH_SHORT,
+            gravity: ToastGravity.CENTER,
+          );
+          return false;
+        }
+      }
+    }
+
     return true;
   }
 
-  /// 构建时间数据用于API调用
+  /// 构建时间数据和配置数据用于API调用
   Map<String, dynamic> _buildTimeData() {
     final activityType = widget.activity['id'];
+    Map<String, dynamic> data = {};
 
-    if (activityType == 'tenth_anniversary' || activityType == 'free_bill') {
+    if (activityType == 'tenth_anniversary' ||
+        activityType == 'free_bill' ||
+        activityType == 'today_nopay') {
       // 自定义时间
       if (selectedStartDate != null && selectedEndDate != null) {
-        return {
+        data.addAll({
           'custom_start_time':
               selectedStartDate!.millisecondsSinceEpoch ~/ 1000,
           'custom_end_time': selectedEndDate!
@@ -1365,11 +1787,11 @@ class _MerchantActivityDetailPageState
               1000,
           'duration_days':
               selectedEndDate!.difference(selectedStartDate!).inDays + 1,
-        };
+        });
       }
     } else if (activityType == 'black_fifth') {
       // 每月5号
-      return {
+      data.addAll({
         'time_rules': [
           {
             'rule_type': 'monthly',
@@ -1377,10 +1799,10 @@ class _MerchantActivityDetailPageState
             'duration': 24,
           }
         ],
-      };
+      });
     } else if (activityType == 'surprise_dinner') {
       // 春节期间
-      return {
+      data.addAll({
         'time_rules': [
           {
             'rule_type': 'festival',
@@ -1388,10 +1810,21 @@ class _MerchantActivityDetailPageState
             'duration': 72,
           }
         ],
-      };
+      });
     }
 
-    return {};
+    // 为"今天不买单"活动添加限量设置
+    if (activityType == 'free_bill' || activityType == 'today_nopay') {
+      data.addAll({
+        'quota_enabled': quotaEnabled,
+        'quota_limit': quotaEnabled ? quotaLimit : null,
+      });
+
+      print(
+          '🔍 [API数据] 限量设置: quota_enabled=$quotaEnabled, quota_limit=${quotaEnabled ? quotaLimit : null}');
+    }
+
+    return data;
   }
 
   Color _parseColor(String colorString) {

@@ -29,6 +29,7 @@ import '../pages/activities/merchant_activity_detail_page.dart';
 import '../pages/member/member_benefit_page.dart';
 import '../pages/qr_scanner/qr_scanner_page.dart';
 import '../pages/settings/violation_rules_page.dart';
+import '../pages/blacklist/blacklist_management_page.dart';
 
 class AppRoutes {
   // 路由名称
@@ -62,6 +63,7 @@ class AppRoutes {
   static const String memberBenefit = '/member-benefit';
   static const String qrScanner = '/qr-scanner';
   static const String violationRules = '/violation-rules';
+  static const String blacklistManagement = '/blacklist-management';
 
   // 路由页面
   static final routes = [
@@ -189,6 +191,10 @@ class AppRoutes {
         restaurantId: Get.arguments['restaurantId'],
         restaurantName: Get.arguments['restaurantName'],
       ),
+    ),
+    GetPage(
+      name: blacklistManagement,
+      page: () => const BlacklistManagementPage(),
     ),
   ];
 }

@@ -909,6 +909,21 @@ class _OrderListPageState extends State<OrderListPage>
                         _editOrderNote(order);
                       },
                     ),
+                    // 设置黑名单选项（仅对完成或取消的订单显示）
+                    if (order['status'] == 'completed' ||
+                        order['status'] == 'cancelled_by_system' ||
+                        order['status'] == 'cancelled_by_user' ||
+                        order['status'] == 'cancelled_by_merchant')
+                      _buildOptionItem(
+                        icon: Icons.block_outlined,
+                        title: '设置黑名单',
+                        subtitle: '将用户加入黑名单',
+                        isDestructive: true,
+                        onTap: () {
+                          Navigator.pop(context);
+                          _showAddToBlacklistDialog(order);
+                        },
+                      ),
                   ],
                 ),
               ),
@@ -6793,5 +6808,407 @@ class _OrderListPageState extends State<OrderListPage>
         ),
       ),
     );
+  }
+
+  /// 显示添加黑名单确认对话框
+  void _showAddToBlacklistDialog(Map<String, dynamic> order) {
+    // 检查user_id是否为空，如果为空则提示刷新订单列表
+    if (order['user_id'] == null) {
+      showDialog(
+        context: context,
+        builder: (BuildContext context) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16.r),
+            ),
+            title: Row(
+              children: [
+                Icon(Icons.refresh, color: Colors.orange[600]),
+                SizedBox(width: 12.w),
+                Text(
+                  '需要刷新数据',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              '订单数据需要更新才能使用黑名单功能。\n是否现在刷新订单列表？',
+              style: TextStyle(fontSize: 14.sp),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text('取消'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  Navigator.pop(context);
+                  // 刷新订单列表
+                  await _loadOrders();
+                  // 刷新后重新尝试打开黑名单对话框
+                  Future.delayed(Duration(milliseconds: 500), () {
+                    if (order['user_id'] != null) {
+                      _showAddToBlacklistDialog(order);
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('订单数据仍然缺少用户信息，请联系技术支持'),
+                          backgroundColor: Colors.red,
+                        ),
+                      );
+                    }
+                  });
+                },
+                child: Text('刷新'),
+              ),
+            ],
+          );
+        },
+      );
+      return;
+    }
+    String selectedReason = 'multiple_no_shows'; // 默认选择第一个选项
+    String reasonDescription = '';
+    bool isLoading = false;
+
+    // 拉黑理由选项
+    final Map<String, String> reasonOptions = {
+      'multiple_no_shows': '多次爽约',
+      'bad_attitude': '到店态度恶劣',
+      'malicious_occupation': '恶意占座',
+      'uncooperative_verification': '不配合核销',
+      'other': '其他（必填说明）',
+    };
+
+    final TextEditingController descriptionController = TextEditingController();
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16.r),
+              ),
+              title: Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(8.w),
+                    decoration: BoxDecoration(
+                      color: Colors.red[100],
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.block,
+                      color: Colors.red[600],
+                      size: 24.sp,
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Text(
+                    '设置黑名单',
+                    style: TextStyle(
+                      fontSize: 18.sp,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.red[600],
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 订单信息卡片
+                    Container(
+                      padding: EdgeInsets.all(12.w),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[50],
+                        borderRadius: BorderRadius.circular(8.r),
+                        border: Border.all(color: Colors.grey[200]!),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '订单信息',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey[700],
+                            ),
+                          ),
+                          SizedBox(height: 6.h),
+                          Text(
+                            '订单号：${order['order_id'] ?? ''}',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.black87,
+                            ),
+                          ),
+                          if (order['user_phone'] != null)
+                            Text(
+                              '用户手机：${order['user_phone']}',
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: Colors.black87,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    SizedBox(height: 16.h),
+
+                    // 警告提示
+                    Container(
+                      padding: EdgeInsets.all(12.w),
+                      decoration: BoxDecoration(
+                        color: Colors.orange[50],
+                        borderRadius: BorderRadius.circular(8.r),
+                        border: Border.all(color: Colors.orange[200]!),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.warning_amber_rounded,
+                            color: Colors.orange[600],
+                            size: 20.sp,
+                          ),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Text(
+                              '将用户加入黑名单后，该用户将无法在您的店铺进行任何操作',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: Colors.orange[800],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    SizedBox(height: 16.h),
+
+                    // 拉黑理由选择
+                    Text(
+                      '请选择拉黑理由 *',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    SizedBox(height: 8.h),
+
+                    ...reasonOptions.entries.map((entry) {
+                      return RadioListTile<String>(
+                        value: entry.key,
+                        groupValue: selectedReason,
+                        onChanged: (String? value) {
+                          setState(() {
+                            selectedReason = value!;
+                            if (value != 'other') {
+                              descriptionController.clear();
+                              reasonDescription = '';
+                            }
+                          });
+                        },
+                        title: Text(
+                          entry.value,
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        activeColor: Colors.red[600],
+                      );
+                    }).toList(),
+
+                    // 详细说明输入框（选择"其他"时显示）
+                    if (selectedReason == 'other') ...[
+                      SizedBox(height: 12.h),
+                      Text(
+                        '详细说明 *',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      SizedBox(height: 8.h),
+                      Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey[300]!),
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        child: TextField(
+                          controller: descriptionController,
+                          maxLines: 3,
+                          maxLength: 200,
+                          onChanged: (value) {
+                            reasonDescription = value.trim();
+                          },
+                          decoration: InputDecoration(
+                            hintText: '请详细说明拉黑原因...',
+                            hintStyle: TextStyle(
+                              color: Colors.grey[400],
+                              fontSize: 13.sp,
+                            ),
+                            border: InputBorder.none,
+                            contentPadding: EdgeInsets.all(12.w),
+                          ),
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isLoading ? null : () => Navigator.pop(context),
+                  child: Text(
+                    '取消',
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ),
+                ElevatedButton(
+                  onPressed: isLoading
+                      ? null
+                      : () async {
+                          // 验证必填字段
+                          if (selectedReason == 'other' &&
+                              reasonDescription.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('请填写详细说明'),
+                                backgroundColor: Colors.red,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                            return;
+                          }
+
+                          setState(() {
+                            isLoading = true;
+                          });
+
+                          try {
+                            await _addToBlacklist(
+                                order, selectedReason, reasonDescription);
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('用户已成功加入黑名单'),
+                                backgroundColor: Colors.green,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          } catch (e) {
+                            setState(() {
+                              isLoading = false;
+                            });
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('操作失败: $e'),
+                                backgroundColor: Colors.red,
+                                behavior: SnackBarBehavior.floating,
+                              ),
+                            );
+                          }
+                        },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.red[600],
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8.r),
+                    ),
+                  ),
+                  child: isLoading
+                      ? SizedBox(
+                          width: 16.w,
+                          height: 16.h,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          '确认拉黑',
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 调用API添加用户到黑名单
+  Future<void> _addToBlacklist(
+    Map<String, dynamic> order,
+    String reason,
+    String reasonDescription,
+  ) async {
+    try {
+      print('📤 添加黑名单请求详细信息:');
+      print(
+          '   - user_id: ${order['user_id']} (类型: ${order['user_id']?.runtimeType})');
+      print('   - reservation_id: ${order['id']} (预约表ID)');
+      print('   - order_id: ${order['order_id']} (订单业务号)');
+      print('   - order_table_id: ${order['order_table_id']} (Order表ID)');
+      print('   - reason: $reason (类型: ${reason.runtimeType})');
+      print(
+          '   - reasonDescription: $reasonDescription (类型: ${reasonDescription.runtimeType})');
+      print('   - 使用API路径: ${ApiConfig.merchantBlacklist}');
+
+      // 如果user_id仍然为空，输出完整订单信息以便调试
+      if (order['user_id'] == null) {
+        print('⚠️ 警告：user_id为空！订单完整信息：${order.toString()}');
+      }
+
+      final response = await _apiService.post(
+        ApiConfig.merchantBlacklist,
+        data: {
+          'user_id': order['user_id'], // 现在订单API已返回user_id字段
+          'order_id': order['order_id'], // 使用订单业务号 (MS218053455982189126)
+          'reason': reason,
+          'reason_description':
+              reasonDescription.isNotEmpty ? reasonDescription : '',
+        },
+      );
+
+      print('📥 添加黑名单响应: ${response.data}');
+
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        print('✅ 用户已成功加入黑名单');
+      } else {
+        throw Exception(response.data['message'] ?? '添加黑名单失败');
+      }
+    } catch (e) {
+      print('❌ 添加黑名单失败: $e');
+      throw e;
+    }
   }
 }

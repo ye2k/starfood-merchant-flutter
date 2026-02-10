@@ -847,6 +847,15 @@ class _HomeTabPageState extends State<HomeTabPage> {
         },
         'permission': 'edit_violation_rules', // 需要违约规则编辑权限
       },
+      {
+        'icon': Icons.block,
+        'label': '黑名单管理',
+        'onTap': () {
+          // 进入黑名单管理页面
+          Get.toNamed(AppRoutes.blacklistManagement);
+        },
+        'permission': 'manage_blacklist', // 需要黑名单管理权限
+      },
     ];
 
     // 店长显示所有功能，其他角色根据权限筛选
@@ -870,6 +879,8 @@ class _HomeTabPageState extends State<HomeTabPage> {
                 return true; // 扫码到店功能对所有商家用户开放
               case 'edit_violation_rules':
                 return PermissionHelper.isOwner(); // 违约规则设置仅店长可用
+              case 'manage_blacklist':
+                return PermissionHelper.isOwner(); // 黑名单管理仅店长可用
               default:
                 return true;
             }
@@ -986,7 +997,7 @@ class _HomeTabPageState extends State<HomeTabPage> {
               ),
               SizedBox(width: 12.w),
               Text(
-                '快捷功能',
+                '快捷功能3',
                 style: TextStyle(
                   fontSize: 18.sp,
                   fontWeight: FontWeight.w600,
