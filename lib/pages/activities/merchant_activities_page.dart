@@ -334,6 +334,26 @@ class MerchantActivitiesPage extends StatelessWidget {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
+                          )
+                        else if (activity['id'] == 'black_fifth' &&
+                            activity['activityPhaseDisplay'] != null)
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 8.w, vertical: 2.h),
+                            decoration: BoxDecoration(
+                              color: _getPhaseColor(activity['activityPhase'])
+                                  .withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(10.r),
+                            ),
+                            child: Text(
+                              activity['activityPhaseDisplay'],
+                              style: TextStyle(
+                                fontSize: 10.sp,
+                                color:
+                                    _getPhaseColor(activity['activityPhase']),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ),
                       ],
                     ),
@@ -466,6 +486,10 @@ class MerchantActivitiesPage extends StatelessWidget {
         'isParticipating': false,
         'rules': '每月5号当天提供5折优惠，限时24小时',
         'cost': '商家承担5折成本，平台首页推荐',
+        'activityPhase': 'registration', // 模拟数据，实际从后端获取
+        'activityPhaseDisplay': '报名进行中',
+        'canRegister': true,
+        'statusMessage': '报名截止时间：2026年3月4日 23:59',
       },
     ];
   }
@@ -490,6 +514,19 @@ class MerchantActivitiesPage extends StatelessWidget {
         return Icons.nightlight_round;
       default:
         return Icons.local_activity;
+    }
+  }
+
+  Color _getPhaseColor(String? phase) {
+    switch (phase) {
+      case 'registration':
+        return Colors.blue;
+      case 'active':
+        return Colors.green;
+      case 'ended':
+        return Colors.grey;
+      default:
+        return Colors.grey;
     }
   }
 }

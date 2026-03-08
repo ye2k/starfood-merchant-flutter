@@ -166,7 +166,7 @@ class _MerchantActivityDetailPageState
       color: Colors.orange,
       children: [
         Text(
-          activity['cost'] ?? '优惠由商家承担，平台提供流量支持',
+          activity['cost'] ?? '优惠由商家承担，平台提供流量支持2',
           style: TextStyle(
             fontSize: 14.sp,
             color: Colors.black87,
@@ -191,7 +191,7 @@ class _MerchantActivityDetailPageState
               SizedBox(width: 8.w),
               Expanded(
                 child: Text(
-                  '优惠由商家承担，平台提供流量支持',
+                  '优惠由商家承担，平台提供流量支持2',
                   style: TextStyle(
                     fontSize: 12.sp,
                     color: Colors.orange.shade700,

@@ -121,24 +121,30 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
     }
   }
 
-  // 确认到店
+  // 确认到店/核销
   Future<void> _confirmArrival() async {
     if (_reservationData == null) return;
+
+    final isActivityOrder = _reservationData!['is_activity_order'] == true;
 
     try {
       setState(() {
         _isConfirming = true;
       });
 
-      // 弹出桌号选择弹窗
-      String? selectedTable = await _showTableSelectionDialog();
-
-      // 调用最终确认API，传递选择的桌号（可能为null）
-      await _finalConfirmArrival(selectedTable);
+      if (isActivityOrder) {
+        // 今天不买单订单：直接调用核销接口
+        print('🎁 [今天不买单] 开始核销流程');
+        await _verifyTodayNopayOrder();
+      } else {
+        // 普通预约订单：弹出桌号选择弹窗并确认到店
+        String? selectedTable = await _showTableSelectionDialog();
+        await _finalConfirmArrival(selectedTable);
+      }
     } catch (e) {
-      print('❌ [扫码确认] 验证失败: $e');
+      print('❌ [扫码确认] 操作失败: $e');
       Fluttertoast.showToast(
-        msg: '验证失败，请重试',
+        msg: isActivityOrder ? '核销失败，请重试' : '确认失败，请重试',
         backgroundColor: Colors.red,
         textColor: Colors.white,
       );
@@ -146,6 +152,115 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
       setState(() {
         _isConfirming = false;
       });
+    }
+  }
+
+  // 核销今天不买单订单
+  Future<void> _verifyTodayNopayOrder() async {
+    try {
+      print('🎁 [今天不买单] 调用核销接口');
+
+      // 调用今天不买单核销API
+      final response = await _apiService.post(
+        '/order/today-nopay/verify/',
+        data: {
+          'qr_code': widget.verificationCode,
+        },
+      );
+
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        final data = response.data['data'];
+        final rank = data['rank'] ?? 1;
+
+        print('✅ [今天不买单] 核销成功，排名: $rank');
+
+        // 显示成功弹窗
+        await showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16.r),
+            ),
+            title: Row(
+              children: [
+                Icon(
+                  Icons.celebration,
+                  color: const Color(0xFF4CAF50),
+                  size: 24.sp,
+                ),
+                SizedBox(width: 8.w),
+                Text(
+                  '🎉 核销成功',
+                  style: TextStyle(
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFF4CAF50),
+                  ),
+                ),
+              ],
+            ),
+            content: Text(
+              '恭喜顾客获得免单！\n今日第${rank}名免单用户',
+              style: TextStyle(
+                fontSize: 16.sp,
+                color: Colors.black87,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(context).pop(); // 关闭弹窗
+                  Navigator.of(context).pop(); // 返回扫码页面
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4CAF50),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8.r),
+                  ),
+                ),
+                child: Text(
+                  '完成',
+                  style: TextStyle(fontSize: 16.sp),
+                ),
+              ),
+            ],
+          ),
+        );
+      } else {
+        String errorMsg = response.data['message'] ?? '核销失败';
+        print('❌ [今天不买单] 核销失败: $errorMsg');
+
+        await VerificationDialogs.showErrorDialog(
+          context: context,
+          title: '核销失败',
+          message: errorMsg,
+          buttonText: '重试',
+          onPressed: () {
+            Navigator.of(context).pop(); // 关闭弹窗
+          },
+        );
+      }
+    } catch (e) {
+      print('❌ [今天不买单] 核销异常: $e');
+      String errorMsg = '网络连接异常，请检查网络后重试';
+
+      if (e is DioException && e.response != null) {
+        final responseData = e.response!.data;
+        errorMsg = responseData['message'] ?? errorMsg;
+      }
+
+      await VerificationDialogs.showErrorDialog(
+        context: context,
+        title: '核销失败',
+        message: errorMsg,
+        buttonText: '重试',
+        onPressed: () {
+          Navigator.of(context).pop(); // 关闭弹窗
+        },
+      );
     }
   }
 
@@ -491,11 +606,19 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
     final totalAmount = reservation['total_amount'] ?? '492.00';
     final dishes = reservation['dishes'] ?? [];
     final note = reservation['note'] ?? ''; // 备注信息
+
+    // 检查是否为今天不买单活动订单
+    final isActivityOrder = reservation['is_activity_order'] == true;
+    final activityStatus = reservation['activity_status'] ?? '';
+
     print('🔍 [API返回数据] $reservation');
+    print('🎁 [今天不买单] 是否活动订单: $isActivityOrder, 状态: $activityStatus');
 
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFFFFF5F5), // 整体浅粉色背景
+      decoration: BoxDecoration(
+        color: isActivityOrder
+            ? const Color(0xFFFFF8E1)
+            : const Color(0xFFFFF5F5), // 活动订单用橙黄色背景
       ),
       child: SingleChildScrollView(
         child: Padding(
@@ -507,20 +630,23 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
                 width: 80.w,
                 height: 80.w,
                 decoration: BoxDecoration(
-                  color: Colors.green.shade50,
+                  color: isActivityOrder
+                      ? Colors.orange.shade50
+                      : Colors.green.shade50,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
-                  Icons.check_circle,
+                  isActivityOrder ? Icons.celebration : Icons.check_circle,
                   size: 50.sp,
-                  color: Colors.green,
+                  color:
+                      isActivityOrder ? const Color(0xFFFF6B35) : Colors.green,
                 ),
               ),
               SizedBox(height: 20.h),
 
               // 标题
               Text(
-                '扫码成功',
+                isActivityOrder ? '今天不买单订单' : '扫码成功',
                 style: TextStyle(
                   fontSize: 24.sp,
                   fontWeight: FontWeight.bold,
@@ -531,12 +657,51 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
 
               // 副标题
               Text(
-                '请确认以下预约信息',
+                isActivityOrder ? '恭喜！顾客获得免单机会' : '请确认以下预约信息',
                 style: TextStyle(
                   fontSize: 16.sp,
-                  color: Colors.grey[600],
+                  color: isActivityOrder
+                      ? const Color(0xFFFF6B35)
+                      : Colors.grey[600],
+                  fontWeight:
+                      isActivityOrder ? FontWeight.w600 : FontWeight.normal,
                 ),
               ),
+
+              // 活动标签
+              if (isActivityOrder) ...[
+                SizedBox(height: 12.h),
+                Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFF6B35), Color(0xFFFF8A50)],
+                    ),
+                    borderRadius: BorderRadius.circular(20.r),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.local_fire_department,
+                        size: 16.sp,
+                        color: Colors.white,
+                      ),
+                      SizedBox(width: 6.w),
+                      Text(
+                        '🎉 今天不买单活动',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
               SizedBox(height: 30.h),
 
               // 订单详情卡片（蓝色背景）
@@ -555,20 +720,26 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
                 width: double.infinity,
                 padding: EdgeInsets.all(20.w),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2196F3).withOpacity(0.1),
+                  color: isActivityOrder
+                      ? const Color(0xFFFF6B35).withOpacity(0.1)
+                      : const Color(0xFF2196F3).withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12.r),
                   border: Border.all(
-                    color: const Color(0xFF2196F3).withOpacity(0.3),
+                    color: isActivityOrder
+                        ? const Color(0xFFFF6B35).withOpacity(0.3)
+                        : const Color(0xFF2196F3).withOpacity(0.3),
                     width: 1,
                   ),
                 ),
                 child: Text(
-                  '确认顾客到店？',
+                  isActivityOrder ? '确认核销免单？' : '确认顾客到店？',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 20.sp,
                     fontWeight: FontWeight.bold,
-                    color: const Color(0xFF2196F3),
+                    color: isActivityOrder
+                        ? const Color(0xFFFF6B35)
+                        : const Color(0xFF2196F3),
                   ),
                 ),
               ),
@@ -602,7 +773,9 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
                     child: ElevatedButton(
                       onPressed: _isConfirming ? null : _confirmArrival,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2196F3),
+                        backgroundColor: isActivityOrder
+                            ? const Color(0xFFFF6B35)
+                            : const Color(0xFF2196F3),
                         foregroundColor: Colors.white,
                         padding: EdgeInsets.symmetric(vertical: 16.h),
                         shape: RoundedRectangleBorder(
@@ -620,7 +793,7 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
                               ),
                             )
                           : Text(
-                              '确认到店',
+                              isActivityOrder ? '确认核销' : '确认到店',
                               style: TextStyle(
                                 fontSize: 16.sp,
                                 fontWeight: FontWeight.bold,

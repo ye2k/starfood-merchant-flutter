@@ -65,11 +65,11 @@ class ActivityService {
   }
 
   /// 获取活动详情
-  Future<Response> getActivityDetail(int activityId) async {
+  Future<Response> getActivityDetail(String activityType) async {
     try {
-      print('🔍 [ActivityService] 获取活动详情: $activityId');
+      print('🔍 [ActivityService] 获取活动详情: $activityType');
       final response = await _apiService
-          .get('${ApiConfig.baseUrl}/merchant/activities/$activityId/');
+          .get('${ApiConfig.baseUrl}/merchant/activities/$activityType/');
       print('✅ [ActivityService] 活动详情获取成功: ${response.data}');
       return response;
     } catch (e) {

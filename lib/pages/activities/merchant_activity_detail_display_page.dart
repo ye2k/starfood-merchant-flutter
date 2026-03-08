@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../controllers/activity_controller.dart';
+import '../../services/activity_service.dart';
 import 'merchant_activity_detail_page.dart';
 
 /// 商家活动详情展示页面（只读模式）
@@ -24,11 +25,78 @@ class MerchantActivityDetailDisplayPage extends StatefulWidget {
 
 class _MerchantActivityDetailDisplayPageState
     extends State<MerchantActivityDetailDisplayPage> {
-  bool get isParticipating => widget.activity['isParticipating'] ?? true;
+  final ActivityService _activityService = ActivityService();
+
+  // 状态管理
+  Map<String, dynamic> _currentActivity = {};
+  bool _isLoading = false;
+  bool get isParticipating => _currentActivity['isParticipating'] ?? true;
+
+  @override
+  void initState() {
+    super.initState();
+    // 使用传入的activity数据作为初始数据
+    _currentActivity = Map<String, dynamic>.from(widget.activity);
+    // 立即获取最新的活动详情数据
+    _fetchActivityDetail();
+  }
+
+  /// 获取活动详情数据
+  Future<void> _fetchActivityDetail() async {
+    if (_isLoading) return;
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      final activityId = widget.activity['id'];
+      if (activityId == null) return;
+
+      print('🔍 [活动详情] 正在获取活动数据: $activityId');
+
+      // ActivityService现在接受字符串类型的activityType
+      final response =
+          await _activityService.getActivityDetail(activityId.toString());
+
+      if (response.statusCode == 200 && response.data != null) {
+        final responseData = response.data;
+        if (responseData['success'] == true && responseData['data'] != null) {
+          setState(() {
+            _currentActivity = Map<String, dynamic>.from(responseData['data']);
+          });
+          print('✅ [活动详情] 数据获取成功');
+
+          // 检查是否有quotaStats数据
+          if (_currentActivity['quotaStats'] != null) {
+            print('📊 [活动详情] 名额统计数据: ${_currentActivity['quotaStats']}');
+          }
+        } else {
+          print('❌ [活动详情] 获取失败: ${responseData['message']}');
+        }
+      } else {
+        print('❌ [活动详情] 请求失败: ${response.statusCode}');
+      }
+    } catch (e) {
+      print('❌ [活动详情] 获取异常: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  /// 刷新活动数据
+  Future<void> _refreshActivityData() async {
+    await _fetchActivityDetail();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final activity = widget.activity;
+    final activity =
+        _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
     final Color themeColor = _parseColor(activity['color']);
 
     return Scaffold(
@@ -40,9 +108,7 @@ class _MerchantActivityDetailDisplayPageState
         elevation: 0,
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          // 刷新活动数据
-        },
+        onRefresh: _refreshActivityData,
         color: themeColor,
         child: ListView(
           padding: EdgeInsets.all(16.w),
@@ -73,6 +139,21 @@ class _MerchantActivityDetailDisplayPageState
 
   /// 构建状态概览卡片
   Widget _buildStatusCard(Color themeColor) {
+    final activity =
+        _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
+    final String activityId = activity['id'] ?? '';
+
+    // 黑月五号特殊处理
+    if (activityId == 'black_fifth') {
+      return _buildBlackFifthStatusCard(themeColor);
+    }
+
+    // 今天不买单活动特殊处理
+    if (activityId == 'free_bill' || activityId == 'today_nopay') {
+      return _buildFreeBillStatusCard(themeColor);
+    }
+
+    // 其他活动的默认状态卡片
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
@@ -128,6 +209,116 @@ class _MerchantActivityDetailDisplayPageState
             ),
             child: Text(
               '进行中',
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.white,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建黑月五号专用状态卡片
+  Widget _buildBlackFifthStatusCard(Color themeColor) {
+    final activity = widget.activity;
+    final String phase = activity['activityPhase'] ?? 'registration';
+    final String phaseDisplay = activity['activityPhaseDisplay'] ?? '报名进行中';
+    final Color phaseColor = _getPhaseColor(phase);
+
+    IconData statusIcon;
+    String statusText;
+    String statusDetail;
+
+    switch (phase) {
+      case 'registration':
+        statusIcon = Icons.access_time;
+        statusText = isParticipating ? '已报名，等待开始' : '报名进行中';
+        statusDetail = isParticipating ? '等待活动开始' : '点击参与报名';
+        break;
+      case 'active':
+        statusIcon = Icons.flash_on;
+        statusText = isParticipating ? '活动进行中' : '活动进行中';
+        statusDetail = '黑月五号正在进行！';
+        break;
+      case 'ended':
+        statusIcon = Icons.event_busy;
+        statusText = '当月已结束';
+        statusDetail = '等待下月活动';
+        break;
+      default:
+        statusIcon = Icons.help_outline;
+        statusText = '状态未知';
+        statusDetail = '';
+    }
+
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [phaseColor, phaseColor.withOpacity(0.8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: phaseColor.withOpacity(0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: EdgeInsets.all(12.w),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(12.r),
+            ),
+            child: Icon(
+              statusIcon,
+              color: Colors.white,
+              size: 28.sp,
+            ),
+          ),
+          SizedBox(width: 16.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  statusText,
+                  style: TextStyle(
+                    fontSize: 18.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                if (statusDetail.isNotEmpty) ...[
+                  SizedBox(height: 4.h),
+                  Text(
+                    statusDetail,
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      color: Colors.white.withOpacity(0.8),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(20.r),
+            ),
+            child: Text(
+              phaseDisplay,
               style: TextStyle(
                 fontSize: 12.sp,
                 color: Colors.white,
@@ -205,7 +396,7 @@ class _MerchantActivityDetailDisplayPageState
               SizedBox(width: 8.w),
               Expanded(
                 child: Text(
-                  '优惠由商家承担，平台提供流量支持',
+                  '优惠由商家承担，平台提供流量支持3',
                   style: TextStyle(
                     fontSize: 12.sp,
                     color: Colors.orange.shade700,
@@ -338,7 +529,7 @@ class _MerchantActivityDetailDisplayPageState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '活动日期',
+                      '活动日期12',
                       style: TextStyle(
                         fontSize: 16.sp,
                         fontWeight: FontWeight.w600,
@@ -347,7 +538,8 @@ class _MerchantActivityDetailDisplayPageState
                     ),
                     SizedBox(height: 4.h),
                     Text(
-                      '2026年2月10日',
+                      _getParticipationDateText(),
+                      // '123',
                       style: TextStyle(
                         fontSize: 14.sp,
                         color: themeColor,
@@ -390,7 +582,7 @@ class _MerchantActivityDetailDisplayPageState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '限量设置',
+                          '限量设置1',
                           style: TextStyle(
                             fontSize: 16.sp,
                             fontWeight: FontWeight.w600,
@@ -398,7 +590,21 @@ class _MerchantActivityDetailDisplayPageState
                           ),
                         ),
                         Text(
-                          '已启用，限量100份',
+                          () {
+                            // 获取当前活动数据
+                            final activity = _currentActivity.isNotEmpty
+                                ? _currentActivity
+                                : widget.activity;
+                            // 获取真实的限量数据
+                            final quotaStats =
+                                activity['quotaStats'] as Map<String, dynamic>?;
+                            if (quotaStats != null) {
+                              final quotaLimit =
+                                  quotaStats['quota_limit'] ?? 100;
+                              return '已启用，限量${quotaLimit}份';
+                            }
+                            return '已启用，限量100份'; // 默认值
+                          }(),
                           style: TextStyle(
                             fontSize: 12.sp,
                             color: Colors.grey[600],
@@ -491,58 +697,124 @@ class _MerchantActivityDetailDisplayPageState
 
   /// 黑月五号时间显示
   Widget _buildBlackFifthTimeDisplay() {
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: Colors.grey.shade400),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: EdgeInsets.all(8.w),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade200,
-              borderRadius: BorderRadius.circular(8.r),
-            ),
-            child: Icon(Icons.nightlight_round,
-                color: Colors.grey.shade700, size: 20.w),
+    final activity = widget.activity;
+    final String phase = activity['activityPhase'] ?? 'registration';
+    final String phaseDisplay = activity['activityPhaseDisplay'] ?? '报名进行中';
+    final String statusMessage = activity['statusMessage'] ?? '每月5号活动';
+    final Color phaseColor = _getPhaseColor(phase);
+
+    return Column(
+      children: [
+        // 当前状态显示
+        Container(
+          padding: EdgeInsets.all(16.w),
+          decoration: BoxDecoration(
+            color: phaseColor.withOpacity(0.1),
+            borderRadius: BorderRadius.circular(12.r),
+            border: Border.all(color: phaseColor.withOpacity(0.3)),
           ),
-          SizedBox(width: 16.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '黑月五号活动时间',
-                  style: TextStyle(
-                    fontSize: 16.sp,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.grey.shade700,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(8.w),
+                decoration: BoxDecoration(
+                  color: phaseColor.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(8.r),
                 ),
-                SizedBox(height: 4.h),
-                Text(
-                  '每月5号',
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    color: Colors.grey.shade700,
-                    fontWeight: FontWeight.w500,
-                  ),
+                child:
+                    Icon(Icons.nightlight_round, color: phaseColor, size: 20.w),
+              ),
+              SizedBox(width: 16.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          '黑月五号',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
+                        ),
+                        SizedBox(width: 8.w),
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 8.w, vertical: 2.h),
+                          decoration: BoxDecoration(
+                            color: phaseColor.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                          child: Text(
+                            phaseDisplay,
+                            style: TextStyle(
+                              fontSize: 10.sp,
+                              color: phaseColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 4.h),
+                    Text(
+                      statusMessage,
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: phaseColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  '自动循环生效',
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+
+        SizedBox(height: 12.h),
+
+        // 活动规则说明
+        Container(
+          padding: EdgeInsets.all(16.w),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade50,
+            borderRadius: BorderRadius.circular(12.r),
+            border: Border.all(color: Colors.grey.shade300),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.info_outline,
+                      color: Colors.grey.shade600, size: 16.w),
+                  SizedBox(width: 8.w),
+                  Text(
+                    '活动时间规则',
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: 8.h),
+              Text(
+                '• 每月1日00:00开放报名\n• 每月4日23:59结束报名\n• 每月5日全天执行活动\n• 每月6日起显示"当月已结束"',
+                style: TextStyle(
+                  fontSize: 12.sp,
+                  color: Colors.grey.shade600,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -755,6 +1027,15 @@ class _MerchantActivityDetailDisplayPageState
 
   /// 构建底部按钮
   Widget _buildBottomButton(Color themeColor) {
+    final activity = widget.activity;
+    final String activityId = activity['id'] ?? '';
+
+    // 黑月五号特殊处理
+    if (activityId == 'black_fifth') {
+      return _buildBlackFifthBottomButton(themeColor);
+    }
+
+    // 其他活动的默认底部按钮
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
@@ -770,53 +1051,9 @@ class _MerchantActivityDetailDisplayPageState
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // 查看模式提示
-          // Container(
-          //   width: double.infinity,
-          //   padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-          //   margin: EdgeInsets.only(bottom: 12.h),
-          //   decoration: BoxDecoration(
-          //     color: Colors.blue.shade50,
-          //     borderRadius: BorderRadius.circular(12.r),
-          //     border: Border.all(color: Colors.blue.shade200),
-          //   ),
-          //   child: Row(
-          //     children: [
-          //       Icon(Icons.info_outline,
-          //           color: Colors.blue.shade600, size: 20.w),
-          //       SizedBox(width: 12.w),
-          //       Expanded(
-          //         child: Text(
-          //           '您已参与此活动，当前为查看模式。如需修改设置，请先退出活动。',
-          //           style: TextStyle(
-          //             fontSize: 14.sp,
-          //             color: Colors.blue.shade700,
-          //           ),
-          //         ),
-          //       ),
-          //     ],
-          //   ),
-          // ),
-
           // 操作按钮
           Row(
             children: [
-              // Expanded(
-              //   child: ElevatedButton.icon(
-              //     onPressed: () => _goToEditMode(),
-              //     icon: const Icon(Icons.edit),
-              //     label: const Text('修改设置'),
-              //     style: ElevatedButton.styleFrom(
-              //       backgroundColor: themeColor,
-              //       foregroundColor: Colors.white,
-              //       minimumSize: Size(0, 48.h),
-              //       shape: RoundedRectangleBorder(
-              //         borderRadius: BorderRadius.circular(12.r),
-              //       ),
-              //     ),
-              //   ),
-              // ),
-              // SizedBox(width: 12.w),
               Expanded(
                 child: ElevatedButton(
                   onPressed: () => _showExitDialog(),
@@ -836,6 +1073,220 @@ class _MerchantActivityDetailDisplayPageState
         ],
       ),
     );
+  }
+
+  /// 构建黑月五号专用底部按钮
+  Widget _buildBlackFifthBottomButton(Color themeColor) {
+    final activity = widget.activity;
+    final String phase = activity['activityPhase'] ?? 'registration';
+    final bool canRegister = activity['canRegister'] ?? true;
+    final String statusMessage = activity['statusMessage'] ?? '';
+    final Color phaseColor = _getPhaseColor(phase);
+
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 10,
+            offset: const Offset(0, -2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 状态提示信息
+          if (statusMessage.isNotEmpty) ...[
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+              margin: EdgeInsets.only(bottom: 16.h),
+              decoration: BoxDecoration(
+                color: phaseColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12.r),
+                border: Border.all(color: phaseColor.withOpacity(0.3)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline, color: phaseColor, size: 20.w),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: Text(
+                      statusMessage,
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: phaseColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
+          // 根据不同阶段显示不同按钮
+          _buildPhaseSpecificButtons(phase, canRegister, phaseColor),
+        ],
+      ),
+    );
+  }
+
+  /// 根据活动阶段构建相应的按钮
+  Widget _buildPhaseSpecificButtons(
+      String phase, bool canRegister, Color phaseColor) {
+    switch (phase) {
+      case 'registration':
+        // 报名阶段
+        return Row(
+          children: [
+            if (isParticipating) ...[
+              // 已报名状态
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.check_circle),
+                  label: const Text('已报名，等待开始'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                    minimumSize: Size(0, 48.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(width: 12.w),
+              Expanded(
+                flex: 0,
+                child: ElevatedButton(
+                  onPressed: () => _showExitDialog(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.grey.shade600,
+                    foregroundColor: Colors.white,
+                    minimumSize: Size(80.w, 48.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                  child: const Text('取消报名'),
+                ),
+              ),
+            ] else ...[
+              // 未报名状态
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: canRegister ? () => _joinActivity() : null,
+                  icon: const Icon(Icons.how_to_reg),
+                  label: const Text('立即报名'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: canRegister ? phaseColor : Colors.grey,
+                    foregroundColor: Colors.white,
+                    minimumSize: Size(0, 48.h),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+
+      case 'active':
+        // 活动进行阶段
+        return Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: null,
+                icon: const Icon(Icons.flash_on),
+                label: const Text('活动进行中'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: phaseColor,
+                  foregroundColor: Colors.white,
+                  minimumSize: Size(0, 48.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+
+      case 'ended':
+        // 活动结束阶段
+        return Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: null,
+                icon: const Icon(Icons.event_busy),
+                label: const Text('当月已结束'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: phaseColor,
+                  foregroundColor: Colors.white,
+                  minimumSize: Size(0, 48.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+
+      default:
+        // 默认按钮
+        return Row(
+          children: [
+            Expanded(
+              child: ElevatedButton(
+                onPressed: () => _showExitDialog(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.red,
+                  foregroundColor: Colors.white,
+                  minimumSize: Size(0, 48.h),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                ),
+                child: const Text('退出活动'),
+              ),
+            ),
+          ],
+        );
+    }
+  }
+
+  /// 参与活动
+  void _joinActivity() async {
+    try {
+      if (widget.controller != null) {
+        final activityId = widget.activity['activity_id'];
+        if (activityId != null) {
+          final success = await widget.controller!.joinActivity(activityId);
+          if (success) {
+            // 更新本地状态
+            setState(() {
+              widget.activity['isParticipating'] = true;
+            });
+            Fluttertoast.showToast(msg: '报名成功！等待活动开始');
+          }
+        } else {
+          Fluttertoast.showToast(msg: '活动ID不存在');
+        }
+      } else {
+        Fluttertoast.showToast(msg: '无法连接到活动服务');
+      }
+    } catch (e) {
+      print('❌ [DetailDisplay] 参与活动失败: $e');
+      Fluttertoast.showToast(msg: '参与活动失败，请稍后重试');
+    }
   }
 
   /// 进入编辑模式
@@ -1021,6 +1472,301 @@ class _MerchantActivityDetailDisplayPageState
     return const Color(0xFFFF6B35);
   }
 
+  Color _getPhaseColor(String? phase) {
+    switch (phase) {
+      case 'registration':
+        return Colors.blue;
+      case 'active':
+        return Colors.green;
+      case 'ended':
+        return Colors.grey;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  /// 构建今天不买单活动的状态卡片
+  Widget _buildFreeBillStatusCard(Color themeColor) {
+    final activity =
+        _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
+    final quotaStats = activity['quotaStats'] as Map<String, dynamic>?;
+
+    return Container(
+      padding: EdgeInsets.all(16.w),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [themeColor, themeColor.withOpacity(0.8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(12.r),
+        boxShadow: [
+          BoxShadow(
+            color: themeColor.withOpacity(0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 标题行
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(8.w),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(8.r),
+                ),
+                child: Icon(
+                  Icons.celebration,
+                  color: Colors.white,
+                  size: 24.sp,
+                ),
+              ),
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '今天不买单活动',
+                      style: TextStyle(
+                        fontSize: 18.sp,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      '名额使用情况',
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        color: Colors.white.withOpacity(0.8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(15.r),
+                ),
+                child: Text(
+                  '进行中',
+                  style: TextStyle(
+                    fontSize: 11.sp,
+                    color: Colors.white,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          SizedBox(height: 16.h),
+
+          // 名额统计信息
+          if (quotaStats != null) ...[
+            _buildQuotaStatsGrid(quotaStats),
+            SizedBox(height: 12.h),
+            _buildQuotaProgressBar(quotaStats, themeColor),
+          ] else ...[
+            // 加载失败或数据不可用时的占位符
+            Container(
+              padding: EdgeInsets.all(12.w),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8.r),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.error_outline,
+                    color: Colors.white.withOpacity(0.7),
+                    size: 16.sp,
+                  ),
+                  SizedBox(width: 8.w),
+                  Text(
+                    '名额数据加载中...',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: Colors.white.withOpacity(0.7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ]
+        ],
+      ),
+    );
+  }
+
+  /// 构建名额统计网格
+  Widget _buildQuotaStatsGrid(Map<String, dynamic> quotaStats) {
+    final quotaLimit = quotaStats['quota_limit'] ?? 0;
+    final usedQuota = quotaStats['used_quota'] ?? 0;
+    final reservedCount = quotaStats['reserved_count'] ?? 0; // 未核销
+    final verifiedCount = quotaStats['verified_count'] ?? 0; // 已核销
+    final expiredCount = quotaStats['expired_count'] ?? 0; // 已过期
+
+    return Column(
+      children: [
+        // 第一行：限量、已使用、剩余
+        Row(
+          children: [
+            Expanded(
+              child: _buildStatItem(
+                  '限量', quotaLimit.toString(), '总名额', Icons.inventory),
+            ),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: _buildStatItem(
+                  '已使用', usedQuota.toString(), '已分配', Icons.people),
+            ),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: _buildStatItem('剩余', (quotaLimit - usedQuota).toString(),
+                  '可用', Icons.access_time),
+            ),
+          ],
+        ),
+        SizedBox(height: 8.h),
+        // 第二行：未核销、已核销、已过期
+        Row(
+          children: [
+            Expanded(
+              child: _buildStatItem('未核销', reservedCount.toString(), '待确认',
+                  Icons.pending_actions),
+            ),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: _buildStatItem(
+                  '已核销', verifiedCount.toString(), '已完成', Icons.check_circle),
+            ),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: _buildStatItem(
+                  '已过期', expiredCount.toString(), '已作废', Icons.cancel,
+                  isExpired: true),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// 构建单个统计项
+  Widget _buildStatItem(
+      String title, String value, String subtitle, IconData icon,
+      {bool isExpired = false}) {
+    return Container(
+      padding: EdgeInsets.all(8.w),
+      decoration: BoxDecoration(
+        color: isExpired
+            ? Colors.red.withOpacity(0.2) // 过期订单用红色背景
+            : Colors.white.withOpacity(0.15),
+        borderRadius: BorderRadius.circular(8.r),
+        border: isExpired
+            ? Border.all(color: Colors.red.withOpacity(0.3), width: 1)
+            : null,
+      ),
+      child: Column(
+        children: [
+          Icon(
+            icon,
+            color: isExpired ? Colors.red[100] : Colors.white,
+            size: 16.sp,
+          ),
+          SizedBox(height: 4.h),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16.sp,
+              fontWeight: FontWeight.bold,
+              color: isExpired ? Colors.red[100] : Colors.white,
+            ),
+          ),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 10.sp,
+              color: isExpired
+                  ? Colors.red[100]?.withOpacity(0.8)
+                  : Colors.white.withOpacity(0.8),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建名额进度条
+  Widget _buildQuotaProgressBar(
+      Map<String, dynamic> quotaStats, Color themeColor) {
+    final quotaLimit = quotaStats['quota_limit'] ?? 0;
+    final usedQuota = quotaStats['used_quota'] ?? 0;
+    final availableQuota = quotaStats['available_quota'] ?? 0;
+
+    final double usageRate = quotaLimit > 0 ? (usedQuota / quotaLimit) : 0.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '使用进度',
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.white.withOpacity(0.9),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            Text(
+              '剩余 $availableQuota 个名额',
+              style: TextStyle(
+                fontSize: 11.sp,
+                color: Colors.white.withOpacity(0.8),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 6.h),
+        Container(
+          height: 8.h,
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.2),
+            borderRadius: BorderRadius.circular(4.r),
+          ),
+          child: FractionallySizedBox(
+            widthFactor: usageRate.clamp(0.0, 1.0),
+            alignment: Alignment.centerLeft,
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(4.r),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: 4.h),
+        Text(
+          '${(usageRate * 100).toStringAsFixed(1)}% 已使用 ($usedQuota/$quotaLimit)',
+          style: TextStyle(
+            fontSize: 10.sp,
+            color: Colors.white.withOpacity(0.7),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// 判断是否需要时间选择
   bool _needsTimeSelection(String? activityType) {
     if (activityType == null) return false;
@@ -1036,5 +1782,50 @@ class _MerchantActivityDetailDisplayPageState
 
     return timeRequiredTypes
         .any((type) => activityType == type || activityType.contains(type));
+  }
+
+  /// 获取商家参与日期文本
+  String _getParticipationDateText() {
+    final activity =
+        _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
+
+    // 检查是否有参与信息
+    final participationInfo =
+        activity['participationInfo'] as Map<String, dynamic>?;
+    if (participationInfo != null && participationInfo['joined_at'] != null) {
+      try {
+        // 从参与信息中获取加入时间
+        final joinedAt = participationInfo['joined_at'];
+        DateTime participationDate;
+
+        if (joinedAt is String) {
+          // 如果是字符串格式的时间戳或日期
+          if (RegExp(r'^\d+$').hasMatch(joinedAt)) {
+            // 纯数字，当作时间戳处理
+            participationDate =
+                DateTime.fromMillisecondsSinceEpoch(int.parse(joinedAt) * 1000);
+          } else {
+            // 尝试解析日期字符串
+            participationDate = DateTime.parse(joinedAt);
+          }
+        } else if (joinedAt is int) {
+          // 如果是整数时间戳
+          participationDate =
+              DateTime.fromMillisecondsSinceEpoch(joinedAt * 1000);
+        } else {
+          throw Exception('无法识别的日期格式: $joinedAt');
+        }
+
+        // 格式化为中文日期
+        return '${participationDate.year}年${participationDate.month}月${participationDate.day}日';
+      } catch (e) {
+        print('❌ [日期格式化] 解析参与日期失败: $e');
+        return '日期解析失败';
+      }
+    }
+
+    // 如果没有参与信息，显示今天的日期作为默认值
+    final now = DateTime.now();
+    return '${now.year}年${now.month}月${now.day}日';
   }
 }
