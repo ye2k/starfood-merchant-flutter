@@ -3773,6 +3773,43 @@ class _OrderListPageState extends State<OrderListPage>
                           ),
                         ],
                       ),
+                      // 优惠总额（可点击查看明细）
+                      if (_hasDiscount(order)) ...[
+                        SizedBox(height: 8.h),
+                        GestureDetector(
+                          onTap: () => _showDiscountDetailDialog(order),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Text(
+                                    '优惠总额',
+                                    style: TextStyle(
+                                      fontSize: 14.sp,
+                                      color: Colors.grey[600],
+                                    ),
+                                  ),
+                                  SizedBox(width: 4.w),
+                                  Icon(
+                                    Icons.info_outline,
+                                    size: 16.sp,
+                                    color: const Color(0xFFFF6B35),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '-¥${_getTotalSavings(order).toStringAsFixed(2)}',
+                                style: TextStyle(
+                                  fontSize: 16.sp,
+                                  fontWeight: FontWeight.w600,
+                                  color: const Color(0xFFFF6B35),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       if (order['paid_amount'] != null &&
                           order['paid_amount'] > 0) ...[
                         SizedBox(height: 8.h),
@@ -3932,6 +3969,452 @@ class _OrderListPageState extends State<OrderListPage>
           ),
         ],
       ),
+    );
+  }
+
+  /// 检查订单是否有优惠
+  bool _hasDiscount(Map<String, dynamic> order) {
+    final discountDetail = order['discount_detail'];
+    if (discountDetail == null) return false;
+    if (discountDetail is! Map) return false;
+
+    // 检查has_discount字段
+    if (discountDetail['has_discount'] == true) return true;
+
+    // 检查total_savings
+    final totalSavings = discountDetail['total_savings'];
+    if (totalSavings != null && totalSavings > 0) return true;
+
+    // 检查applied_rules
+    final appliedRules = discountDetail['applied_rules'];
+    if (appliedRules != null && appliedRules is List && appliedRules.isNotEmpty)
+      return true;
+
+    return false;
+  }
+
+  /// 获取总节省金额
+  double _getTotalSavings(Map<String, dynamic> order) {
+    final discountDetail = order['discount_detail'];
+    if (discountDetail == null || discountDetail is! Map) return 0.0;
+
+    // 优先使用total_savings字段
+    final totalSavings = discountDetail['total_savings'];
+    if (totalSavings != null) {
+      return (totalSavings is num) ? totalSavings.toDouble() : 0.0;
+    }
+
+    // 计算applied_rules中的总优惠
+    final appliedRules = discountDetail['applied_rules'];
+    if (appliedRules != null && appliedRules is List) {
+      double total = 0.0;
+      for (var rule in appliedRules) {
+        if (rule is Map) {
+          final saving = rule['savings_amount'] ?? rule['discount_amount'] ?? 0;
+          if (saving is num) total += saving.toDouble();
+        }
+      }
+      return total;
+    }
+
+    return 0.0;
+  }
+
+  /// 显示优惠明细弹窗
+  void _showDiscountDetailDialog(Map<String, dynamic> order) {
+    final discountDetail = order['discount_detail'];
+    if (discountDetail == null || discountDetail is! Map) return;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.6,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(20.r),
+            topRight: Radius.circular(20.r),
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 顶部拖动条
+            Container(
+              margin: EdgeInsets.symmetric(vertical: 12.h),
+              width: 40.w,
+              height: 4.h,
+              decoration: BoxDecoration(
+                color: Colors.grey[300],
+                borderRadius: BorderRadius.circular(2.r),
+              ),
+            ),
+            // 标题
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20.w),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '优惠明细',
+                    style: TextStyle(
+                      fontSize: 18.sp,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(Icons.close, color: Colors.grey[600]),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: Colors.grey[200]),
+            // 优惠内容
+            Flexible(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.all(20.w),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // 优惠规则列表
+                    ..._buildDiscountRulesList(discountDetail),
+
+                    // 分隔线
+                    Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16.h),
+                      child: Divider(color: Colors.grey[200]),
+                    ),
+
+                    // 优惠汇总
+                    _buildDiscountSummary(order, discountDetail),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 构建优惠规则列表
+  List<Widget> _buildDiscountRulesList(Map<dynamic, dynamic> discountDetail) {
+    final List<Widget> widgets = [];
+
+    // 解析applied_rules
+    final appliedRules = discountDetail['applied_rules'];
+    if (appliedRules != null &&
+        appliedRules is List &&
+        appliedRules.isNotEmpty) {
+      for (int i = 0; i < appliedRules.length; i++) {
+        final rule = appliedRules[i];
+        if (rule is Map) {
+          widgets.add(_buildDiscountRuleItem(rule, i + 1));
+          if (i < appliedRules.length - 1) {
+            widgets.add(SizedBox(height: 12.h));
+          }
+        }
+      }
+    } else {
+      // 尝试解析其他优惠字段
+      if (discountDetail['member_discount_rate'] != null &&
+          discountDetail['member_discount_rate'] < 1) {
+        final rate = discountDetail['member_discount_rate'];
+        final discountPercent = ((1 - rate) * 100).toInt();
+        final savingsAmount = discountDetail['member_discount_amount'] ?? 0;
+        widgets.add(_buildSimpleDiscountItem(
+          '会员折扣',
+          '${discountPercent}%折扣',
+          savingsAmount is num ? savingsAmount.toDouble() : 0.0,
+        ));
+      }
+
+      if (discountDetail['full_reduction_amount'] != null &&
+          discountDetail['full_reduction_amount'] > 0) {
+        final amount = discountDetail['full_reduction_amount'];
+        widgets.add(SizedBox(height: 12.h));
+        widgets.add(_buildSimpleDiscountItem(
+          '满减优惠',
+          '满减活动',
+          amount is num ? amount.toDouble() : 0.0,
+        ));
+      }
+
+      if (discountDetail['final_discount_rate'] != null &&
+          discountDetail['final_discount_rate'] < 1) {
+        final rate = discountDetail['final_discount_rate'];
+        final discountPercent = (rate * 100).toInt();
+        widgets.add(SizedBox(height: 12.h));
+        widgets.add(_buildSimpleDiscountItem(
+          '额外折扣',
+          '${discountPercent}折',
+          0.0,
+        ));
+      }
+    }
+
+    if (widgets.isEmpty) {
+      widgets.add(
+        Center(
+          child: Text(
+            '暂无优惠明细',
+            style: TextStyle(
+              fontSize: 14.sp,
+              color: Colors.grey[500],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return widgets;
+  }
+
+  /// 构建单个优惠规则项
+  Widget _buildDiscountRuleItem(Map<dynamic, dynamic> rule, int index) {
+    final ruleName = rule['rule_name'] ?? rule['name'] ?? '优惠规则$index';
+    final ruleType = rule['rule_type'] ?? '';
+    final savingsAmount =
+        rule['savings_amount'] ?? rule['discount_amount'] ?? 0;
+    final description =
+        rule['description'] ?? _getRuleTypeDescription(ruleType);
+
+    return Container(
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF5F0),
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: const Color(0xFFFFE0D0)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 28.w,
+            height: 28.w,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFF6B35),
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Text(
+                '$index',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ruleName.toString(),
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                if (description.isNotEmpty) ...[
+                  SizedBox(height: 4.h),
+                  Text(
+                    description.toString(),
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (savingsAmount is num && savingsAmount > 0)
+            Text(
+              '-¥${savingsAmount.toStringAsFixed(2)}',
+              style: TextStyle(
+                fontSize: 16.sp,
+                fontWeight: FontWeight.bold,
+                color: const Color(0xFFFF6B35),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建简单的优惠项（用于非applied_rules格式）
+  Widget _buildSimpleDiscountItem(
+      String title, String description, double savings) {
+    return Container(
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF5F0),
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: const Color(0xFFFFE0D0)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.local_offer,
+            color: const Color(0xFFFF6B35),
+            size: 20.sp,
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 2.h),
+                Text(
+                  description,
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.grey[600],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (savings > 0)
+            Text(
+              '-¥${savings.toStringAsFixed(2)}',
+              style: TextStyle(
+                fontSize: 16.sp,
+                fontWeight: FontWeight.bold,
+                color: const Color(0xFFFF6B35),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 获取规则类型描述
+  String _getRuleTypeDescription(String ruleType) {
+    switch (ruleType) {
+      case 'percentage':
+        return '百分比折扣';
+      case 'fixed_amount':
+        return '固定金额优惠';
+      case 'full_reduction':
+        return '满减优惠';
+      case 'buy_get':
+        return '买赠活动';
+      case 'free_gift':
+        return '免费赠品';
+      default:
+        return '';
+    }
+  }
+
+  /// 构建优惠汇总
+  Widget _buildDiscountSummary(
+      Map<String, dynamic> order, Map<dynamic, dynamic> discountDetail) {
+    final originalAmount =
+        discountDetail['original_amount'] ?? order['total_amount'] ?? 0;
+    final finalAmount = order['final_amount'] ??
+        discountDetail['final_amount'] ??
+        order['total_amount'] ??
+        0;
+    final totalSavings = _getTotalSavings(order);
+
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '商品原价',
+              style: TextStyle(
+                fontSize: 14.sp,
+                color: Colors.grey[600],
+              ),
+            ),
+            Text(
+              '¥${(originalAmount is num ? originalAmount : 0).toStringAsFixed(2)}',
+              style: TextStyle(
+                fontSize: 14.sp,
+                color: Colors.black87,
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 8.h),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '优惠总额',
+              style: TextStyle(
+                fontSize: 14.sp,
+                color: const Color(0xFFFF6B35),
+              ),
+            ),
+            Text(
+              '-¥${totalSavings.toStringAsFixed(2)}',
+              style: TextStyle(
+                fontSize: 14.sp,
+                fontWeight: FontWeight.bold,
+                color: const Color(0xFFFF6B35),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 8.h),
+        Container(
+          padding: EdgeInsets.symmetric(vertical: 12.h),
+          decoration: BoxDecoration(
+            color: Colors.grey[50],
+            borderRadius: BorderRadius.circular(8.r),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(left: 12.w),
+                child: Text(
+                  '应付金额',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.only(right: 12.w),
+                child: Text(
+                  '¥${(finalAmount is num ? finalAmount : 0).toStringAsFixed(2)}',
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFFFF6B35),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
