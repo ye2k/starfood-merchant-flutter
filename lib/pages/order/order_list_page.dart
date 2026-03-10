@@ -3810,6 +3810,52 @@ class _OrderListPageState extends State<OrderListPage>
                           ),
                         ),
                       ],
+                      // 佣金（平台收取3%）
+                      if (order['final_amount'] != null &&
+                          order['final_amount'] > 0) ...[
+                        SizedBox(height: 8.h),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  '平台佣金',
+                                  style: TextStyle(
+                                    fontSize: 14.sp,
+                                    color: Colors.grey[600],
+                                  ),
+                                ),
+                                SizedBox(width: 4.w),
+                                Container(
+                                  padding: EdgeInsets.symmetric(
+                                      horizontal: 4.w, vertical: 1.h),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange[50],
+                                    borderRadius: BorderRadius.circular(4.r),
+                                  ),
+                                  child: Text(
+                                    '3%',
+                                    style: TextStyle(
+                                      fontSize: 10.sp,
+                                      color: Colors.orange[700],
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              '-¥${_calculateCommission(order).toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.orange,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (order['paid_amount'] != null &&
                           order['paid_amount'] > 0) ...[
                         SizedBox(height: 8.h),
@@ -3832,6 +3878,50 @@ class _OrderListPageState extends State<OrderListPage>
                               ),
                             ),
                           ],
+                        ),
+                      ],
+                      // 预计收入（扣除佣金后）
+                      if (order['final_amount'] != null &&
+                          order['final_amount'] > 0) ...[
+                        SizedBox(height: 8.h),
+                        Container(
+                          padding: EdgeInsets.all(12.w),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE8F5E9),
+                            borderRadius: BorderRadius.circular(8.r),
+                            border: Border.all(color: const Color(0xFF81C784)),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.account_balance_wallet,
+                                    size: 18.sp,
+                                    color: const Color(0xFF2E7D32),
+                                  ),
+                                  SizedBox(width: 8.w),
+                                  Text(
+                                    '预计收入',
+                                    style: TextStyle(
+                                      fontSize: 14.sp,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF2E7D32),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '¥${_calculateExpectedIncome(order).toStringAsFixed(2)}',
+                                style: TextStyle(
+                                  fontSize: 18.sp,
+                                  fontWeight: FontWeight.bold,
+                                  color: const Color(0xFF2E7D32),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                       SizedBox(height: 16.h),
@@ -3981,9 +4071,32 @@ class _OrderListPageState extends State<OrderListPage>
     // 检查has_discount字段
     if (discountDetail['has_discount'] == true) return true;
 
-    // 检查total_savings
+    // 检查total_savings（所有优惠的总和）
     final totalSavings = discountDetail['total_savings'];
-    if (totalSavings != null && totalSavings > 0) return true;
+    if (totalSavings != null && totalSavings is num && totalSavings > 0)
+      return true;
+
+    // 检查discount_steps（详细计算步骤）
+    final discountSteps = discountDetail['discount_steps'];
+    if (discountSteps != null &&
+        discountSteps is List &&
+        discountSteps.isNotEmpty) return true;
+
+    // 检查payment_full_discount（全额付款优惠）
+    final paymentDiscount = discountDetail['payment_full_discount'];
+    if (paymentDiscount != null &&
+        paymentDiscount is num &&
+        paymentDiscount > 0) return true;
+
+    // 检查member_discount_amount（会员折扣金额）
+    final memberDiscount = discountDetail['member_discount_amount'];
+    if (memberDiscount != null && memberDiscount is num && memberDiscount > 0)
+      return true;
+
+    // 检查full_reduction_amount（满减金额）
+    final fullReduction = discountDetail['full_reduction_amount'];
+    if (fullReduction != null && fullReduction is num && fullReduction > 0)
+      return true;
 
     // 检查applied_rules
     final appliedRules = discountDetail['applied_rules'];
@@ -3998,26 +4111,90 @@ class _OrderListPageState extends State<OrderListPage>
     final discountDetail = order['discount_detail'];
     if (discountDetail == null || discountDetail is! Map) return 0.0;
 
-    // 优先使用total_savings字段
+    // 优先使用total_savings字段（所有优惠的总和）
     final totalSavings = discountDetail['total_savings'];
-    if (totalSavings != null) {
-      return (totalSavings is num) ? totalSavings.toDouble() : 0.0;
+    if (totalSavings != null && totalSavings is num && totalSavings > 0) {
+      return totalSavings.toDouble();
     }
 
-    // 计算applied_rules中的总优惠
-    final appliedRules = discountDetail['applied_rules'];
-    if (appliedRules != null && appliedRules is List) {
+    // 计算discount_steps中的总优惠
+    final discountSteps = discountDetail['discount_steps'];
+    if (discountSteps != null &&
+        discountSteps is List &&
+        discountSteps.isNotEmpty) {
       double total = 0.0;
-      for (var rule in appliedRules) {
-        if (rule is Map) {
-          final saving = rule['savings_amount'] ?? rule['discount_amount'] ?? 0;
+      for (var step in discountSteps) {
+        if (step is Map) {
+          final saving = step['savings_amount'] ?? 0;
           if (saving is num) total += saving.toDouble();
         }
       }
-      return total;
+      if (total > 0) return total;
     }
 
-    return 0.0;
+    // 后备方案：累加各类优惠金额
+    double total = 0.0;
+
+    // 全额付款优惠
+    final paymentDiscount = discountDetail['payment_full_discount'];
+    if (paymentDiscount != null && paymentDiscount is num) {
+      total += paymentDiscount.toDouble();
+    }
+
+    // 会员折扣金额
+    final memberDiscount = discountDetail['member_discount_amount'];
+    if (memberDiscount != null && memberDiscount is num) {
+      total += memberDiscount.toDouble();
+    }
+
+    // 满减金额
+    final fullReduction = discountDetail['full_reduction_amount'];
+    if (fullReduction != null && fullReduction is num) {
+      total += fullReduction.toDouble();
+    }
+
+    // 活动优惠
+    final activityDiscount = discountDetail['activity_discount'];
+    if (activityDiscount != null && activityDiscount is num) {
+      total += activityDiscount.toDouble();
+    }
+
+    return total;
+  }
+
+  /// 计算平台佣金（3%）
+  double _calculateCommission(Map<String, dynamic> order) {
+    // 优先使用后端返回的佣金值
+    final backendCommission = order['commission'];
+    if (backendCommission != null && backendCommission is num) {
+      return backendCommission.toDouble();
+    }
+
+    // 后备方案：前端计算
+    final finalAmount = order['final_amount'];
+    if (finalAmount == null || finalAmount is! num || finalAmount <= 0) {
+      return 0.0;
+    }
+    // 平台佣金 3%
+    const double commissionRate = 0.03;
+    return finalAmount.toDouble() * commissionRate;
+  }
+
+  /// 计算预计收入（扣除佣金后）
+  double _calculateExpectedIncome(Map<String, dynamic> order) {
+    // 优先使用后端返回的预计收入值
+    final backendExpectedIncome = order['expected_income'];
+    if (backendExpectedIncome != null && backendExpectedIncome is num) {
+      return backendExpectedIncome.toDouble();
+    }
+
+    // 后备方案：前端计算
+    final finalAmount = order['final_amount'];
+    if (finalAmount == null || finalAmount is! num || finalAmount <= 0) {
+      return 0.0;
+    }
+    final commission = _calculateCommission(order);
+    return finalAmount.toDouble() - commission;
   }
 
   /// 显示优惠明细弹窗
@@ -4107,54 +4284,66 @@ class _OrderListPageState extends State<OrderListPage>
   List<Widget> _buildDiscountRulesList(Map<dynamic, dynamic> discountDetail) {
     final List<Widget> widgets = [];
 
-    // 解析applied_rules
-    final appliedRules = discountDetail['applied_rules'];
-    if (appliedRules != null &&
-        appliedRules is List &&
-        appliedRules.isNotEmpty) {
-      for (int i = 0; i < appliedRules.length; i++) {
-        final rule = appliedRules[i];
-        if (rule is Map) {
-          widgets.add(_buildDiscountRuleItem(rule, i + 1));
-          if (i < appliedRules.length - 1) {
+    // 优先使用 discount_steps（详细计算步骤）
+    final discountSteps = discountDetail['discount_steps'];
+    if (discountSteps != null &&
+        discountSteps is List &&
+        discountSteps.isNotEmpty) {
+      for (int i = 0; i < discountSteps.length; i++) {
+        final step = discountSteps[i];
+        if (step is Map) {
+          widgets.add(_buildDiscountStepItem(step));
+          if (i < discountSteps.length - 1) {
             widgets.add(SizedBox(height: 12.h));
           }
         }
       }
     } else {
-      // 尝试解析其他优惠字段
-      if (discountDetail['member_discount_rate'] != null &&
-          discountDetail['member_discount_rate'] < 1) {
-        final rate = discountDetail['member_discount_rate'];
-        final discountPercent = ((1 - rate) * 100).toInt();
-        final savingsAmount = discountDetail['member_discount_amount'] ?? 0;
+      // 后备方案：使用分类金额字段
+      // 全额付款优惠
+      final paymentDiscount = discountDetail['payment_full_discount'];
+      if (paymentDiscount != null &&
+          paymentDiscount is num &&
+          paymentDiscount > 0) {
         widgets.add(_buildSimpleDiscountItem(
-          '会员折扣',
-          '${discountPercent}%折扣',
-          savingsAmount is num ? savingsAmount.toDouble() : 0.0,
+          '全额付款优惠',
+          '全额付款95折',
+          paymentDiscount.toDouble(),
         ));
       }
 
-      if (discountDetail['full_reduction_amount'] != null &&
-          discountDetail['full_reduction_amount'] > 0) {
-        final amount = discountDetail['full_reduction_amount'];
-        widgets.add(SizedBox(height: 12.h));
+      // 会员折扣
+      final memberAmount = discountDetail['member_discount_amount'];
+      if (memberAmount != null && memberAmount is num && memberAmount > 0) {
+        if (widgets.isNotEmpty) widgets.add(SizedBox(height: 12.h));
+        widgets.add(_buildSimpleDiscountItem(
+          '会员折扣',
+          '会员专享优惠',
+          memberAmount.toDouble(),
+        ));
+      }
+
+      // 满减优惠
+      final fullReduction = discountDetail['full_reduction_amount'];
+      if (fullReduction != null && fullReduction is num && fullReduction > 0) {
+        if (widgets.isNotEmpty) widgets.add(SizedBox(height: 12.h));
         widgets.add(_buildSimpleDiscountItem(
           '满减优惠',
           '满减活动',
-          amount is num ? amount.toDouble() : 0.0,
+          fullReduction.toDouble(),
         ));
       }
 
-      if (discountDetail['final_discount_rate'] != null &&
-          discountDetail['final_discount_rate'] < 1) {
-        final rate = discountDetail['final_discount_rate'];
-        final discountPercent = (rate * 100).toInt();
-        widgets.add(SizedBox(height: 12.h));
+      // 活动优惠
+      final activityDiscount = discountDetail['activity_discount'];
+      if (activityDiscount != null &&
+          activityDiscount is num &&
+          activityDiscount > 0) {
+        if (widgets.isNotEmpty) widgets.add(SizedBox(height: 12.h));
         widgets.add(_buildSimpleDiscountItem(
-          '额外折扣',
-          '${discountPercent}折',
-          0.0,
+          '活动优惠',
+          '促销活动',
+          activityDiscount.toDouble(),
         ));
       }
     }
@@ -4174,6 +4363,81 @@ class _OrderListPageState extends State<OrderListPage>
     }
 
     return widgets;
+  }
+
+  /// 构建单个优惠步骤项（使用 discount_steps 数据）
+  Widget _buildDiscountStepItem(Map<dynamic, dynamic> step) {
+    final stepNum = step['step'] ?? 1;
+    final ruleName = step['rule_name'] ?? '优惠规则';
+    final description = step['description'] ?? '';
+    final savingsAmount = step['savings_amount'] ?? 0;
+
+    return Container(
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF5F0),
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: const Color(0xFFFFE0D0)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 28.w,
+            height: 28.w,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFF6B35),
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Text(
+                '$stepNum',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  ruleName.toString(),
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                if (description.toString().isNotEmpty) ...[
+                  SizedBox(height: 4.h),
+                  Text(
+                    description.toString(),
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (savingsAmount is num && savingsAmount > 0)
+            Text(
+              '-¥${savingsAmount.toStringAsFixed(2)}',
+              style: TextStyle(
+                fontSize: 16.sp,
+                fontWeight: FontWeight.bold,
+                color: const Color(0xFFFF6B35),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   /// 构建单个优惠规则项
