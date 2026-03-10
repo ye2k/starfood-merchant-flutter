@@ -3879,6 +3879,45 @@ class _OrderListPageState extends State<OrderListPage>
                             ),
                           ],
                         ),
+                        // 未支付金额
+                        Builder(builder: (context) {
+                          final totalAmount =
+                              (order['total_amount'] ?? 0).toDouble();
+                          final totalSavings = _getTotalSavings(order);
+                          final paidAmount =
+                              (order['paid_amount'] ?? 0).toDouble();
+                          final unpaidAmount =
+                              totalAmount - totalSavings - paidAmount;
+                          if (unpaidAmount > 0) {
+                            return Column(
+                              children: [
+                                SizedBox(height: 8.h),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      '未支付',
+                                      style: TextStyle(
+                                        fontSize: 14.sp,
+                                        color: Colors.grey[600],
+                                      ),
+                                    ),
+                                    Text(
+                                      '¥${unpaidAmount.toStringAsFixed(2)}',
+                                      style: TextStyle(
+                                        fontSize: 16.sp,
+                                        fontWeight: FontWeight.w600,
+                                        color: Colors.red,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            );
+                          }
+                          return const SizedBox.shrink();
+                        }),
                       ],
                       // 预计收入（扣除佣金后）
                       if (order['final_amount'] != null &&
@@ -4307,7 +4346,7 @@ class _OrderListPageState extends State<OrderListPage>
           paymentDiscount > 0) {
         widgets.add(_buildSimpleDiscountItem(
           '全额付款优惠',
-          '全额付款95折',
+          '全额付款98折',
           paymentDiscount.toDouble(),
         ));
       }
