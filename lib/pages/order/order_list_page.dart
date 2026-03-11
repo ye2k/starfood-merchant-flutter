@@ -74,7 +74,8 @@ class _OrderListPageState extends State<OrderListPage>
     '就餐中',
     '待支付',
     '已完成',
-    '已取消'
+    '已取消',
+    '退款',
   ];
 
   // 加载状态
@@ -97,6 +98,7 @@ class _OrderListPageState extends State<OrderListPage>
     'verifying': 0,
     'completed': 0,
     'cancelled': 0,
+    'refund': 0,
   };
 
   // 时间筛选相关状态
@@ -348,13 +350,18 @@ class _OrderListPageState extends State<OrderListPage>
       return _allOrders
           .where((order) => order['status'] == 'completed')
           .toList(); // 已完成
-    } else {
+    } else if (tabIndex == 7) {
       // 已取消包含多种取消状态
       return _allOrders
           .where((order) =>
               order['status'] == 'cancelled_by_user' ||
               order['status'] == 'cancelled_by_merchant' ||
               order['status'] == 'cancelled_by_system')
+          .toList();
+    } else {
+      // 退款：有pending退款申请的订单
+      return _allOrders
+          .where((order) => order['has_pending_refund'] == true)
           .toList();
     }
   }
@@ -5277,6 +5284,37 @@ class _OrderListPageState extends State<OrderListPage>
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // 退款标记
+                    if (order['has_pending_refund'] == true) ...[
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 8.w, vertical: 4.h),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE91E63).withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.currency_exchange,
+                              size: 12.sp,
+                              color: const Color(0xFFE91E63),
+                            ),
+                            SizedBox(width: 4.w),
+                            Text(
+                              '退款申请',
+                              style: TextStyle(
+                                fontSize: 11.sp,
+                                color: const Color(0xFFE91E63),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(width: 6.w),
+                    ],
                     Container(
                       padding:
                           EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
@@ -5798,6 +5836,50 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                     child: Text(
                       '确认',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+
+                // 退款审核按钮（有退款申请时显示）
+                if (order['has_pending_refund'] == true &&
+                    PermissionHelper.canConfirmOrder()) ...[
+                  SizedBox(width: 8.w),
+                  OutlinedButton(
+                    onPressed: () => _rejectRefund(order),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFFF5252)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                    ),
+                    child: Text(
+                      '拒绝退款',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: const Color(0xFFFF5252),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+                  ElevatedButton(
+                    onPressed: () => _approveRefund(order),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4CAF50),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      '同意退款',
                       style: TextStyle(
                         fontSize: 14.sp,
                         color: Colors.white,
@@ -8395,5 +8477,362 @@ class _OrderListPageState extends State<OrderListPage>
         ),
       ],
     );
+  }
+
+  /// 同意退款
+  void _approveRefund(Map<String, dynamic> order) {
+    final refundInfo = order['pending_refund'];
+    if (refundInfo == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('退款信息不存在')),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        child: Container(
+          padding: EdgeInsets.all(24.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64.w,
+                height: 64.w,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF4CAF50), Color(0xFF45A049)],
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.check_circle_outline,
+                  color: Colors.white,
+                  size: 32,
+                ),
+              ),
+              SizedBox(height: 16.h),
+              Text(
+                '确认同意退款？',
+                style: TextStyle(
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: 12.h),
+              Container(
+                padding: EdgeInsets.all(12.w),
+                decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(8.r),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('退款单号:',
+                            style: TextStyle(color: Colors.grey[600])),
+                        Text(refundInfo['refund_no'] ?? '',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w500)),
+                      ],
+                    ),
+                    SizedBox(height: 8.h),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('退款金额:',
+                            style: TextStyle(color: Colors.grey[600])),
+                        Text(
+                          '¥${refundInfo['refund_amount'] ?? 0}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFE91E63),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 8.h),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('退款类型:',
+                            style: TextStyle(color: Colors.grey[600])),
+                        Text(refundInfo['refund_type_display'] ??
+                            refundInfo['refund_type'] ??
+                            ''),
+                      ],
+                    ),
+                    SizedBox(height: 8.h),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('申请原因:',
+                            style: TextStyle(color: Colors.grey[600])),
+                        SizedBox(width: 8.w),
+                        Expanded(
+                          child: Text(
+                            refundInfo['apply_reason'] ?? '',
+                            textAlign: TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 24.h),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(vertical: 12.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                      ),
+                      child: const Text('取消'),
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        Navigator.pop(context);
+                        await _processRefund(refundInfo['id'], 'approve');
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4CAF50),
+                        padding: EdgeInsets.symmetric(vertical: 12.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                      ),
+                      child: const Text('确认同意',
+                          style: TextStyle(color: Colors.white)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 拒绝退款
+  void _rejectRefund(Map<String, dynamic> order) {
+    final refundInfo = order['pending_refund'];
+    if (refundInfo == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('退款信息不存在')),
+      );
+      return;
+    }
+
+    final TextEditingController reasonController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        child: Container(
+          padding: EdgeInsets.all(24.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64.w,
+                height: 64.w,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFFF5252), Color(0xFFE53935)],
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.cancel_outlined,
+                  color: Colors.white,
+                  size: 32,
+                ),
+              ),
+              SizedBox(height: 16.h),
+              Text(
+                '拒绝退款申请',
+                style: TextStyle(
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: 12.h),
+              Container(
+                padding: EdgeInsets.all(12.w),
+                decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(8.r),
+                ),
+                child: Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('退款金额:',
+                            style: TextStyle(color: Colors.grey[600])),
+                        Text(
+                          '¥${refundInfo['refund_amount'] ?? 0}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFE91E63),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 8.h),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('申请原因:',
+                            style: TextStyle(color: Colors.grey[600])),
+                        SizedBox(width: 8.w),
+                        Expanded(
+                          child: Text(
+                            refundInfo['apply_reason'] ?? '',
+                            textAlign: TextAlign.right,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 16.h),
+              TextField(
+                controller: reasonController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText: '请输入拒绝原因...',
+                  filled: true,
+                  fillColor: Colors.grey[100],
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8.r),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              SizedBox(height: 24.h),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(vertical: 12.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                      ),
+                      child: const Text('取消'),
+                    ),
+                  ),
+                  SizedBox(width: 12.w),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        final reason = reasonController.text.trim();
+                        if (reason.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('请输入拒绝原因')),
+                          );
+                          return;
+                        }
+                        Navigator.pop(context);
+                        await _processRefund(refundInfo['id'], 'reject',
+                            reason: reason);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF5252),
+                        padding: EdgeInsets.symmetric(vertical: 12.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                      ),
+                      child: const Text('确认拒绝',
+                          style: TextStyle(color: Colors.white)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 处理退款（调用API）
+  Future<void> _processRefund(int refundId, String action,
+      {String? reason}) async {
+    try {
+      // 显示加载中
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+
+      final response = await _apiService.post(
+        '/merchant/refunds/approval/',
+        data: {
+          'refund_id': refundId,
+          'action': action,
+          if (action == 'reject' && reason != null) 'reason': reason,
+        },
+      );
+
+      // 关闭加载弹窗
+      if (mounted) Navigator.pop(context);
+
+      if (response.data['success'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(action == 'approve' ? '退款已批准' : '退款已拒绝'),
+            backgroundColor: action == 'approve' ? Colors.green : Colors.red,
+          ),
+        );
+        // 刷新订单列表
+        await _loadOrders();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(response.data['message'] ?? '操作失败'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('操作失败: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
   }
 }
