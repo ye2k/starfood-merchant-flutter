@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
+import 'package:starfood_merchant/pages/member/member_benefit_page.dart';
 import '../../routes/app_routes.dart';
 import '../../services/api_service.dart';
 import '../../config/api_config.dart';
@@ -26,7 +27,7 @@ class HomeTabPage extends StatefulWidget {
   State<HomeTabPage> createState() => _HomeTabPageState();
 }
 
-class _HomeTabPageState extends State<HomeTabPage> {
+class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
   final ApiService _apiService = ApiService();
 
   // 商家信息
@@ -51,12 +52,38 @@ class _HomeTabPageState extends State<HomeTabPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _restorePermissions();
     _loadMerchantInfo();
     _loadBusinessStatus();
     _loadBusinessHours();
     _loadDailyStats();
     _loadPendingOrders();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      // 应用从后台恢复或热加载时，重新加载数据
+      refreshAllData();
+    }
+  }
+
+  /// 刷新所有数据（公开方法，供外部调用）
+  Future<void> refreshAllData() async {
+    await Future.wait([
+      _loadMerchantInfo(),
+      _loadBusinessStatus(),
+      _loadBusinessHours(),
+      _loadDailyStats(),
+      _loadPendingOrders(),
+    ]);
   }
 
   /// 恢复权限状态
@@ -747,8 +774,7 @@ class _HomeTabPageState extends State<HomeTabPage> {
               print('📍 [会员优惠] 使用餐厅ID: $restaurantId');
 
               // 进入会员优惠展示页面（先查看，再编辑）
-              Get.to(
-                  () => MemberBenefitDisplayPage(restaurantId: restaurantId));
+              Get.to(() => MemberBenefitPage(restaurantId: restaurantId));
             } else {
               Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
             }

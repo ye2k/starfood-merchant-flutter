@@ -28,6 +28,10 @@ class _MainPageState extends State<MainPage> {
   final GlobalKey<State<OrderListPage>> _orderPageKey =
       GlobalKey<State<OrderListPage>>();
 
+  // 首页的GlobalKey，用于调用刷新方法
+  final GlobalKey<State<HomeTabPage>> _homePageKey =
+      GlobalKey<State<HomeTabPage>>();
+
   late final List<Widget> _pages;
 
   // 徽标控制器
@@ -51,7 +55,10 @@ class _MainPageState extends State<MainPage> {
   void initState() {
     super.initState();
     _pages = [
-      HomeTabPage(onSwitchToOrderTab: switchToOrderTab),
+      HomeTabPage(
+        key: _homePageKey,
+        onSwitchToOrderTab: switchToOrderTab,
+      ),
       OrderListPage(
         key: _orderPageKey,
         badgeController: _badgeController,
@@ -295,6 +302,13 @@ class _MainPageState extends State<MainPage> {
         onTap: (index) {
           setState(() => _currentIndex = index);
 
+          // 如果点击首页tab，刷新首页数据
+          if (index == 0) {
+            final homePageState = _homePageKey.currentState;
+            if (homePageState != null && homePageState.mounted) {
+              (homePageState as dynamic).refreshAllData();
+            }
+          }
           // 如果点击订单tab，刷新订单数据
           if (index == 1) {
             final orderPageState = _orderPageKey.currentState;

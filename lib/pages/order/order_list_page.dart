@@ -107,6 +107,7 @@ class _OrderListPageState extends State<OrderListPage>
     {'key': 'today', 'label': '今天'},
     {'key': 'yesterday', 'label': '昨天'},
     {'key': 'last_7_days', 'label': '近7天'},
+    {'key': 'pending_refunds', 'label': '待退款'},
   ];
   DateTime? _selectedDate;
 
@@ -122,6 +123,17 @@ class _OrderListPageState extends State<OrderListPage>
       vsync: this,
       initialIndex: widget.initialTabIndex ?? 0, // 使用传入的初始索引，默认为0
     );
+
+    // 监听标签切换，当切换到退款标签时重新加载数据（使用不同的筛选参数）
+    _tabController.addListener(() {
+      if (!_tabController.indexIsChanging) {
+        // 当切换到退款标签(index 8)或从退款标签切走时，需要重新加载数据
+        if (_tabController.index == 8 || _tabController.previousIndex == 8) {
+          _loadOrders();
+        }
+      }
+    });
+
     _loadRestaurantInfo();
     _setupWebSocket();
   }
@@ -246,7 +258,12 @@ class _OrderListPageState extends State<OrderListPage>
       };
 
       // 添加时间筛选参数
-      if (_selectedDateFilter.isNotEmpty) {
+      // 如果当前在"退款"标签（index 8），强制使用 pending_refunds 筛选，按退款申请时间排序
+      final isRefundTab = _tabController.index == 8;
+      if (isRefundTab) {
+        params['date_filter'] = 'pending_refunds';
+        print('📋 [退款标签] 使用 pending_refunds 筛选，按退款申请时间排序');
+      } else if (_selectedDateFilter.isNotEmpty) {
         params['date_filter'] = _selectedDateFilter;
 
         // 如果是自定义日期，添加日期参数
@@ -291,16 +308,16 @@ class _OrderListPageState extends State<OrderListPage>
           _statistics = stats;
         });
 
-        // 更新徽标：显示需要处理的订单数量（待确认 + 已到店）
+        // 更新徽标：显示需要处理的订单数量（待确认 + 已到店 + 待退款）
         final pendingCount = stats['pending'] ?? 0;
-        final arrivedCount =
-            orders.where((order) => order['status'] == 'arrived').length;
-        final badgeCount = pendingCount + arrivedCount;
+        final arrivedCount = stats['arrived'] ?? 0;
+        final refundCount = stats['refund'] ?? 0;
+        final badgeCount = pendingCount + arrivedCount + refundCount;
 
         if (widget.badgeController != null) {
           widget.badgeController!.setOrderBadgeCount(badgeCount);
           print(
-              '✅ [订单页] 徽标已更新: $badgeCount (待确认: $pendingCount, 已到店: $arrivedCount)');
+              '✅ [订单页] 徽标已更新: $badgeCount (待确认: $pendingCount, 已到店: $arrivedCount, 待退款: $refundCount)');
         } else {
           print('⚠️ [订单页] badgeController 为 null，无法更新徽标');
         }
@@ -812,7 +829,14 @@ class _OrderListPageState extends State<OrderListPage>
       builder: (context) => Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 20,
+              offset: const Offset(0, -5),
+            ),
+          ],
         ),
         child: SafeArea(
           child: Column(
@@ -821,137 +845,203 @@ class _OrderListPageState extends State<OrderListPage>
               // 顶部指示条
               Container(
                 margin: EdgeInsets.only(top: 12.h),
-                width: 40.w,
-                height: 4.h,
+                width: 48.w,
+                height: 5.h,
                 decoration: BoxDecoration(
                   color: Colors.grey[300],
-                  borderRadius: BorderRadius.circular(2.r),
+                  borderRadius: BorderRadius.circular(3.r),
                 ),
               ),
               SizedBox(height: 20.h),
 
-              // 标题
-              Text(
-                '更多',
-                style: TextStyle(
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+              // 标题区域
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 20.w),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(10.w),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFFF6B35), Color(0xFFFF8A50)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(12.r),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFFFF6B35).withOpacity(0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Icon(
+                        Icons.more_horiz,
+                        size: 24.sp,
+                        color: Colors.white,
+                      ),
+                    ),
+                    SizedBox(width: 16.w),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '更多操作',
+                            style: TextStyle(
+                              fontSize: 20.sp,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                          ),
+                          SizedBox(height: 4.h),
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 8.w, vertical: 3.h),
+                            decoration: BoxDecoration(
+                              color: Colors.grey[100],
+                              borderRadius: BorderRadius.circular(4.r),
+                            ),
+                            child: Text(
+                              '订单 ${order['order_id'] ?? ''}',
+                              style: TextStyle(
+                                fontSize: 11.sp,
+                                color: Colors.grey[600],
+                                fontFamily: 'monospace',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(height: 8.h),
+              SizedBox(height: 24.h),
 
-              // 订单信息
+              // 分隔线
               Container(
-                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                margin: EdgeInsets.symmetric(horizontal: 20.w),
+                height: 1,
                 decoration: BoxDecoration(
-                  color: Colors.grey[100],
-                  borderRadius: BorderRadius.circular(6.r),
-                ),
-                child: Text(
-                  '订单：${order['order_id'] ?? ''}',
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    color: Colors.grey[700],
-                    fontFamily: 'monospace',
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.grey[200]!.withOpacity(0),
+                      Colors.grey[300]!,
+                      Colors.grey[200]!.withOpacity(0),
+                    ],
                   ),
                 ),
               ),
-              SizedBox(height: 20.h),
+              SizedBox(height: 16.h),
 
               // 操作选项列表
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20.w),
-                child: Column(
-                  children: [
-                    _buildOptionItem(
-                      icon: Icons.table_restaurant_outlined,
-                      title: '修改桌号',
-                      subtitle: '更改预约桌号',
-                      onTap: () {
-                        Navigator.pop(context);
-                        _modifyTableNumber(order);
-                      },
-                    ),
-                    _buildOptionItem(
-                      icon: Icons.group_outlined,
-                      title: '修改就餐人数',
-                      subtitle: '调整用餐人数',
-                      onTap: () {
-                        Navigator.pop(context);
-                        _modifyGuestCount(order);
-                      },
-                    ),
-                    _buildOptionItem(
-                      icon: Icons.restaurant_menu_outlined,
-                      title: '修改菜品',
-                      subtitle: '进入编辑模式',
-                      onTap: () {
-                        Navigator.pop(context);
-                        _modifyDishes(order);
-                      },
-                    ),
-                    _buildOptionItem(
-                      icon: Icons.cancel_outlined,
-                      title: '取消订单',
-                      subtitle: '取消此预约订单',
-                      isDestructive: true,
-                      onTap: () {
-                        Navigator.pop(context);
-                        final status = (order['status'] ?? '').toString();
-                        if (status != 'pending' && status != 'confirmed') {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: const Text('该状态暂不允许取消'),
-                              backgroundColor: Colors.orange,
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12.r),
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-                        _cancelOrder(order);
-                      },
-                    ),
-                    // 撤销到店确认选项（仅对就餐中订单显示）
-                    if (order['status'] == 'dining')
-                      _buildOptionItem(
-                        icon: Icons.undo_outlined,
-                        title: '撤销到店确认',
-                        subtitle: '撤销到店状态，回退到已确认',
-                        isDestructive: true,
-                        onTap: () {
-                          Navigator.pop(context);
-                          _showCancelArrivalDialog(order);
-                        },
-                      ),
-                    _buildOptionItem(
-                      icon: Icons.note_outlined,
-                      title: '备注',
-                      subtitle: '添加或修改备注',
-                      onTap: () {
-                        Navigator.pop(context);
-                        _editOrderNote(order);
-                      },
-                    ),
-                    // 设置黑名单选项（仅对完成或取消的订单显示）
-                    if (order['status'] == 'completed' ||
-                        order['status'] == 'cancelled_by_system' ||
-                        order['status'] == 'cancelled_by_user' ||
-                        order['status'] == 'cancelled_by_merchant')
-                      _buildOptionItem(
-                        icon: Icons.block_outlined,
-                        title: '设置黑名单',
-                        subtitle: '将用户加入黑名单',
-                        isDestructive: true,
-                        onTap: () {
-                          Navigator.pop(context);
-                          _showAddToBlacklistDialog(order);
-                        },
-                      ),
-                  ],
+                child: Builder(
+                  builder: (context) {
+                    // 判断订单是否已完结（已完成或已取消）
+                    final orderStatus = (order['status'] ?? '').toString();
+                    final bool isOrderFinished = orderStatus == 'completed' ||
+                        orderStatus == 'cancelled_by_system' ||
+                        orderStatus == 'cancelled_by_user' ||
+                        orderStatus == 'cancelled_by_merchant';
+
+                    return Column(
+                      children: [
+                        _buildOptionItem(
+                          icon: Icons.table_restaurant_outlined,
+                          title: '修改桌号',
+                          subtitle: isOrderFinished ? '订单已完结，无法修改' : '更改预约桌号',
+                          isDisabled: isOrderFinished,
+                          onTap: () {
+                            Navigator.pop(context);
+                            _modifyTableNumber(order);
+                          },
+                        ),
+                        _buildOptionItem(
+                          icon: Icons.group_outlined,
+                          title: '修改就餐人数',
+                          subtitle: isOrderFinished ? '订单已完结，无法修改' : '调整用餐人数',
+                          isDisabled: isOrderFinished,
+                          onTap: () {
+                            Navigator.pop(context);
+                            _modifyGuestCount(order);
+                          },
+                        ),
+                        _buildOptionItem(
+                          icon: Icons.restaurant_menu_outlined,
+                          title: '修改菜品',
+                          subtitle: isOrderFinished ? '订单已完结，无法修改' : '进入编辑模式',
+                          isDisabled: isOrderFinished,
+                          onTap: () {
+                            Navigator.pop(context);
+                            _modifyDishes(order);
+                          },
+                        ),
+                        _buildOptionItem(
+                          icon: Icons.cancel_outlined,
+                          title: '取消订单',
+                          subtitle: isOrderFinished ? '订单已完结，无法取消' : '取消此预约订单',
+                          isDestructive: !isOrderFinished,
+                          isDisabled: isOrderFinished,
+                          onTap: () {
+                            Navigator.pop(context);
+                            final status = (order['status'] ?? '').toString();
+                            if (status != 'pending' && status != 'confirmed') {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text('该状态暂不允许取消'),
+                                  backgroundColor: Colors.orange,
+                                  behavior: SnackBarBehavior.floating,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12.r),
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+                            _cancelOrder(order);
+                          },
+                        ),
+                        // 撤销到店确认选项（仅对就餐中订单显示）
+                        if (order['status'] == 'dining')
+                          _buildOptionItem(
+                            icon: Icons.undo_outlined,
+                            title: '撤销到店确认',
+                            subtitle: '撤销到店状态，回退到已确认',
+                            isDestructive: true,
+                            onTap: () {
+                              Navigator.pop(context);
+                              _showCancelArrivalDialog(order);
+                            },
+                          ),
+                        _buildOptionItem(
+                          icon: Icons.note_outlined,
+                          title: '备注',
+                          subtitle: isOrderFinished ? '订单已完结，无法修改' : '添加或修改备注',
+                          isDisabled: isOrderFinished,
+                          onTap: () {
+                            Navigator.pop(context);
+                            _editOrderNote(order);
+                          },
+                        ),
+                        // 设置黑名单选项（仅对完成或取消的订单显示）
+                        if (isOrderFinished)
+                          _buildOptionItem(
+                            icon: Icons.block_outlined,
+                            title: '设置黑名单',
+                            subtitle: '将用户加入黑名单',
+                            isDestructive: true,
+                            onTap: () {
+                              Navigator.pop(context);
+                              _showAddToBlacklistDialog(order);
+                            },
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ),
 
@@ -970,19 +1060,24 @@ class _OrderListPageState extends State<OrderListPage>
     required String subtitle,
     required VoidCallback onTap,
     bool isDestructive = false,
+    bool isDisabled = false,
   }) {
     return Container(
       margin: EdgeInsets.only(bottom: 10.h),
       child: InkWell(
-        onTap: onTap,
+        onTap: isDisabled ? null : onTap,
         borderRadius: BorderRadius.circular(12.r),
         child: Container(
           padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
           decoration: BoxDecoration(
-            color: isDestructive ? Colors.red[50] : Colors.grey[50],
+            color: isDisabled
+                ? Colors.grey[100]
+                : (isDestructive ? Colors.red[50] : Colors.grey[50]),
             borderRadius: BorderRadius.circular(12.r),
             border: Border.all(
-              color: isDestructive ? Colors.red[200]! : Colors.grey[200]!,
+              color: isDisabled
+                  ? Colors.grey[300]!
+                  : (isDestructive ? Colors.red[200]! : Colors.grey[200]!),
               width: 1,
             ),
           ),
@@ -991,13 +1086,17 @@ class _OrderListPageState extends State<OrderListPage>
               Container(
                 padding: EdgeInsets.all(8.w),
                 decoration: BoxDecoration(
-                  color: isDestructive ? Colors.red[100] : Colors.blue[100],
+                  color: isDisabled
+                      ? Colors.grey[200]
+                      : (isDestructive ? Colors.red[100] : Colors.blue[100]),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   icon,
                   size: 20.sp,
-                  color: isDestructive ? Colors.red[600] : Colors.blue[600],
+                  color: isDisabled
+                      ? Colors.grey[400]
+                      : (isDestructive ? Colors.red[600] : Colors.blue[600]),
                 ),
               ),
               SizedBox(width: 16.w),
@@ -1010,7 +1109,11 @@ class _OrderListPageState extends State<OrderListPage>
                       style: TextStyle(
                         fontSize: 16.sp,
                         fontWeight: FontWeight.w600,
-                        color: isDestructive ? Colors.red[600] : Colors.black87,
+                        color: isDisabled
+                            ? Colors.grey[400]
+                            : (isDestructive
+                                ? Colors.red[600]
+                                : Colors.black87),
                       ),
                     ),
                     SizedBox(height: 2.h),
@@ -1018,7 +1121,7 @@ class _OrderListPageState extends State<OrderListPage>
                       subtitle,
                       style: TextStyle(
                         fontSize: 13.sp,
-                        color: Colors.grey[600],
+                        color: isDisabled ? Colors.grey[400] : Colors.grey[600],
                       ),
                     ),
                   ],
@@ -1027,7 +1130,7 @@ class _OrderListPageState extends State<OrderListPage>
               Icon(
                 Icons.arrow_forward_ios,
                 size: 16.sp,
-                color: Colors.grey[400],
+                color: isDisabled ? Colors.grey[300] : Colors.grey[400],
               ),
             ],
           ),
@@ -3137,27 +3240,31 @@ class _OrderListPageState extends State<OrderListPage>
         child: Row(
           children: [
             // 菜品图片
-            Container(
-              width: 80.w,
-              height: 80.w,
-              decoration: BoxDecoration(
-                color: Colors.grey[200],
-                borderRadius: BorderRadius.circular(8.r),
-                image: dish['image_url'] != null
-                    ? DecorationImage(
-                        image: NetworkImage(dish['image_url']),
-                        fit: BoxFit.cover,
+            Builder(builder: (context) {
+              final imageUrl = _parseImageUrl(dish['image_url']);
+              return Container(
+                width: 80.w,
+                height: 80.w,
+                decoration: BoxDecoration(
+                  color: Colors.grey[200],
+                  borderRadius: BorderRadius.circular(8.r),
+                  image: imageUrl != null
+                      ? DecorationImage(
+                          image: NetworkImage(imageUrl),
+                          fit: BoxFit.cover,
+                          onError: (_, __) {},
+                        )
+                      : null,
+                ),
+                child: imageUrl == null
+                    ? Icon(
+                        Icons.restaurant,
+                        size: 32.sp,
+                        color: Colors.grey[400],
                       )
                     : null,
-              ),
-              child: dish['image_url'] == null
-                  ? Icon(
-                      Icons.restaurant,
-                      size: 32.sp,
-                      color: Colors.grey[400],
-                    )
-                  : null,
-            ),
+              );
+            }),
             SizedBox(width: 16.w),
 
             // 菜品信息
@@ -3741,6 +3848,9 @@ class _OrderListPageState extends State<OrderListPage>
                     // 用餐人数
                     _buildDetailRow('用餐人数', '${order['guest_count'] ?? 0}人'),
 
+                    // 下单时间（移到用餐人数下方）
+                    _buildDetailRow('下单时间', order['create_time'] ?? ''),
+
                     // 菜品列表
                     if (order['dishes'] != null &&
                         (order['dishes'] as List).isNotEmpty) ...[
@@ -3833,23 +3943,23 @@ class _OrderListPageState extends State<OrderListPage>
                                     color: Colors.grey[600],
                                   ),
                                 ),
-                                SizedBox(width: 4.w),
-                                Container(
-                                  padding: EdgeInsets.symmetric(
-                                      horizontal: 4.w, vertical: 1.h),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange[50],
-                                    borderRadius: BorderRadius.circular(4.r),
-                                  ),
-                                  child: Text(
-                                    '3%',
-                                    style: TextStyle(
-                                      fontSize: 10.sp,
-                                      color: Colors.orange[700],
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
+                                // SizedBox(width: 4.w),
+                                // Container(
+                                //   padding: EdgeInsets.symmetric(
+                                //       horizontal: 4.w, vertical: 1.h),
+                                //   decoration: BoxDecoration(
+                                //     color: Colors.orange[50],
+                                //     borderRadius: BorderRadius.circular(4.r),
+                                //   ),
+                                //   child: Text(
+                                //     '3%',
+                                //     style: TextStyle(
+                                //       fontSize: 10.sp,
+                                //       color: Colors.orange[700],
+                                //       fontWeight: FontWeight.w500,
+                                //     ),
+                                //   ),
+                                // ),
                               ],
                             ),
                             Text(
@@ -3982,7 +4092,58 @@ class _OrderListPageState extends State<OrderListPage>
                     if ((order['merchant_remark'] ?? '').toString().isNotEmpty)
                       _buildDetailRow('商家备注', order['merchant_remark'] ?? ''),
 
-                    _buildDetailRow('下单时间', order['create_time'] ?? ''),
+                    // 退款信息显示
+                    if (order['pending_refund'] != null) ...[
+                      SizedBox(height: 16.h),
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.all(12.w),
+                        decoration: BoxDecoration(
+                          color: Colors.orange[50],
+                          borderRadius: BorderRadius.circular(8.r),
+                          border: Border.all(color: Colors.orange[200]!),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.warning_amber_rounded,
+                                    color: Colors.orange[700], size: 18.sp),
+                                SizedBox(width: 6.w),
+                                Text(
+                                  '退款申请',
+                                  style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.orange[800],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            SizedBox(height: 8.h),
+                            _buildRefundDetailRow('退款金额',
+                                '¥${order['pending_refund']['refund_amount']?.toStringAsFixed(2) ?? '0.00'}'),
+                            _buildRefundDetailRow('申请时间',
+                                order['pending_refund']['created_at'] ?? ''),
+                            if ((order['pending_refund']['apply_reason'] ?? '')
+                                .toString()
+                                .isNotEmpty)
+                              _buildRefundDetailRow(
+                                  '退款原因',
+                                  order['pending_refund']['apply_reason'] ??
+                                      ''),
+                            if (order['pending_refund']['refund_dishes'] !=
+                                    null &&
+                                (order['pending_refund']['refund_dishes']
+                                        as List)
+                                    .isNotEmpty)
+                              _buildRefundDishesBlock(
+                                  order['pending_refund']['refund_dishes']),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -4254,7 +4415,7 @@ class _OrderListPageState extends State<OrderListPage>
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.6,
+          maxHeight: MediaQuery.of(context).size.height * 0.7,
         ),
         decoration: BoxDecoration(
           color: Colors.white,
@@ -4392,6 +4553,13 @@ class _OrderListPageState extends State<OrderListPage>
           activityDiscount.toDouble(),
         ));
       }
+    }
+
+    // 会员额外权益（消费即赠）
+    final gifts = discountDetail['gifts'];
+    if (gifts != null && gifts is List && gifts.isNotEmpty) {
+      if (widgets.isNotEmpty) widgets.add(SizedBox(height: 12.h));
+      widgets.add(_buildMemberGiftsItem(gifts));
     }
 
     if (widgets.isEmpty) {
@@ -4618,6 +4786,88 @@ class _OrderListPageState extends State<OrderListPage>
     );
   }
 
+  /// 构建会员额外权益项（消费即赠）
+  Widget _buildMemberGiftsItem(List<dynamic> gifts) {
+    return Container(
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF0E8),
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: const Color(0xFFFFD4C0)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: EdgeInsets.all(6.w),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFF6B35).withOpacity(0.15),
+              borderRadius: BorderRadius.circular(6.r),
+            ),
+            child: Icon(
+              Icons.card_giftcard,
+              color: const Color(0xFFFF6B35),
+              size: 20.sp,
+            ),
+          ),
+          SizedBox(width: 12.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '会员额外权益',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 6.h),
+                Wrap(
+                  spacing: 8.w,
+                  runSpacing: 6.h,
+                  children: gifts.map((gift) {
+                    return Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF6B35).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(
+                          color: const Color(0xFFFF6B35).withOpacity(0.3),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.redeem,
+                            size: 14.sp,
+                            color: const Color(0xFFFF6B35),
+                          ),
+                          SizedBox(width: 4.w),
+                          Text(
+                            gift.toString(),
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: const Color(0xFFFF6B35),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 获取规则类型描述
   String _getRuleTypeDescription(String ruleType) {
     switch (ruleType) {
@@ -4728,6 +4978,72 @@ class _OrderListPageState extends State<OrderListPage>
     );
   }
 
+  /// 格式化退款菜品显示（带数量限制）
+  String _formatRefundDishes(List<dynamic> dishes, {int maxDisplay = 2}) {
+    if (dishes.isEmpty) return '';
+    final totalCount = dishes.length;
+    final displayDishes = dishes.take(maxDisplay).map((dish) {
+      final name = dish['dish_name'] ?? dish['name'] ?? '未知菜品';
+      final quantity = dish['quantity'] ?? 1;
+      return '$name x$quantity';
+    }).join('、');
+
+    if (totalCount > maxDisplay) {
+      return '$displayDishes 等${totalCount}件';
+    }
+    return displayDishes;
+  }
+
+  /// 构建退款菜品两行显示块
+  Widget _buildRefundDishesBlock(List<dynamic> dishes) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 6.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '退款菜品',
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: Colors.orange[700],
+            ),
+          ),
+          SizedBox(height: 4.h),
+          Text(
+            _formatRefundDishes(dishes),
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: Colors.orange[900],
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 解析图片URL（处理可能是JSON数组格式的情况）
+  String? _parseImageUrl(dynamic imageUrl) {
+    if (imageUrl == null) return null;
+    if (imageUrl is String) {
+      // 检查是否是JSON数组格式 ["url"]
+      if (imageUrl.startsWith('[') && imageUrl.endsWith(']')) {
+        try {
+          final parsed = imageUrl.substring(1, imageUrl.length - 1);
+          // 移除引号
+          return parsed.replaceAll('"', '').trim();
+        } catch (e) {
+          return null;
+        }
+      }
+      return imageUrl.isNotEmpty ? imageUrl : null;
+    }
+    if (imageUrl is List && imageUrl.isNotEmpty) {
+      return imageUrl.first?.toString();
+    }
+    return null;
+  }
+
   Widget _buildDetailRow(String label, String value) {
     return Padding(
       padding: EdgeInsets.only(bottom: 16.h),
@@ -4750,6 +5066,38 @@ class _OrderListPageState extends State<OrderListPage>
               style: TextStyle(
                 fontSize: 14.sp,
                 color: Colors.black87,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建退款详情行（用于退款信息卡片内）
+  Widget _buildRefundDetailRow(String label, String value) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 6.h),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 70.w,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13.sp,
+                color: Colors.orange[700],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 13.sp,
+                color: Colors.orange[900],
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -4853,6 +5201,18 @@ class _OrderListPageState extends State<OrderListPage>
     );
   }
 
+  /// 获取指定标签的徽标数量
+  int _getBadgeCountForTab(int index) {
+    switch (index) {
+      case 1:
+        return _statistics['pending'] ?? 0; // 待确认
+      case 8:
+        return _statistics['refund'] ?? 0; // 退款
+      default:
+        return 0;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -4861,7 +5221,7 @@ class _OrderListPageState extends State<OrderListPage>
         backgroundColor: Colors.white,
         elevation: 0.5,
         title: Text(
-          '订单管理',
+          '订单管理2',
           style: TextStyle(
             fontSize: 18.sp,
             fontWeight: FontWeight.w600,
@@ -4925,7 +5285,51 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                   indicatorColor: const Color(0xFFFF6B6B),
                   indicatorWeight: 3,
-                  tabs: _tabLabels.map((label) => Tab(text: label)).toList(),
+                  tabs: _tabLabels.asMap().entries.map((entry) {
+                    final index = entry.key;
+                    final label = entry.value;
+                    final badgeCount = _getBadgeCountForTab(index);
+                    if (badgeCount > 0) {
+                      return Tab(
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.only(
+                                  right: badgeCount > 9 ? 22.w : 16.w),
+                              child: Text(label),
+                            ),
+                            Positioned(
+                              right: 0,
+                              top: -2,
+                              child: Container(
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 4.w, vertical: 1.h),
+                                decoration: BoxDecoration(
+                                  color: Colors.red,
+                                  borderRadius: BorderRadius.circular(8.r),
+                                ),
+                                constraints: BoxConstraints(
+                                  minWidth: 16.w,
+                                  minHeight: 16.w,
+                                ),
+                                child: Text(
+                                  badgeCount > 99 ? '99+' : '$badgeCount',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.sp,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return Tab(text: label);
+                  }).toList(),
                 ),
               ),
             ],
@@ -4971,16 +5375,57 @@ class _OrderListPageState extends State<OrderListPage>
                       width: 1,
                     ),
                   ),
-                  child: Text(
-                    option['label']!,
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      fontWeight: FontWeight.w500,
-                      color: isSelected
-                          ? const Color(0xFFFF6B6B)
-                          : Colors.grey[700],
-                    ),
-                  ),
+                  child: option['key'] == 'pending_refunds' &&
+                          (_statistics['refund'] ?? 0) > 0
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              option['label']!,
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                fontWeight: FontWeight.w500,
+                                color: isSelected
+                                    ? const Color(0xFFFF6B6B)
+                                    : Colors.grey[700],
+                              ),
+                            ),
+                            SizedBox(width: 4.w),
+                            Container(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: 4.w, vertical: 1.h),
+                              decoration: BoxDecoration(
+                                color: Colors.red,
+                                borderRadius: BorderRadius.circular(8.r),
+                              ),
+                              constraints: BoxConstraints(
+                                minWidth: 16.w,
+                                minHeight: 16.w,
+                              ),
+                              child: Text(
+                                (_statistics['refund'] ?? 0) > 99
+                                    ? '99+'
+                                    : '${_statistics['refund'] ?? 0}',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.sp,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          option['label']!,
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            fontWeight: FontWeight.w500,
+                            color: isSelected
+                                ? const Color(0xFFFF6B6B)
+                                : Colors.grey[700],
+                          ),
+                        ),
                 ),
               ),
             );
@@ -5243,12 +5688,16 @@ class _OrderListPageState extends State<OrderListPage>
                 Expanded(
                   child: Row(
                     children: [
-                      Text(
-                        order['order_id'] ?? '未知订单',
-                        style: TextStyle(
-                          fontSize: 13.sp,
-                          color: Colors.grey[700],
-                          fontWeight: FontWeight.w500,
+                      Flexible(
+                        child: Text(
+                          order['order_id'] ?? '未知订单',
+                          style: TextStyle(
+                            fontSize: 13.sp,
+                            color: Colors.grey[700],
+                            fontWeight: FontWeight.w500,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
                         ),
                       ),
                       SizedBox(width: 8.w),
@@ -5416,6 +5865,52 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                   ],
                 ),
+
+                // 退款申请时间（有退款申请时显示）
+                if (order['has_pending_refund'] == true &&
+                    order['pending_refund'] != null) ...[
+                  // SizedBox(height: 8.h),
+                  // Row(
+                  //   children: [
+                  //     Icon(Icons.currency_exchange,
+                  //         size: 20.sp, color: const Color(0xFFE91E63)),
+                  //     SizedBox(width: 8.w),
+                  //     Text(
+                  //       '退款申请: ${order['pending_refund']['created_at'] ?? ''}',
+                  //       style: TextStyle(
+                  //         fontSize: 15.sp,
+                  //         color: const Color(0xFFE91E63),
+                  //         fontWeight: FontWeight.w500,
+                  //       ),
+                  //     ),
+                  //   ],
+                  // ),
+                  // 退款菜品
+                  if (order['pending_refund']['refund_dishes'] != null &&
+                      (order['pending_refund']['refund_dishes'] as List)
+                          .isNotEmpty) ...[
+                    SizedBox(height: 6.h),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.restaurant_menu,
+                            size: 20.sp, color: const Color(0xFFE91E63)),
+                        SizedBox(width: 8.w),
+                        Expanded(
+                          child: Text(
+                            '退款菜品：${_formatRefundDishes(order['pending_refund']['refund_dishes'])}',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              color: const Color(0xFFE91E63),
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
 
                 SizedBox(height: 12.h),
 
@@ -7547,13 +8042,17 @@ class _OrderListPageState extends State<OrderListPage>
                       color: Colors.black87,
                     ),
                   ),
-                  Spacer(),
-                  Text(
-                    '订单号：${order['order_id'] ?? ''}',
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.grey[600],
-                      fontFamily: 'monospace',
+                  SizedBox(width: 8.w),
+                  Flexible(
+                    child: Text(
+                      '订单号：${order['order_id'] ?? ''}',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.grey[600],
+                        fontFamily: 'monospace',
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
                     ),
                   ),
                 ],
@@ -7903,6 +8402,8 @@ class _OrderListPageState extends State<OrderListPage>
                                     fontSize: 13.sp,
                                     color: Colors.black87,
                                   ),
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
                                 ),
                                 if (order['user_phone'] != null)
                                   Text(

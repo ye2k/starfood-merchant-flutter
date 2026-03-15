@@ -137,38 +137,44 @@ class _MemberBenefitDisplayPageState extends State<MemberBenefitDisplayPage> {
 
   /// 构建会员优惠信息展示
   Widget _buildBenefitDisplay() {
+    final isEnabled = _benefitData!['is_member_enabled'] ?? false;
+
     return RefreshIndicator(
       onRefresh: _loadMemberBenefitConfig,
       color: const Color(0xFFFF6B35),
       child: ListView(
         padding: EdgeInsets.all(16.w),
         children: [
-          // 状态概览卡片
+          // 状态概览卡片（始终显示）
           _buildStatusCard(),
           SizedBox(height: 12.h),
 
-          // 优惠类型卡片
-          _buildBenefitTypesCard(),
-          SizedBox(height: 12.h),
-
-          // 折扣卡片
-          if (_benefitData!['benefit_types']?.contains('discount') == true) ...[
-            _buildDiscountCard(),
+          // 以下内容仅在开启状态时显示
+          if (isEnabled) ...[
+            // 优惠类型卡片
+            _buildBenefitTypesCard(),
             SizedBox(height: 12.h),
-          ],
 
-          // 满减卡片
-          if (_benefitData!['benefit_types']?.contains('full_reduction') ==
-              true) ...[
-            _buildFullReductionCard(),
-            SizedBox(height: 12.h),
-          ],
+            // 折扣卡片
+            if (_benefitData!['benefit_types']?.contains('discount') ==
+                true) ...[
+              _buildDiscountCard(),
+              SizedBox(height: 12.h),
+            ],
 
-          // 自选赠送卡片
-          if (_benefitData!['benefit_types']?.contains('free_gift') ==
-              true) ...[
-            _buildFreeGiftCard(),
-            SizedBox(height: 12.h),
+            // 满减卡片
+            if (_benefitData!['benefit_types']?.contains('full_reduction') ==
+                true) ...[
+              _buildFullReductionCard(),
+              SizedBox(height: 12.h),
+            ],
+
+            // 自选赠送卡片
+            if (_benefitData!['benefit_types']?.contains('free_gift') ==
+                true) ...[
+              _buildFreeGiftCard(),
+              SizedBox(height: 12.h),
+            ],
           ],
 
           SizedBox(height: 60.h), // 底部按钮空间

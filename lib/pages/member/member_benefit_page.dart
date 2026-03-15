@@ -364,19 +364,9 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
   Widget _buildBottomActionButton() {
     final canEdit = PermissionHelper.canEditMemberBenefit();
 
-    // 根据会员优惠状态和编辑状态显示不同的按钮文字和操作
-    String buttonText;
-    VoidCallback buttonAction;
-
-    if (!_isMemberEnabled) {
-      // 未开启会员优惠
-      buttonText = '开启会员优惠';
-      buttonAction = _enableMemberBenefit;
-    } else {
-      // 编辑模式下直接保存
-      buttonText = '保存设置';
-      buttonAction = _saveMemberBenefitSettings;
-    }
+    // 无论开启还是关闭，都显示保存设置按钮，以便保存状态到后端
+    String buttonText = '保存设置';
+    VoidCallback buttonAction = _saveMemberBenefitSettings;
 
     return Container(
       width: double.infinity,
@@ -453,13 +443,6 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
         ),
       ),
     );
-  }
-
-  /// 开启会员优惠
-  void _enableMemberBenefit() {
-    setState(() {
-      _isMemberEnabled = true;
-    });
   }
 
   /// 从配置中加载礼品规则
@@ -1127,10 +1110,12 @@ class _MemberBenefitPageState extends State<MemberBenefitPage> {
                 ),
                 SizedBox(height: 4.h),
                 Text(
-                  _isMemberEnabled ? '已开启会员优惠功能' : '关闭中，会员无法享受优惠',
+                  _isMemberEnabled ? '已开启会员优惠功能' : '已关闭会员优惠，点击保存生效',
                   style: TextStyle(
                     fontSize: 13.sp,
-                    color: Colors.grey[600],
+                    color: _isMemberEnabled
+                        ? Colors.grey[600]
+                        : Colors.orange[700],
                   ),
                 ),
               ],

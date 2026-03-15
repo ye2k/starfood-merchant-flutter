@@ -5,6 +5,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 import '../../utils/permission_helper.dart';
 import '../../services/member_service.dart';
 import '../../services/role_service.dart';
+import '../../services/department_service.dart';
 
 /// 成员管理页面
 /// 根据用户角色显示不同的管理功能
@@ -52,7 +53,14 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                     'role_display': member['role_display'] ?? '员工',
                     'avatar': member['avatar'],
                     'created_at': member['assigned_at'] ?? '',
-                    'level': member['level'] ?? 3, // 添加level字段
+                    'level': member['level'] ?? 3,
+                    'is_active': member['is_active'] ?? true,
+                    'department_name': member['department_name'],
+                    'department_id': member['department_id'],
+                    'manageable_departments':
+                        member['manageable_departments'] ?? [],
+                    'manageable_department_ids':
+                        member['manageable_department_ids'] ?? [],
                   })
               .toList();
         });
@@ -224,7 +232,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
-        title: const Text('成员管理'),
+        title: const Text('成员管理1'),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
         elevation: 0,
@@ -256,6 +264,15 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     );
   }
 
+  /// 打开部门管理页面
+  void _openDepartmentManagement() {
+    if (!PermissionHelper.isOwner()) {
+      Fluttertoast.showToast(msg: '只有店长可以访问部门管理');
+      return;
+    }
+    Get.toNamed('/department-management');
+  }
+
   /// 构建顶部管理按钮区域
   Widget _buildTopButtons() {
     final capabilities = PermissionHelper.getMemberManagementCapabilities();
@@ -267,17 +284,64 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
 
     return Container(
       margin: EdgeInsets.all(16.w),
-      child: Row(
+      child: Column(
         children: [
-          // 身份管理按钮（只有level 1店长才显示）
-          if (PermissionHelper.getUserLevel() == 1)
-            Expanded(
+          // 第一行按钮
+          Row(
+            children: [
+              // 身份管理按钮（只有level 1店长才显示）
+              if (PermissionHelper.getUserLevel() == 1)
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _openRoleManagement,
+                    icon: const Icon(Icons.admin_panel_settings, size: 18),
+                    label: const Text('身份管理'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFF6B35),
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                      elevation: 0,
+                    ),
+                  ),
+                ),
+
+              SizedBox(width: 12.w),
+
+              // 权限设置按钮（仅店长可见）
+              if (PermissionHelper.isOwner())
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: _openPermissionSettings,
+                    icon: const Icon(Icons.settings_outlined, size: 18),
+                    label: const Text('权限设置'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blue,
+                      foregroundColor: Colors.white,
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                      elevation: 0,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+
+          // 第二行按钮 - 部门管理（仅店长可见）
+          if (PermissionHelper.isOwner()) ...[
+            SizedBox(height: 12.h),
+            SizedBox(
+              width: double.infinity,
               child: ElevatedButton.icon(
-                onPressed: _openRoleManagement,
-                icon: const Icon(Icons.admin_panel_settings, size: 18),
-                label: const Text('身份管理'),
+                onPressed: _openDepartmentManagement,
+                icon: const Icon(Icons.group_work_outlined, size: 18),
+                label: const Text('部门管理'),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF6B35),
+                  backgroundColor: Colors.green,
                   foregroundColor: Colors.white,
                   padding: EdgeInsets.symmetric(vertical: 14.h),
                   shape: RoundedRectangleBorder(
@@ -287,27 +351,7 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
                 ),
               ),
             ),
-
-          SizedBox(width: 12.w),
-
-          // 权限设置按钮（仅店长可见）
-          if (PermissionHelper.isOwner())
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: _openPermissionSettings,
-                icon: const Icon(Icons.settings_outlined, size: 18),
-                label: const Text('权限设置'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(vertical: 14.h),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                  elevation: 0,
-                ),
-              ),
-            ),
+          ],
         ],
       ),
     );
@@ -420,92 +464,308 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
   /// 构建成员项
   Widget _buildMemberItem(Map<String, dynamic> member) {
     final memberRole = member['role'] as String? ?? 'staff';
+    final isActive = member['is_active'] as bool? ?? true;
 
-    return Container(
-      margin: EdgeInsets.only(bottom: 12.h),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: ListTile(
-        contentPadding: EdgeInsets.all(16.w),
-        leading: CircleAvatar(
-          backgroundColor: _getRoleColor(memberRole),
-          child: Text(
-            member['name']?.substring(0, 1) ?? '?',
-            style: const TextStyle(color: Colors.white),
-          ),
-        ),
-        title: Text(
-          member['name'] ?? '未知',
-          style: TextStyle(
-            fontSize: 16.sp,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(height: 4.h),
-            Text(member['phone'] ?? ''),
-            SizedBox(height: 6.h),
-            Row(
-              children: [
-                // 角色名称
-                Text(
-                  member['role_display'] ?? '',
-                  style: TextStyle(
-                    color: _getRoleColor(memberRole),
-                    fontWeight: FontWeight.w500,
-                    fontSize: 13.sp,
-                  ),
-                ),
-                SizedBox(width: 8.w),
-                // 管理层/员工标签（店长不显示标签）
-                if (_shouldShowLabel(memberRole))
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 6.w,
-                      vertical: 2.h,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _isManagerRole(memberRole)
-                          ? Colors.purple.withOpacity(0.1)
-                          : Colors.blue.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8.r),
-                    ),
-                    child: Text(
-                      _isManagerRole(memberRole) ? '管理层' : '员工',
-                      style: TextStyle(
-                        fontSize: 10.sp,
-                        color: _isManagerRole(memberRole)
-                            ? Colors.purple[600]
-                            : Colors.blue[600],
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-              ],
+    return Opacity(
+      opacity: isActive ? 1.0 : 0.6,
+      child: Container(
+        margin: EdgeInsets.only(bottom: 12.h),
+        decoration: BoxDecoration(
+          color: isActive ? Colors.white : Colors.grey[100],
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.grey.withOpacity(0.1),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
           ],
         ),
-        trailing: IconButton(
-          onPressed: () => _showMemberActionSheet(member),
-          icon: Icon(
-            Icons.more_horiz,
-            color: Colors.grey[600],
-            size: 20.sp,
+        child: ListTile(
+          contentPadding: EdgeInsets.all(16.w),
+          leading: Stack(
+            children: [
+              CircleAvatar(
+                backgroundColor:
+                    isActive ? _getRoleColor(memberRole) : Colors.grey,
+                child: Text(
+                  member['name']?.substring(0, 1) ?? '?',
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+              if (!isActive)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: EdgeInsets.all(2.r),
+                    decoration: BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    child: Icon(Icons.block, color: Colors.white, size: 10.sp),
+                  ),
+                ),
+            ],
+          ),
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  member['name'] ?? '未知',
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w500,
+                    color: isActive ? Colors.black87 : Colors.grey[600],
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (!isActive) ...[
+                SizedBox(width: 6.w),
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(4.r),
+                  ),
+                  child: Text(
+                    '已停用',
+                    style: TextStyle(
+                      fontSize: 10.sp,
+                      color: Colors.red,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: 4.h),
+              Text(member['phone'] ?? ''),
+              SizedBox(height: 6.h),
+              Wrap(
+                spacing: 6.w,
+                runSpacing: 4.h,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  // 角色名称
+                  Text(
+                    member['role_display'] ?? '',
+                    style: TextStyle(
+                      color: _getRoleColor(memberRole),
+                      fontWeight: FontWeight.w500,
+                      fontSize: 13.sp,
+                    ),
+                  ),
+                  // 管理层/员工标签（店长不显示标签）
+                  if (_shouldShowLabel(memberRole))
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 6.w,
+                        vertical: 2.h,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _isManagerRole(memberRole)
+                            ? Colors.purple.withOpacity(0.1)
+                            : Colors.blue.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      child: Text(
+                        _isManagerRole(memberRole) ? '管理层' : '员工',
+                        style: TextStyle(
+                          fontSize: 10.sp,
+                          color: _isManagerRole(memberRole)
+                              ? Colors.purple[600]
+                              : Colors.blue[600],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  // 部门标签（内联显示）
+                  ..._buildInlineDepartmentTags(member),
+                ],
+              ),
+            ],
+          ),
+          trailing: IconButton(
+            onPressed: () => _showMemberActionSheet(member),
+            icon: Icon(
+              Icons.more_horiz,
+              color: Colors.grey[600],
+              size: 20.sp,
+            ),
           ),
         ),
       ),
     );
+  }
+
+  /// 构建部门标签
+  Widget _buildDepartmentTags(Map<String, dynamic> member) {
+    final level = member['level'] as int? ?? 3;
+    final memberRole = member['role'] as String? ?? 'staff';
+
+    // 店长不显示部门标签
+    if (memberRole == 'owner' || memberRole == 'own' || level == 1) {
+      return const SizedBox.shrink();
+    }
+
+    List<Widget> tags = [];
+
+    if (level == 2) {
+      // 管理员：显示可管理部门
+      final manageableDepts =
+          member['manageable_departments'] as List<dynamic>? ?? [];
+      if (manageableDepts.isNotEmpty) {
+        tags.add(
+          Text(
+            '管理: ',
+            style: TextStyle(fontSize: 11.sp, color: Colors.grey[600]),
+          ),
+        );
+        for (var dept in manageableDepts) {
+          tags.add(
+            Container(
+              margin: EdgeInsets.only(right: 4.w),
+              padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+              decoration: BoxDecoration(
+                color: Colors.green.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(4.r),
+                border: Border.all(
+                    color: Colors.green.withOpacity(0.3), width: 0.5),
+              ),
+              child: Text(
+                dept['name'] ?? '',
+                style: TextStyle(
+                  fontSize: 10.sp,
+                  color: Colors.green[700],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          );
+        }
+      }
+    } else {
+      // 员工：显示归属部门
+      final deptName = member['department_name'] as String?;
+      if (deptName != null && deptName.isNotEmpty) {
+        tags.add(
+          Text(
+            '部门: ',
+            style: TextStyle(fontSize: 11.sp, color: Colors.grey[600]),
+          ),
+        );
+        tags.add(
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+            decoration: BoxDecoration(
+              color: Colors.orange.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(4.r),
+              border:
+                  Border.all(color: Colors.orange.withOpacity(0.3), width: 0.5),
+            ),
+            child: Text(
+              deptName,
+              style: TextStyle(
+                fontSize: 10.sp,
+                color: Colors.orange[700],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
+    if (tags.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(top: 6.h),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: tags,
+      ),
+    );
+  }
+
+  /// 构建内联部门标签（返回列表用于展开到Wrap中）
+  List<Widget> _buildInlineDepartmentTags(Map<String, dynamic> member) {
+    final level = member['level'] as int? ?? 3;
+    final memberRole = member['role'] as String? ?? 'staff';
+    final memberName = member['name'] ?? 'unknown';
+
+    print('🏷️ [部门标签] 成员: $memberName, level: $level, role: $memberRole');
+    print(
+        '🏷️ [部门标签] manageable_departments: ${member['manageable_departments']}');
+    print('🏷️ [部门标签] department_name: ${member['department_name']}');
+
+    // 店长不显示部门标签
+    if (memberRole == 'owner' || memberRole == 'own' || level == 1) {
+      print('🏷️ [部门标签] 店长不显示标签');
+      return [];
+    }
+
+    List<Widget> tags = [];
+
+    if (level == 2) {
+      // 管理员：显示可管理部门
+      final manageableDepts =
+          member['manageable_departments'] as List<dynamic>? ?? [];
+      print('🏷️ [部门标签] 管理员可管理部门数量: ${manageableDepts.length}');
+      for (var dept in manageableDepts) {
+        tags.add(
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+            decoration: BoxDecoration(
+              color: Colors.green.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(8.r),
+            ),
+            child: Text(
+              dept['name'] ?? '',
+              style: TextStyle(
+                fontSize: 10.sp,
+                color: Colors.green[700],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        );
+      }
+    } else {
+      // 员工：显示归属部门
+      final deptName = member['department_name'] as String?;
+      print('🏷️ [部门标签] 员工归属部门: $deptName');
+      if (deptName != null && deptName.isNotEmpty) {
+        tags.add(
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+            decoration: BoxDecoration(
+              color: Colors.orange.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(8.r),
+            ),
+            child: Text(
+              deptName,
+              style: TextStyle(
+                fontSize: 10.sp,
+                color: Colors.orange[700],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
+    print('🏷️ [部门标签] 生成标签数量: ${tags.length}');
+    return tags;
   }
 
   /// 检查是否可以管理指定成员
@@ -537,6 +797,619 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     return currentUserLevel < targetLevel;
   }
 
+  /// 获取成员的角色级别
+  int _getMemberLevel(Map<String, dynamic> member) {
+    // 优先使用返回的level字段
+    if (member['level'] != null) {
+      return member['level'] as int;
+    }
+    // 否则从角色列表中查找
+    try {
+      final roleData = _availableRoles.firstWhere(
+        (role) => role['value'] == (member['role'] ?? 'staff'),
+      );
+      return roleData['level'] as int? ?? 3;
+    } catch (e) {
+      return 3; // 默认员工级别
+    }
+  }
+
+  /// 显示部门设置对话框
+  void _showDepartmentSettingsDialog(Map<String, dynamic> member) async {
+    final memberLevel = _getMemberLevel(member);
+    final isManager = memberLevel == 2; // 管理员
+
+    // 获取部门列表
+    final response = await DepartmentService.getDepartments();
+    if (response['success'] != true) {
+      Fluttertoast.showToast(msg: response['message'] ?? '获取部门列表失败');
+      return;
+    }
+
+    final departmentsData = response['data']?['departments'] as List<dynamic>?;
+    if (departmentsData == null || departmentsData.isEmpty) {
+      Fluttertoast.showToast(msg: '暂无部门，请先在部门管理中创建部门');
+      return;
+    }
+
+    final departments =
+        departmentsData.map((e) => e as Map<String, dynamic>).toList();
+
+    if (isManager) {
+      // 管理员：多选可管理的部门
+      _showManageableDepartmentsDialog(member, departments);
+    } else {
+      // 员工：单选归属部门
+      _showBelongDepartmentDialog(member, departments);
+    }
+  }
+
+  /// 显示管理员可管理部门设置对话框（多选）
+  void _showManageableDepartmentsDialog(
+    Map<String, dynamic> member,
+    List<Map<String, dynamic>> departments,
+  ) {
+    // 获取当前已选的可管理部门ID列表
+    List<int> selectedDeptIds = [];
+    if (member['manageable_department_ids'] != null) {
+      selectedDeptIds = List<int>.from(member['manageable_department_ids']);
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.7,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 顶部拖动条
+                  Container(
+                    margin: EdgeInsets.only(top: 12.h, bottom: 8.h),
+                    width: 40.w,
+                    height: 4.h,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2.r),
+                    ),
+                  ),
+                  // 标题区域
+                  Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(10.r),
+                          decoration: BoxDecoration(
+                            color: Colors.green.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: Icon(Icons.admin_panel_settings_rounded,
+                              color: Colors.green[700], size: 24.sp),
+                        ),
+                        SizedBox(width: 12.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '管理部门设置1',
+                                style: TextStyle(
+                                    fontSize: 18.sp,
+                                    fontWeight: FontWeight.w700),
+                              ),
+                              SizedBox(height: 2.h),
+                              Text(
+                                '为 ${member['name']} 分配可管理的部门',
+                                style: TextStyle(
+                                    fontSize: 13.sp, color: Colors.grey[600]),
+                              ),
+                            ],
+                          ),
+                        ),
+                        // 已选数量
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 10.w, vertical: 4.h),
+                          decoration: BoxDecoration(
+                            color: Colors.green.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: Text(
+                            '已选 ${selectedDeptIds.length}',
+                            style: TextStyle(
+                                fontSize: 12.sp,
+                                color: Colors.green[700],
+                                fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: Colors.grey[200]),
+                  // 部门列表
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.symmetric(vertical: 8.h),
+                      itemCount: departments.length,
+                      separatorBuilder: (_, __) => Divider(
+                          height: 1, indent: 56.w, color: Colors.grey[100]),
+                      itemBuilder: (context, index) {
+                        final dept = departments[index];
+                        final deptId = dept['id'] as int;
+                        final isSelected = selectedDeptIds.contains(deptId);
+
+                        return InkWell(
+                          onTap: () {
+                            setDialogState(() {
+                              if (isSelected) {
+                                selectedDeptIds.remove(deptId);
+                              } else {
+                                selectedDeptIds.add(deptId);
+                              }
+                            });
+                          },
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 20.w, vertical: 14.h),
+                            color: isSelected
+                                ? Colors.green.withOpacity(0.05)
+                                : null,
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 36.w,
+                                  height: 36.h,
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? Colors.green.withOpacity(0.15)
+                                        : Colors.grey[100],
+                                    borderRadius: BorderRadius.circular(10.r),
+                                  ),
+                                  child: Icon(
+                                    Icons.business_rounded,
+                                    color: isSelected
+                                        ? Colors.green[700]
+                                        : Colors.grey[500],
+                                    size: 18.sp,
+                                  ),
+                                ),
+                                SizedBox(width: 12.w),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        dept['name'] ?? '',
+                                        style: TextStyle(
+                                          fontSize: 15.sp,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: Colors.black87,
+                                        ),
+                                      ),
+                                      SizedBox(height: 2.h),
+                                      Text(
+                                        '${dept['member_count'] ?? 0} 名成员',
+                                        style: TextStyle(
+                                            fontSize: 12.sp,
+                                            color: Colors.grey[500]),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                // 复选框
+                                Container(
+                                  width: 24.w,
+                                  height: 24.h,
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? Colors.green
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(6.r),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? Colors.green
+                                          : Colors.grey[400]!,
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: isSelected
+                                      ? Icon(Icons.check,
+                                          color: Colors.white, size: 16.sp)
+                                      : null,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  // 底部按钮
+                  Container(
+                    padding: EdgeInsets.all(16.w),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, -2),
+                        ),
+                      ],
+                    ),
+                    child: SafeArea(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.pop(context),
+                              style: OutlinedButton.styleFrom(
+                                padding: EdgeInsets.symmetric(vertical: 14.h),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12.r),
+                                ),
+                                side: BorderSide(color: Colors.grey[300]!),
+                              ),
+                              child: Text('取消',
+                                  style: TextStyle(
+                                      color: Colors.grey[600],
+                                      fontSize: 15.sp)),
+                            ),
+                          ),
+                          SizedBox(width: 12.w),
+                          Expanded(
+                            flex: 2,
+                            child: ElevatedButton(
+                              onPressed: () async {
+                                Navigator.pop(context);
+                                await _updateManageableDepartments(
+                                    member, selectedDeptIds);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.green,
+                                padding: EdgeInsets.symmetric(vertical: 14.h),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12.r),
+                                ),
+                              ),
+                              child: Text('确认设置',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15.sp,
+                                      fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 显示员工归属部门设置对话框（单选）
+  void _showBelongDepartmentDialog(
+    Map<String, dynamic> member,
+    List<Map<String, dynamic>> departments,
+  ) {
+    int? currentDeptId = member['department_id'] as int?;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Container(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.6,
+              ),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 顶部拖动条
+                  Container(
+                    margin: EdgeInsets.only(top: 12.h, bottom: 8.h),
+                    width: 40.w,
+                    height: 4.h,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2.r),
+                    ),
+                  ),
+                  // 标题
+                  Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 20.w, vertical: 12.h),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: EdgeInsets.all(10.r),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: Icon(Icons.apartment_rounded,
+                              color: Colors.orange[700], size: 24.sp),
+                        ),
+                        SizedBox(width: 12.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '归属部门设置',
+                                style: TextStyle(
+                                    fontSize: 18.sp,
+                                    fontWeight: FontWeight.w700),
+                              ),
+                              SizedBox(height: 2.h),
+                              Text(
+                                '为 ${member['name']} 设置所属部门',
+                                style: TextStyle(
+                                    fontSize: 13.sp, color: Colors.grey[600]),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: Colors.grey[200]),
+                  // 部门列表
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      padding: EdgeInsets.symmetric(vertical: 8.h),
+                      itemCount: departments.length + 1,
+                      separatorBuilder: (_, __) => Divider(
+                          height: 1, indent: 56.w, color: Colors.grey[100]),
+                      itemBuilder: (context, index) {
+                        final isNoDept = index == 0;
+                        final dept = isNoDept ? null : departments[index - 1];
+                        final deptId = isNoDept ? null : dept!['id'] as int;
+                        final isSelected = currentDeptId == deptId;
+
+                        return InkWell(
+                          onTap: () {
+                            setDialogState(() => currentDeptId = deptId);
+                          },
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 20.w, vertical: 14.h),
+                            color: isSelected
+                                ? Colors.orange.withOpacity(0.05)
+                                : null,
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 36.w,
+                                  height: 36.h,
+                                  decoration: BoxDecoration(
+                                    color: isNoDept
+                                        ? Colors.grey[200]
+                                        : Colors.orange.withOpacity(0.15),
+                                    borderRadius: BorderRadius.circular(10.r),
+                                  ),
+                                  child: Icon(
+                                    isNoDept
+                                        ? Icons.block
+                                        : Icons.business_rounded,
+                                    color: isNoDept
+                                        ? Colors.grey[500]
+                                        : Colors.orange[700],
+                                    size: 18.sp,
+                                  ),
+                                ),
+                                SizedBox(width: 12.w),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        isNoDept
+                                            ? '暂不设置部门'
+                                            : (dept!['name'] ?? ''),
+                                        style: TextStyle(
+                                          fontSize: 15.sp,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: isNoDept
+                                              ? Colors.grey[600]
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                      if (!isNoDept) ...[
+                                        SizedBox(height: 2.h),
+                                        Text(
+                                          '${dept!['member_count'] ?? 0} 名成员',
+                                          style: TextStyle(
+                                              fontSize: 12.sp,
+                                              color: Colors.grey[500]),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                if (isSelected)
+                                  Container(
+                                    padding: EdgeInsets.all(4.r),
+                                    decoration: BoxDecoration(
+                                      color: Colors.orange,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(Icons.check,
+                                        color: Colors.white, size: 14.sp),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  // 底部按钮
+                  Container(
+                    padding: EdgeInsets.all(16.w),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.05),
+                          blurRadius: 10,
+                          offset: const Offset(0, -2),
+                        ),
+                      ],
+                    ),
+                    child: SafeArea(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.pop(context),
+                              style: OutlinedButton.styleFrom(
+                                padding: EdgeInsets.symmetric(vertical: 14.h),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12.r),
+                                ),
+                                side: BorderSide(color: Colors.grey[300]!),
+                              ),
+                              child: Text('取消',
+                                  style: TextStyle(
+                                      color: Colors.grey[600],
+                                      fontSize: 15.sp)),
+                            ),
+                          ),
+                          SizedBox(width: 12.w),
+                          Expanded(
+                            flex: 2,
+                            child: ElevatedButton(
+                              onPressed: () async {
+                                Navigator.pop(context);
+                                await _updateMemberDepartment(
+                                    member, currentDeptId);
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.orange,
+                                padding: EdgeInsets.symmetric(vertical: 14.h),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12.r),
+                                ),
+                              ),
+                              child: Text('确认设置',
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15.sp,
+                                      fontWeight: FontWeight.w600)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 更新管理员可管理的部门
+  Future<void> _updateManageableDepartments(
+    Map<String, dynamic> member,
+    List<int> departmentIds,
+  ) async {
+    final memberId = member['id'] as int?;
+    if (memberId == null) {
+      Fluttertoast.showToast(msg: '成员ID无效');
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await MemberService.updateMemberDepartment(
+        memberId: memberId,
+        departmentIds: departmentIds,
+      );
+
+      if (result['success'] == true) {
+        Fluttertoast.showToast(msg: '可管理部门设置成功');
+        _loadMembers(); // 刷新列表
+      } else {
+        Fluttertoast.showToast(msg: result['message'] ?? '设置失败');
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: '网络错误: $e');
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  /// 更新员工归属部门
+  Future<void> _updateMemberDepartment(
+    Map<String, dynamic> member,
+    int? departmentId,
+  ) async {
+    final memberId = member['id'] as int?;
+    if (memberId == null) {
+      Fluttertoast.showToast(msg: '成员ID无效');
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final result = await MemberService.updateMemberDepartment(
+        memberId: memberId,
+        departmentId: departmentId,
+      );
+
+      if (result['success'] == true) {
+        Fluttertoast.showToast(msg: '归属部门设置成功');
+        _loadMembers(); // 刷新列表
+      } else {
+        Fluttertoast.showToast(msg: result['message'] ?? '设置失败');
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: '网络错误: $e');
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
   /// 显示成员操作底部弹窗
   void _showMemberActionSheet(Map<String, dynamic> member) {
     final memberRole = member['role'] as String? ?? 'staff';
@@ -550,11 +1423,13 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
       ),
       builder: (BuildContext context) {
         return Container(
+          height: MediaQuery.of(context).size.height * 0.8,
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
@@ -567,189 +1442,234 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
             ],
           ),
           child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 顶部拖动条
-                Container(
-                  margin: EdgeInsets.only(top: 16.h, bottom: 8.h),
-                  width: 48.w,
-                  height: 4.h,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    borderRadius: BorderRadius.circular(2.r),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 顶部拖动条
+                  Container(
+                    margin: EdgeInsets.only(top: 16.h, bottom: 8.h),
+                    width: 48.w,
+                    height: 4.h,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[300],
+                      borderRadius: BorderRadius.circular(2.r),
+                    ),
                   ),
-                ),
 
-                // 成员信息头部
-                Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: _getRoleColor(memberRole),
-                        radius: 24.r,
+                  // 成员信息头部
+                  Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: _getRoleColor(memberRole),
+                          radius: 24.r,
+                          child: Text(
+                            (member['name'] as String?)?.substring(0, 1) ?? '?',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18.sp,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 16.w),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                member['name'] ?? '未知',
+                                style: TextStyle(
+                                  fontSize: 18.sp,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                              SizedBox(height: 4.h),
+                              Text(
+                                member['role_display'] ?? '',
+                                style: TextStyle(
+                                  fontSize: 14.sp,
+                                  color: _getRoleColor(memberRole),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 分隔线
+                  Container(
+                    height: 1,
+                    color: Colors.grey[100],
+                    margin: EdgeInsets.symmetric(horizontal: 24.w),
+                  ),
+
+                  SizedBox(height: 8.h),
+
+                  if (isOwner) ...[
+                    // 店长选项
+                    _buildModernActionItem(
+                      icon: Icons.lock_rounded,
+                      iconColor: Colors.amber[600]!,
+                      iconBgColor: Colors.amber[50]!,
+                      title: '店长身份',
+                      subtitle: '不可修改',
+                      onTap: null,
+                      isDisabled: true,
+                    ),
+                    _buildModernActionItem(
+                      icon: Icons.visibility_outlined,
+                      iconColor: Colors.blue[600]!,
+                      iconBgColor: Colors.blue[50]!,
+                      title: '查看成员信息',
+                      subtitle: '查看详细信息',
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showMemberInfoDialog(member, isReadOnly: true);
+                      },
+                    ),
+                  ] else ...[
+                    // 编辑选项 - 根据权限显示
+                    if (canManage || isCurrentUser)
+                      _buildModernActionItem(
+                        icon: Icons.edit_outlined,
+                        iconColor: const Color(0xFFFF6B35),
+                        iconBgColor: const Color(0xFFFF6B35).withOpacity(0.1),
+                        title: isCurrentUser ? '编辑我的信息' : '编辑成员',
+                        subtitle: isCurrentUser ? '修改我的姓名' : '修改身份、姓名、手机号',
+                        onTap: () {
+                          Navigator.pop(context);
+                          _showEditMemberDialog(member,
+                              isCurrentUser: isCurrentUser);
+                        },
+                      )
+                    else
+                      _buildModernActionItem(
+                        icon: Icons.block,
+                        iconColor: Colors.grey[400]!,
+                        iconBgColor: Colors.grey[100]!,
+                        title: '无法编辑该成员',
+                        subtitle: '没有编辑同级成员的权限',
+                        onTap: null,
+                        isDisabled: true,
+                      ),
+
+                    // 部门设置选项 - 仅店长可操作
+                    if (canManage && PermissionHelper.isOwner()) ...[
+                      _buildModernActionItem(
+                        icon: Icons.group_work_outlined,
+                        iconColor: Colors.green[600]!,
+                        iconBgColor: Colors.green[50]!,
+                        title:
+                            _getMemberLevel(member) == 2 ? '管理部门设置2' : '归属部门设置',
+                        subtitle: _getMemberLevel(member) == 2
+                            ? '设置该管理员可管理的部门'
+                            : '设置该员工所属的部门',
+                        onTap: () {
+                          Navigator.pop(context);
+                          _showDepartmentSettingsDialog(member);
+                        },
+                      ),
+                    ],
+
+                    // 停用/启用选项 - 管理员和店长都可以操作（对下级）
+                    if (!isCurrentUser && canManage) ...[
+                      _buildModernActionItem(
+                        icon: (member['is_active'] == true)
+                            ? Icons.pause_circle_outline
+                            : Icons.play_circle_outline,
+                        iconColor: (member['is_active'] == true)
+                            ? Colors.orange[600]!
+                            : Colors.green[600]!,
+                        iconBgColor: (member['is_active'] == true)
+                            ? Colors.orange[50]!
+                            : Colors.green[50]!,
+                        title: (member['is_active'] == true) ? '停用成员' : '启用成员',
+                        subtitle: (member['is_active'] == true)
+                            ? '暂停该成员的访问权限'
+                            : '恢复该成员的访问权限',
+                        onTap: () {
+                          Navigator.pop(context);
+                          _showToggleStatusConfirm(member);
+                        },
+                      ),
+                    ],
+
+                    // 移除选项 - 仅店长可以移除
+                    if (!isCurrentUser &&
+                        canManage &&
+                        PermissionHelper.isOwner())
+                      _buildModernActionItem(
+                        icon: Icons.delete_outline,
+                        iconColor: Colors.red[600]!,
+                        iconBgColor: Colors.red[50]!,
+                        title: '移除成员',
+                        subtitle: '永久从店铺中移除该成员',
+                        onTap: () {
+                          Navigator.pop(context);
+                          _showRemoveMemberConfirm(member);
+                        },
+                      )
+                    else if (isCurrentUser)
+                      _buildModernActionItem(
+                        icon: Icons.block,
+                        iconColor: Colors.grey[400]!,
+                        iconBgColor: Colors.grey[100]!,
+                        title: '无法操作自己',
+                        subtitle: '不能停用或删除自己的账号',
+                        onTap: null,
+                        isDisabled: true,
+                      )
+                    else if (!canManage)
+                      _buildModernActionItem(
+                        icon: Icons.block,
+                        iconColor: Colors.grey[400]!,
+                        iconBgColor: Colors.grey[100]!,
+                        title: '无法操作该成员',
+                        subtitle: '没有操作同级成员的权限',
+                        onTap: null,
+                        isDisabled: true,
+                      ),
+                  ],
+
+                  SizedBox(height: 16.h),
+
+                  // 取消按钮
+                  Padding(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
+                    child: Container(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 16.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16.r),
+                          ),
+                          side: BorderSide(color: Colors.grey[300]!),
+                        ),
                         child: Text(
-                          (member['name'] as String?)?.substring(0, 1) ?? '?',
+                          '取消',
                           style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18.sp,
+                            fontSize: 16.sp,
                             fontWeight: FontWeight.w600,
+                            color: Colors.grey[600],
                           ),
                         ),
                       ),
-                      SizedBox(width: 16.w),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              member['name'] ?? '未知',
-                              style: TextStyle(
-                                fontSize: 18.sp,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.black87,
-                              ),
-                            ),
-                            SizedBox(height: 4.h),
-                            Text(
-                              member['role_display'] ?? '',
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                color: _getRoleColor(memberRole),
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // 分隔线
-                Container(
-                  height: 1,
-                  color: Colors.grey[100],
-                  margin: EdgeInsets.symmetric(horizontal: 24.w),
-                ),
-
-                SizedBox(height: 8.h),
-
-                if (isOwner) ...[
-                  // 店长选项
-                  _buildModernActionItem(
-                    icon: Icons.lock_rounded,
-                    iconColor: Colors.amber[600]!,
-                    iconBgColor: Colors.amber[50]!,
-                    title: '店长身份',
-                    subtitle: '不可修改',
-                    onTap: null,
-                    isDisabled: true,
-                  ),
-                  _buildModernActionItem(
-                    icon: Icons.visibility_outlined,
-                    iconColor: Colors.blue[600]!,
-                    iconBgColor: Colors.blue[50]!,
-                    title: '查看成员信息',
-                    subtitle: '查看详细信息',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _showMemberInfoDialog(member, isReadOnly: true);
-                    },
-                  ),
-                ] else ...[
-                  // 编辑选项 - 根据权限显示
-                  if (canManage || isCurrentUser)
-                    _buildModernActionItem(
-                      icon: Icons.edit_outlined,
-                      iconColor: const Color(0xFFFF6B35),
-                      iconBgColor: const Color(0xFFFF6B35).withOpacity(0.1),
-                      title: isCurrentUser ? '编辑我的信息' : '编辑成员',
-                      subtitle: isCurrentUser ? '修改我的姓名' : '修改身份、姓名、手机号',
-                      onTap: () {
-                        Navigator.pop(context);
-                        _showEditMemberDialog(member,
-                            isCurrentUser: isCurrentUser);
-                      },
-                    )
-                  else
-                    _buildModernActionItem(
-                      icon: Icons.block,
-                      iconColor: Colors.grey[400]!,
-                      iconBgColor: Colors.grey[100]!,
-                      title: '无法编辑该成员',
-                      subtitle: '没有编辑同级成员的权限',
-                      onTap: null,
-                      isDisabled: true,
                     ),
-
-                  // 删除选项 - 根据权限显示
-                  if (!isCurrentUser && canManage)
-                    _buildModernActionItem(
-                      icon: Icons.remove_circle_outline,
-                      iconColor: Colors.red[600]!,
-                      iconBgColor: Colors.red[50]!,
-                      title: '移除成员',
-                      subtitle: '从店铺中移除该成员',
-                      onTap: () {
-                        Navigator.pop(context);
-                        _showRemoveMemberConfirm(member);
-                      },
-                    )
-                  else if (isCurrentUser)
-                    _buildModernActionItem(
-                      icon: Icons.block,
-                      iconColor: Colors.grey[400]!,
-                      iconBgColor: Colors.grey[100]!,
-                      title: '无法删除自己',
-                      subtitle: '不能删除自己的账号',
-                      onTap: null,
-                      isDisabled: true,
-                    )
-                  else
-                    _buildModernActionItem(
-                      icon: Icons.block,
-                      iconColor: Colors.grey[400]!,
-                      iconBgColor: Colors.grey[100]!,
-                      title: '无法删除该成员',
-                      subtitle: '没有删除同级成员的权限',
-                      onTap: null,
-                      isDisabled: true,
-                    ),
+                  ),
+                  SizedBox(height: 8.h),
                 ],
-
-                SizedBox(height: 16.h),
-
-                // 取消按钮
-                Padding(
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 24.w, vertical: 16.h),
-                  child: Container(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.symmetric(vertical: 16.h),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16.r),
-                        ),
-                        side: BorderSide(color: Colors.grey[300]!),
-                      ),
-                      child: Text(
-                        '取消',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey[600],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(height: 8.h),
-              ],
+              ),
             ),
           ),
         );
@@ -1839,6 +2759,150 @@ class _MemberManagementPageState extends State<MemberManagementPage> {
       nameController.dispose();
       phoneController.dispose();
     });
+  }
+
+  /// 显示停用/启用成员确认弹窗
+  void _showToggleStatusConfirm(Map<String, dynamic> member) {
+    final isActive = member['is_active'] as bool? ?? true;
+    final actionText = isActive ? '停用' : '启用';
+    final iconColor = isActive ? Colors.orange : Colors.green;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24.r),
+          ),
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          child: Container(
+            padding: EdgeInsets.all(24.w),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24.r),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 20,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72.w,
+                  height: 72.w,
+                  decoration: BoxDecoration(
+                    color: iconColor.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    isActive
+                        ? Icons.pause_circle_outline
+                        : Icons.play_circle_outline,
+                    color: iconColor,
+                    size: 36.sp,
+                  ),
+                ),
+                SizedBox(height: 24.h),
+                Text(
+                  '确认$actionText成员？',
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black87,
+                  ),
+                ),
+                SizedBox(height: 12.h),
+                Text(
+                  isActive
+                      ? '${member['name']} 将无法访问店铺系统，但可以随时启用'
+                      : '${member['name']} 将恢复访问店铺系统的权限',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Colors.grey[600],
+                    height: 1.5,
+                  ),
+                ),
+                SizedBox(height: 32.h),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          side: BorderSide(color: Colors.grey[300]!),
+                        ),
+                        child: Text(
+                          '取消',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 16.w),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          Navigator.pop(context);
+                          await _toggleMemberStatus(member);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: iconColor,
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                        ),
+                        child: Text(
+                          '确认$actionText',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 执行停用/启用成员操作
+  Future<void> _toggleMemberStatus(Map<String, dynamic> member) async {
+    try {
+      final memberId = member['id'] as int;
+      final result = await MemberService.toggleMemberStatus(memberId: memberId);
+
+      if (result['success'] == true) {
+        Fluttertoast.showToast(msg: result['message'] ?? '操作成功');
+        _loadMembers();
+      } else {
+        Fluttertoast.showToast(msg: result['message'] ?? '操作失败');
+      }
+    } catch (e) {
+      print('❌ [停用/启用成员] 失败: $e');
+      Fluttertoast.showToast(msg: '操作失败，请重试');
+    }
   }
 
   /// 显示移除成员确认弹窗
