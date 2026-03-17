@@ -3,7 +3,9 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../controllers/activity_controller.dart';
+import '../../services/activity_service.dart';
 import 'merchant_activity_detail_display_page.dart';
+import 'activity_dish_select_page.dart';
 
 /// 商家活动详情页面（编辑模式）
 /// 用于配置未参与的活动信息，提供参与功能
@@ -22,6 +24,17 @@ class MerchantActivityDetailPage extends StatefulWidget {
 class _MerchantActivityDetailPageState
     extends State<MerchantActivityDetailPage> {
   bool isParticipating = false; // 编辑模式默认为未参与
+  final ActivityService _activityService = ActivityService();
+
+  // 活动菜品列表（仅今天不买单使用）
+  List<Map<String, dynamic>> _activityDishes = [];
+  bool _isSavingDishes = false;
+
+  // 判断是否是今天不买单活动
+  bool get _isFreeBillActivity {
+    final id = widget.activity['id'];
+    return id == 'today_nopay' || id == 'free_bill';
+  }
 
   // 时间选择相关状态
   DateTime? selectedStartDate;
@@ -113,6 +126,12 @@ class _MerchantActivityDetailPageState
             // 时间设置卡片（根据活动类型显示）
             if (_needsTimeSelection(activity['id']))
               _buildTimeSettingCard(activity, themeColor),
+
+            // 今天不买单活动专属：活动菜品管理
+            if (_isFreeBillActivity) ...[
+              SizedBox(height: 12.h),
+              _buildFreeBillDishesCard(themeColor),
+            ],
 
             // 风险提示卡片
             _buildRiskWarningCard(),
@@ -378,6 +397,431 @@ class _MerchantActivityDetailPageState
     );
   }
 
+  /// 构建活动菜品管理卡片（今天不买单专属）
+  Widget _buildFreeBillDishesCard(Color themeColor) {
+    return _buildDisplayCard(
+      title: '活动套餐菜品',
+      icon: Icons.restaurant_menu,
+      color: Colors.green,
+      children: [
+        // 提示信息
+        Container(
+          padding: EdgeInsets.all(10.w),
+          decoration: BoxDecoration(
+            color: Colors.green.shade50,
+            borderRadius: BorderRadius.circular(8.r),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.info_outline,
+                  color: Colors.green.shade700, size: 16.w),
+              SizedBox(width: 6.w),
+              Expanded(
+                child: Text(
+                  '请设置活动当天提供的免费餐食套餐，套餐为固定菜品，用户不可修改',
+                  style: TextStyle(
+                    color: Colors.green.shade700,
+                    fontSize: 12.sp,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 12.h),
+
+        // 菜品列表
+        if (_activityDishes.isEmpty)
+          Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 20.h),
+              child: Column(
+                children: [
+                  Icon(Icons.restaurant, size: 48.w, color: Colors.grey[300]),
+                  SizedBox(height: 8.h),
+                  Text(
+                    '暂未添加活动菜品',
+                    style: TextStyle(color: Colors.grey[500], fontSize: 14.sp),
+                  ),
+                  SizedBox(height: 4.h),
+                  Text(
+                    '点击下方按钮开始添加',
+                    style: TextStyle(color: Colors.grey[400], fontSize: 12.sp),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          ..._activityDishes.asMap().entries.map((entry) {
+            return _buildDishItem(entry.value, entry.key);
+          }),
+
+        SizedBox(height: 12.h),
+
+        // 添加菜品按钮 - 跳转到餐厅菜品选择页面
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => _navigateToDishSelect(),
+            icon: Icon(Icons.add, size: 18.w),
+            label: Text('从菜单中选择菜品', style: TextStyle(fontSize: 14.sp)),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.green,
+              side: BorderSide(color: Colors.green.shade300),
+              padding: EdgeInsets.symmetric(vertical: 12.h),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8.r),
+              ),
+            ),
+          ),
+        ),
+
+        // 已参与时显示保存按钮
+        if (isParticipating && _activityDishes.isNotEmpty) ...[
+          SizedBox(height: 8.h),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: _isSavingDishes ? null : () => _saveActivityDishes(),
+              icon: _isSavingDishes
+                  ? SizedBox(
+                      width: 16.w,
+                      height: 16.w,
+                      child: const CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                  : Icon(Icons.save, size: 18.w),
+              label: Text(
+                _isSavingDishes ? '保存中...' : '保存菜品设置',
+                style: TextStyle(fontSize: 14.sp),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(vertical: 12.h),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8.r),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// 构建单个菜品项
+  Widget _buildDishItem(Map<String, dynamic> dish, int index) {
+    final imageUrl = dish['thumbnail_image'] ?? dish['image_url'] ?? '';
+
+    return Container(
+      margin: EdgeInsets.only(bottom: 8.h),
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          // 菜品图片
+          Container(
+            width: 56.w,
+            height: 56.w,
+            decoration: BoxDecoration(
+              color: Colors.grey[200],
+              borderRadius: BorderRadius.circular(8.r),
+              image: imageUrl.toString().isNotEmpty
+                  ? DecorationImage(
+                      image: NetworkImage(imageUrl.toString()),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
+            ),
+            child: imageUrl.toString().isEmpty
+                ? Icon(Icons.restaurant, size: 24.w, color: Colors.grey[400])
+                : null,
+          ),
+          SizedBox(width: 10.w),
+          // 菜品信息
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  dish['name'] ?? '',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (dish['description'] != null &&
+                    dish['description'].toString().isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: 2.h),
+                    child: Text(
+                      dish['description'],
+                      style:
+                          TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                SizedBox(height: 4.h),
+                Row(
+                  children: [
+                    Text(
+                      'x${dish['quantity'] ?? 1}',
+                      style: TextStyle(
+                        fontSize: 13.sp,
+                        color: Colors.grey[700],
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    if (dish['original_price'] != null &&
+                        dish['original_price'].toString() != '0' &&
+                        dish['original_price'].toString() != '0.00')
+                      Padding(
+                        padding: EdgeInsets.only(left: 12.w),
+                        child: Text(
+                          '原价 ¥${dish['original_price']}',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.grey[400],
+                            decoration: TextDecoration.lineThrough,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          // 删除
+          IconButton(
+            icon: Icon(Icons.delete_outline, size: 18.w, color: Colors.red),
+            onPressed: () {
+              setState(() => _activityDishes.removeAt(index));
+            },
+            padding: EdgeInsets.zero,
+            constraints: BoxConstraints(minWidth: 32.w, minHeight: 32.w),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 跳转到菜品选择页面（从餐厅现有菜品中选择）
+  Future<void> _navigateToDishSelect() async {
+    // 构建已添加的菜品数据（带id和quantity），用于回显选中状态
+    final alreadySelected = _activityDishes
+        .where((d) => d['dish_id'] != null)
+        .map((d) => <String, dynamic>{
+              'id': d['dish_id'].toString(),
+              'quantity': d['quantity'] ?? 1,
+            })
+        .toList();
+
+    final result = await Get.to<List<Map<String, dynamic>>>(
+      () => ActivityDishSelectPage(alreadySelectedDishes: alreadySelected),
+      transition: Transition.rightToLeft,
+    );
+
+    if (result != null && result.isNotEmpty) {
+      // 用返回的完整选中列表替换当前菜品列表
+      setState(() {
+        _activityDishes.clear();
+        for (int i = 0; i < result.length; i++) {
+          final dish = result[i];
+          _activityDishes.add({
+            'dish_id': dish['id'],
+            'name': dish['name'],
+            'description': dish['description'] ?? '',
+            'original_price': dish['price'] ?? 0,
+            'image_url': dish['image_url'] ?? '',
+            'thumbnail_image': dish['thumbnail_image'] ?? '',
+            'quantity': dish['quantity'] ?? 1,
+            'sort_order': i,
+          });
+        }
+      });
+      print('🍽️ [活动菜品] 更新菜品列表: ${result.length} 道');
+    }
+  }
+
+  /// 添加/编辑菜品弹窗（用于编辑已添加菜品的数量等信息）
+  void _showAddDishDialog({int? editIndex}) {
+    final isEdit = editIndex != null;
+    final existing = isEdit ? _activityDishes[editIndex] : <String, dynamic>{};
+
+    final nameCtrl =
+        TextEditingController(text: existing['name']?.toString() ?? '');
+    final descCtrl =
+        TextEditingController(text: existing['description']?.toString() ?? '');
+    final priceCtrl = TextEditingController(
+        text: (existing['original_price'] ?? '').toString());
+    final qtyCtrl =
+        TextEditingController(text: (existing['quantity'] ?? 1).toString());
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16.r),
+          ),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: EdgeInsets.all(20.w),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isEdit ? '编辑菜品' : '添加活动菜品',
+                    style:
+                        TextStyle(fontSize: 18.sp, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 16.h),
+                  // 菜品名称
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: InputDecoration(
+                      labelText: '菜品名称 *',
+                      hintText: '例如：宫保鸡丁',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8.r)),
+                    ),
+                  ),
+                  SizedBox(height: 12.h),
+                  // 菜品描述
+                  TextField(
+                    controller: descCtrl,
+                    decoration: InputDecoration(
+                      labelText: '菜品描述',
+                      hintText: '可选，简短描述',
+                      border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8.r)),
+                    ),
+                    maxLines: 2,
+                  ),
+                  SizedBox(height: 12.h),
+                  // 原价和数量
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: priceCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: InputDecoration(
+                            labelText: '原价（¥）',
+                            hintText: '0.00',
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8.r)),
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: TextField(
+                          controller: qtyCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: '数量',
+                            hintText: '1',
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8.r)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 20.h),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.symmetric(vertical: 12.h),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8.r),
+                              side: BorderSide(color: Colors.grey.shade300),
+                            ),
+                          ),
+                          child: const Text('取消'),
+                        ),
+                      ),
+                      SizedBox(width: 12.w),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            final name = nameCtrl.text.trim();
+                            if (name.isEmpty) {
+                              Fluttertoast.showToast(msg: '菜品名称不能为空');
+                              return;
+                            }
+                            final dishData = {
+                              'name': name,
+                              'description': descCtrl.text.trim(),
+                              'original_price':
+                                  double.tryParse(priceCtrl.text) ?? 0,
+                              'quantity': int.tryParse(qtyCtrl.text) ?? 1,
+                              'sort_order':
+                                  isEdit ? editIndex : _activityDishes.length,
+                            };
+                            setState(() {
+                              if (isEdit) {
+                                _activityDishes[editIndex] = dishData;
+                              } else {
+                                _activityDishes.add(dishData);
+                              }
+                            });
+                            Navigator.pop(ctx);
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                            padding: EdgeInsets.symmetric(vertical: 12.h),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8.r)),
+                          ),
+                          child: Text(isEdit ? '保存修改' : '添加'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 保存活动菜品到服务端
+  Future<void> _saveActivityDishes() async {
+    if (_activityDishes.isEmpty) {
+      Fluttertoast.showToast(msg: '请至少添加一道活动菜品');
+      return;
+    }
+    setState(() => _isSavingDishes = true);
+    try {
+      final response =
+          await _activityService.saveFreeBillDishes(_activityDishes);
+      if (response.statusCode == 200) {
+        Fluttertoast.showToast(msg: '活动菜品保存成功');
+      }
+    } catch (e) {
+      print('❌ 保存活动菜品失败: $e');
+      Fluttertoast.showToast(msg: '保存失败，请稍后重试');
+    } finally {
+      setState(() => _isSavingDishes = false);
+    }
+  }
+
   /// 构建风险提示卡片
   Widget _buildRiskWarningCard() {
     return Container(
@@ -444,6 +888,15 @@ class _MerchantActivityDetailPageState
 
   /// 构建底部按钮
   Widget _buildBottomButton(Color themeColor) {
+    // 今天不买单活动：未添加菜品时禁用按钮
+    final bool disableForDishes =
+        _isFreeBillActivity && _activityDishes.isEmpty;
+    final String buttonText = _isFreeBillActivity
+        ? (_activityDishes.isEmpty
+            ? '请先添加活动菜品'
+            : '确认参与活动（含${_activityDishes.length}道菜品）')
+        : '确认参与活动';
+
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
@@ -461,9 +914,9 @@ class _MerchantActivityDetailPageState
           width: double.infinity,
           height: 48.h,
           child: ElevatedButton(
-            onPressed: () => _showConfirmDialog(),
+            onPressed: disableForDishes ? null : () => _showConfirmDialog(),
             style: ElevatedButton.styleFrom(
-              backgroundColor: themeColor,
+              backgroundColor: disableForDishes ? Colors.grey : themeColor,
               foregroundColor: Colors.white,
               elevation: 0,
               shape: RoundedRectangleBorder(
@@ -471,7 +924,7 @@ class _MerchantActivityDetailPageState
               ),
             ),
             child: Text(
-              '确认参与活动',
+              buttonText,
               style: TextStyle(
                 fontSize: 16.sp,
                 fontWeight: FontWeight.w600,
@@ -677,7 +1130,7 @@ class _MerchantActivityDetailPageState
 
         // 限量设置
         Text(
-          false ? '限量设置' : '限量设置',
+          false ? '限量设置2' : '限量设置3',
           style: TextStyle(
             fontSize: 14.sp,
             color: Colors.grey[700],
@@ -1813,12 +2266,18 @@ class _MerchantActivityDetailPageState
       });
     }
 
-    // 为"今天不买单"活动添加限量设置
+    // 为"今天不买单"活动添加限量设置和菜品数据
     if (activityType == 'free_bill' || activityType == 'today_nopay') {
       data.addAll({
         'quota_enabled': quotaEnabled,
         'quota_limit': quotaEnabled ? quotaLimit : null,
       });
+
+      // 附带活动菜品数据
+      if (_activityDishes.isNotEmpty) {
+        data['dishes'] = _activityDishes;
+        print('🍽️ [API数据] 活动菜品: ${_activityDishes.length} 道');
+      }
 
       print(
           '🔍 [API数据] 限量设置: quota_enabled=$quotaEnabled, quota_limit=${quotaEnabled ? quotaLimit : null}');

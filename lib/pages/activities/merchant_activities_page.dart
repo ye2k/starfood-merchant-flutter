@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'merchant_activity_detail_page.dart';
 import 'merchant_activity_detail_display_page.dart';
+import 'merchant_lucky100_page.dart';
 import '../../controllers/activity_controller.dart';
 
 class MerchantActivitiesPage extends StatelessWidget {
@@ -245,6 +246,14 @@ class MerchantActivitiesPage extends StatelessWidget {
       margin: EdgeInsets.only(bottom: 16.h),
       child: GestureDetector(
         onTap: () {
+          // 幸运的100活动跳转专属配置页面
+          if (activity['id'] == 'lucky_100') {
+            Get.to(
+              () => const MerchantLucky100Page(),
+              transition: Transition.rightToLeft,
+            );
+            return;
+          }
           // 根据参与状态显示不同页面
           if (isParticipating) {
             // 已参与 -> 显示查看模式页面
@@ -491,6 +500,19 @@ class MerchantActivitiesPage extends StatelessWidget {
         'canRegister': true,
         'statusMessage': '报名截止时间：2026年3月4日 23:59',
       },
+      {
+        'id': 'lucky_100',
+        'title': '幸运的100',
+        'subtitle': '抓奖抽奖',
+        'description': '商家提供套餐奖品，用户参与抽奖，系统定时开奖',
+        'discount': '免单套餐',
+        'duration': '1-7天',
+        'color': '#E67E22',
+        'icon': 'emoji_events',
+        'isParticipating': false,
+        'rules': '商家设定套餐奖品池，在指定时间开奖，随机抽取中奖用户',
+        'cost': '商家承担奖品成本，平台提供活动推广',
+      },
     ];
   }
 
@@ -512,6 +534,8 @@ class MerchantActivitiesPage extends StatelessWidget {
         return Icons.cake;
       case 'nightlight_round':
         return Icons.nightlight_round;
+      case 'emoji_events':
+        return Icons.emoji_events;
       default:
         return Icons.local_activity;
     }

@@ -64,6 +64,70 @@ class ActivityService {
     }
   }
 
+  /// 获取活动菜品列表
+  Future<Response> getFreeBillDishes() async {
+    try {
+      print('🍽️ [ActivityService] 获取活动菜品列表');
+      final response = await _apiService
+          .get('${ApiConfig.baseUrl}/merchant/activities/free-bill-dishes/');
+      print('✅ [ActivityService] 活动菜品获取成功: ${response.data}');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 活动菜品获取失败: $e');
+      rethrow;
+    }
+  }
+
+  /// 批量设置活动菜品（覆盖式）
+  Future<Response> saveFreeBillDishes(List<Map<String, dynamic>> dishes) async {
+    try {
+      print('🍽️ [ActivityService] 保存活动菜品: ${dishes.length} 道');
+      final response = await _apiService.post(
+        '${ApiConfig.baseUrl}/merchant/activities/free-bill-dishes/',
+        data: {'dishes': dishes},
+      );
+      print('✅ [ActivityService] 活动菜品保存成功: ${response.data}');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 活动菜品保存失败: $e');
+      rethrow;
+    }
+  }
+
+  /// 获取限量信息和变更日志
+  Future<Response> getQuotaInfo() async {
+    try {
+      print('📊 [ActivityService] 获取限量信息');
+      final response = await _apiService
+          .get('${ApiConfig.baseUrl}/merchant/activities/quota-modify/');
+      print('✅ [ActivityService] 限量信息获取成功');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 限量信息获取失败: $e');
+      rethrow;
+    }
+  }
+
+  /// 修改限量数量
+  Future<Response> modifyQuota(int newQuota, {String? remark}) async {
+    try {
+      print('📊 [ActivityService] 修改限量: $newQuota');
+      final data = <String, dynamic>{'new_quota': newQuota};
+      if (remark != null && remark.isNotEmpty) {
+        data['remark'] = remark;
+      }
+      final response = await _apiService.post(
+        '${ApiConfig.baseUrl}/merchant/activities/quota-modify/',
+        data: data,
+      );
+      print('✅ [ActivityService] 限量修改成功: ${response.data}');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 限量修改失败: $e');
+      rethrow;
+    }
+  }
+
   /// 获取活动详情
   Future<Response> getActivityDetail(String activityType) async {
     try {

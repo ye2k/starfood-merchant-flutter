@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -32,6 +33,22 @@ class _MerchantActivityDetailDisplayPageState
   bool _isLoading = false;
   bool get isParticipating => _currentActivity['isParticipating'] ?? true;
 
+  // 活动菜品（仅今天不买单使用）
+  List<Map<String, dynamic>> _activityDishes = [];
+  bool _isLoadingDishes = false;
+
+  // 限量变更日志
+  List<Map<String, dynamic>> _quotaChangeLogs = [];
+  int _quotaLimit = 0;
+  int _quotaUsed = 0;
+  bool _isLoadingQuota = false;
+
+  // 判断是否是今天不买单活动
+  bool get _isFreeBillActivity {
+    final id = widget.activity['id'];
+    return id == 'today_nopay' || id == 'free_bill';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +56,11 @@ class _MerchantActivityDetailDisplayPageState
     _currentActivity = Map<String, dynamic>.from(widget.activity);
     // 立即获取最新的活动详情数据
     _fetchActivityDetail();
+    // 如果是今天不买单活动，加载菜品和限量信息
+    if (_isFreeBillActivity) {
+      _loadActivityDishes();
+      _loadQuotaInfo();
+    }
   }
 
   /// 获取活动详情数据
@@ -88,9 +110,223 @@ class _MerchantActivityDetailDisplayPageState
     }
   }
 
+  /// 加载活动菜品
+  Future<void> _loadActivityDishes() async {
+    setState(() => _isLoadingDishes = true);
+    try {
+      final response = await _activityService.getFreeBillDishes();
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data['data'];
+        if (data != null && data['dishes'] != null) {
+          setState(() {
+            _activityDishes = List<Map<String, dynamic>>.from(data['dishes']);
+          });
+          print('🍽️ [活动菜品] 加载成功: ${_activityDishes.length} 道');
+        }
+      }
+    } catch (e) {
+      print('❌ [活动菜品] 加载失败: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingDishes = false);
+      }
+    }
+  }
+
+  /// 加载限量信息和变更日志
+  Future<void> _loadQuotaInfo() async {
+    setState(() => _isLoadingQuota = true);
+    try {
+      final response = await _activityService.getQuotaInfo();
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data['data'];
+        if (data != null) {
+          setState(() {
+            _quotaLimit = data['quota_limit'] ?? 0;
+            _quotaUsed = data['quota_used'] ?? 0;
+            _quotaChangeLogs =
+                List<Map<String, dynamic>>.from(data['change_logs'] ?? []);
+          });
+          print(
+              '📊 [限量信息] 限量: $_quotaLimit, 已售: $_quotaUsed, 日志: ${_quotaChangeLogs.length}条');
+        }
+      }
+    } catch (e) {
+      print('❌ [限量信息] 加载失败: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingQuota = false);
+      }
+    }
+  }
+
+  /// 显示修改限量弹窗
+  void _showModifyQuotaDialog() {
+    final controller = TextEditingController(text: _quotaLimit.toString());
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: Text('修改限量',
+              style: TextStyle(fontSize: 18.sp, fontWeight: FontWeight.w600)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 当前状态提示
+              Container(
+                padding: EdgeInsets.all(12.w),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(8.r),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '当前已售 $_quotaUsed / 原限量 $_quotaLimit',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.blue.shade700,
+                      ),
+                    ),
+                    SizedBox(height: 4.h),
+                    Text(
+                      '剩余 ${_quotaLimit - _quotaUsed} 份可用',
+                      style: TextStyle(
+                          fontSize: 12.sp, color: Colors.blue.shade600),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 16.h),
+              Text('新的限量数量',
+                  style:
+                      TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w500)),
+              SizedBox(height: 8.h),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  hintText: '输入新的限量数量',
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.r)),
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 12.w, vertical: 12.h),
+                  suffixText: '份',
+                ),
+                style: TextStyle(fontSize: 16.sp),
+              ),
+              SizedBox(height: 8.h),
+              // 动态提示
+              StatefulBuilder(
+                builder: (context, setInnerState) {
+                  controller.addListener(() => setInnerState(() {}));
+                  final newVal = int.tryParse(controller.text) ?? 0;
+                  final diff = newVal - _quotaLimit;
+                  if (controller.text.isEmpty) return const SizedBox.shrink();
+                  if (diff <= 0) {
+                    return Container(
+                      padding: EdgeInsets.all(8.w),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(6.r),
+                      ),
+                      child: Text(
+                        '新限量必须大于当前限量($_quotaLimit)',
+                        style: TextStyle(
+                            fontSize: 12.sp, color: Colors.red.shade700),
+                      ),
+                    );
+                  }
+                  return Container(
+                    padding: EdgeInsets.all(8.w),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(6.r),
+                    ),
+                    child: Text(
+                      '修改为 $newVal 后，将新增 $diff 份库存',
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        color: Colors.green.shade700,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text('取消', style: TextStyle(color: Colors.grey[600])),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final newQuota = int.tryParse(controller.text);
+                if (newQuota == null || newQuota < 1) {
+                  Fluttertoast.showToast(msg: '请输入有效的限量数量');
+                  return;
+                }
+                if (newQuota <= _quotaLimit) {
+                  Fluttertoast.showToast(msg: '新限量必须大于当前限量($_quotaLimit)');
+                  return;
+                }
+                Navigator.pop(ctx);
+                await _doModifyQuota(newQuota);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8.r)),
+              ),
+              child: const Text('确认修改'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// 执行修改限量
+  Future<void> _doModifyQuota(int newQuota) async {
+    try {
+      final response = await _activityService.modifyQuota(newQuota);
+      if (response.statusCode == 200 && response.data != null) {
+        final data = response.data['data'];
+        if (data != null) {
+          setState(() {
+            _quotaLimit = data['quota_limit'] ?? newQuota;
+            _quotaUsed = data['quota_used'] ?? _quotaUsed;
+            _quotaChangeLogs =
+                List<Map<String, dynamic>>.from(data['change_logs'] ?? []);
+          });
+        }
+        Fluttertoast.showToast(msg: response.data['message'] ?? '修改成功');
+        // 刷新活动详情以同步quotaStats
+        _fetchActivityDetail();
+      }
+    } catch (e) {
+      print('❌ [限量修改] 失败: $e');
+      String msg = '修改失败';
+      if (e is DioException && e.response?.data != null) {
+        msg = e.response!.data['message'] ?? msg;
+      }
+      Fluttertoast.showToast(msg: msg);
+    }
+  }
+
   /// 刷新活动数据
   Future<void> _refreshActivityData() async {
     await _fetchActivityDetail();
+    if (_isFreeBillActivity) {
+      await _loadActivityDishes();
+      await _loadQuotaInfo();
+    }
   }
 
   @override
@@ -128,6 +364,12 @@ class _MerchantActivityDetailDisplayPageState
             // 时间设置卡片
             if (_needsTimeSelection(activity['id']))
               _buildTimeSettingCard(activity, themeColor),
+
+            // 今天不买单活动专属：活动菜品展示
+            if (_isFreeBillActivity) ...[
+              SizedBox(height: 12.h),
+              _buildFreeBillDishesDisplayCard(),
+            ],
 
             SizedBox(height: 60.h), // 底部按钮空间
           ],
@@ -582,7 +824,7 @@ class _MerchantActivityDetailDisplayPageState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '限量设置1',
+                          '限量设置',
                           style: TextStyle(
                             fontSize: 16.sp,
                             fontWeight: FontWeight.w600,
@@ -590,21 +832,9 @@ class _MerchantActivityDetailDisplayPageState
                           ),
                         ),
                         Text(
-                          () {
-                            // 获取当前活动数据
-                            final activity = _currentActivity.isNotEmpty
-                                ? _currentActivity
-                                : widget.activity;
-                            // 获取真实的限量数据
-                            final quotaStats =
-                                activity['quotaStats'] as Map<String, dynamic>?;
-                            if (quotaStats != null) {
-                              final quotaLimit =
-                                  quotaStats['quota_limit'] ?? 100;
-                              return '已启用，限量${quotaLimit}份';
-                            }
-                            return '已启用，限量100份'; // 默认值
-                          }(),
+                          _isLoadingQuota
+                              ? '加载中...'
+                              : '已启用，限量${_quotaLimit}份（已售${_quotaUsed}份）',
                           style: TextStyle(
                             fontSize: 12.sp,
                             color: Colors.grey[600],
@@ -613,24 +843,110 @@ class _MerchantActivityDetailDisplayPageState
                       ],
                     ),
                   ),
-                  Container(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-                    decoration: BoxDecoration(
-                      color: Colors.green.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(20.r),
-                    ),
-                    child: Text(
-                      '已启用',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.green,
-                        fontWeight: FontWeight.w500,
+                  // 修改按钮
+                  InkWell(
+                    onTap: _showModifyQuotaDialog,
+                    child: Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+                      decoration: BoxDecoration(
+                        color: themeColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(20.r),
+                        border: Border.all(color: themeColor.withOpacity(0.3)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.edit, size: 14.w, color: themeColor),
+                          SizedBox(width: 4.w),
+                          Text(
+                            '修改',
+                            style: TextStyle(
+                              fontSize: 12.sp,
+                              color: themeColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ],
               ),
+              // 变更历史记录
+              if (_quotaChangeLogs.isNotEmpty) ...[
+                SizedBox(height: 12.h),
+                Divider(height: 1, color: Colors.grey.shade300),
+                SizedBox(height: 12.h),
+                Text(
+                  '变更记录',
+                  style: TextStyle(
+                    fontSize: 13.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey[700],
+                  ),
+                ),
+                SizedBox(height: 8.h),
+                ..._quotaChangeLogs.take(5).map((log) {
+                  final oldQ = log['old_quota'] ?? 0;
+                  final newQ = log['new_quota'] ?? 0;
+                  final change = log['change_amount'] ?? 0;
+                  final ts = log['created_time'] ?? 0;
+                  final dt = DateTime.fromMillisecondsSinceEpoch(ts * 1000);
+                  final timeStr =
+                      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+                  final dateStr = '${dt.month}/${dt.day}';
+                  final usedAtChange = log['quota_used_at_change'] ?? 0;
+
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: 6.h),
+                    child: Row(
+                      children: [
+                        Icon(
+                          change > 0
+                              ? Icons.arrow_upward
+                              : Icons.arrow_downward,
+                          size: 14.w,
+                          color: change > 0 ? Colors.green : Colors.orange,
+                        ),
+                        SizedBox(width: 6.w),
+                        Expanded(
+                          child: Text(
+                            '$oldQ → $newQ（${change > 0 ? '+' : ''}$change）',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.black87,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '已售$usedAtChange',
+                          style: TextStyle(
+                              fontSize: 11.sp, color: Colors.grey[500]),
+                        ),
+                        SizedBox(width: 8.w),
+                        Text(
+                          '$dateStr $timeStr',
+                          style: TextStyle(
+                            fontSize: 11.sp,
+                            color: Colors.grey[500],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                if (_quotaChangeLogs.length > 5)
+                  Padding(
+                    padding: EdgeInsets.only(top: 4.h),
+                    child: Text(
+                      '共${_quotaChangeLogs.length}条记录，仅显示最近5条',
+                      style:
+                          TextStyle(fontSize: 11.sp, color: Colors.grey[400]),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),
@@ -1022,6 +1338,175 @@ class _MerchantActivityDetailDisplayPageState
           ],
         ),
       ],
+    );
+  }
+
+  /// 构建活动菜品展示卡片（只读模式）
+  Widget _buildFreeBillDishesDisplayCard() {
+    return _buildDisplayCard(
+      title: '活动套餐菜品',
+      icon: Icons.restaurant_menu,
+      color: Colors.green,
+      children: [
+        if (_isLoadingDishes)
+          Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 20.h),
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: 24.w,
+                    height: 24.w,
+                    child: const CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  SizedBox(height: 8.h),
+                  Text(
+                    '加载菜品中...',
+                    style: TextStyle(color: Colors.grey[500], fontSize: 13.sp),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else if (_activityDishes.isEmpty)
+          Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 20.h),
+              child: Column(
+                children: [
+                  Icon(Icons.restaurant, size: 48.w, color: Colors.grey[300]),
+                  SizedBox(height: 8.h),
+                  Text(
+                    '暂无活动菜品',
+                    style: TextStyle(color: Colors.grey[500], fontSize: 14.sp),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else ...[
+          // 菜品数量统计
+          Container(
+            padding: EdgeInsets.all(10.w),
+            decoration: BoxDecoration(
+              color: Colors.green.shade50,
+              borderRadius: BorderRadius.circular(8.r),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.check_circle,
+                    color: Colors.green.shade700, size: 16.w),
+                SizedBox(width: 6.w),
+                Text(
+                  '已设置 ${_activityDishes.length} 道活动菜品，用户不可修改',
+                  style: TextStyle(
+                    color: Colors.green.shade700,
+                    fontSize: 12.sp,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: 12.h),
+          // 菜品列表
+          ..._activityDishes.asMap().entries.map((entry) {
+            return _buildDishDisplayItem(entry.value, entry.key);
+          }),
+        ],
+      ],
+    );
+  }
+
+  /// 构建单个菜品展示项（只读）
+  Widget _buildDishDisplayItem(Map<String, dynamic> dish, int index) {
+    final imageUrl = dish['thumbnail_image'] ?? dish['image_url'] ?? '';
+
+    return Container(
+      margin: EdgeInsets.only(bottom: 8.h),
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(8.r),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          // 菜品图片
+          Container(
+            width: 56.w,
+            height: 56.w,
+            decoration: BoxDecoration(
+              color: Colors.grey[200],
+              borderRadius: BorderRadius.circular(8.r),
+              image: imageUrl.toString().isNotEmpty
+                  ? DecorationImage(
+                      image: NetworkImage(imageUrl.toString()),
+                      fit: BoxFit.cover,
+                    )
+                  : null,
+            ),
+            child: imageUrl.toString().isEmpty
+                ? Icon(Icons.restaurant, size: 24.w, color: Colors.grey[400])
+                : null,
+          ),
+          SizedBox(width: 10.w),
+          // 菜品信息
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  dish['name'] ?? '',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (dish['description'] != null &&
+                    dish['description'].toString().isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: 2.h),
+                    child: Text(
+                      dish['description'],
+                      style:
+                          TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                SizedBox(height: 4.h),
+                Row(
+                  children: [
+                    Text(
+                      'x${dish['quantity'] ?? 1}',
+                      style: TextStyle(
+                        fontSize: 13.sp,
+                        color: Colors.grey[700],
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    if (dish['original_price'] != null &&
+                        dish['original_price'].toString() != '0' &&
+                        dish['original_price'].toString() != '0.00')
+                      Padding(
+                        padding: EdgeInsets.only(left: 12.w),
+                        child: Text(
+                          '原价 ¥${dish['original_price']}',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: Colors.grey[400],
+                            decoration: TextDecoration.lineThrough,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1540,7 +2025,7 @@ class _MerchantActivityDetailDisplayPageState
                       ),
                     ),
                     Text(
-                      '名额使用情况',
+                      '名额使用情况1',
                       style: TextStyle(
                         fontSize: 12.sp,
                         color: Colors.white.withOpacity(0.8),
