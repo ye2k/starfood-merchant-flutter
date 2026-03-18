@@ -128,6 +128,66 @@ class ActivityService {
     }
   }
 
+  /// 创建/参与幸运的100活动
+  Future<Response> joinLucky100Activity({
+    required List<Map<String, dynamic>> packages,
+    required String drawDate,
+  }) async {
+    try {
+      print(
+          '🎰 [ActivityService] 创建幸运的100活动, 套餐数: ${packages.length}, 开奖日期: $drawDate');
+      final response = await _apiService.post(
+        '${ApiConfig.baseUrl}/merchant/activities/participation/',
+        data: {
+          'activity_type': 'lucky_100',
+          'action': 'join',
+          'packages': packages,
+          'draw_date': drawDate,
+        },
+      );
+      print('✅ [ActivityService] 幸运的100活动创建成功: ${response.data}');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 幸运的100活动创建失败: $e');
+      rethrow;
+    }
+  }
+
+  /// 退出幸运的100活动
+  Future<Response> leaveLucky100Activity() async {
+    try {
+      print('🎰 [ActivityService] 退出幸运的100活动');
+      final response = await _apiService.post(
+        '${ApiConfig.baseUrl}/merchant/activities/participation/',
+        data: {
+          'activity_type': 'lucky_100',
+          'action': 'withdraw',
+        },
+      );
+      print('✅ [ActivityService] 退出幸运的100活动成功');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 退出幸运的100活动失败: $e');
+      rethrow;
+    }
+  }
+
+  /// 【测试用】手动触发幸运的100开奖（忽略开奖时间）
+  Future<Response> triggerTestDraw() async {
+    try {
+      print('🎰 [ActivityService] 触发测试开奖');
+      final response = await _apiService.post(
+        '${ApiConfig.baseUrl}/super/lucky100/test-draw/',
+        data: {},
+      );
+      print('✅ [ActivityService] 测试开奖结果: ${response.data}');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 测试开奖失败: $e');
+      rethrow;
+    }
+  }
+
   /// 获取活动详情
   Future<Response> getActivityDetail(String activityType) async {
     try {

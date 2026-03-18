@@ -6,6 +6,7 @@ import 'package:qr_code_scanner/qr_code_scanner.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'qr_scanner_confirmation_page.dart';
+import 'lucky100_prize_verification_page.dart';
 
 class QRScannerPage extends StatefulWidget {
   final bool returnResult; // 是否返回扫码结果而不是跳转确认页面
@@ -228,8 +229,18 @@ class _QRScannerPageState extends State<QRScannerPage> {
     if (widget.returnResult) {
       // 返回扫码结果给调用方
       Navigator.pop(context, qrCode);
+    } else if (qrCode.startsWith('L100-')) {
+      // 幸运的100奖品核销码
+      Get.to(
+        () => Lucky100PrizeVerificationPage(verificationCode: qrCode),
+      )?.then((_) {
+        setState(() {
+          isProcessing = false;
+        });
+        controller?.resumeCamera();
+      });
     } else {
-      // 跳转到确认页面（原有逻辑）
+      // 跳转到确认页面（原有到店验证逻辑）
       Get.to(
         () => QRScannerConfirmationPage(verificationCode: qrCode),
       )?.then((_) {

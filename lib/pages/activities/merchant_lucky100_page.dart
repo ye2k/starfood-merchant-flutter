@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'activity_dish_select_page.dart';
+import '../../services/activity_service.dart';
 
 /// 幸运的100活动配置页面（商家端）
 class MerchantLucky100Page extends StatefulWidget {
@@ -13,19 +14,72 @@ class MerchantLucky100Page extends StatefulWidget {
 }
 
 class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
-  // 套餐列表：每项 {name, quantity, nameController, quantityController}
+  // 套餐列表：每项 {name, quantity, nameController, quantityController, dishes}
   final List<Map<String, dynamic>> _packages = [];
+
+  // 当前展开的套餐索引（手风琴，每次只展开一个）
+  int? _expandedPackageIndex;
 
   // 开奖日期（1-7天后，固定17:30）
   DateTime? _selectedDrawDate;
   bool _isSubmitting = false;
+  bool _isDrawing = false;
+
+  // 已有活动状态
+  bool _isLoadingStatus = true;
+  Map<String, dynamic>? _existingActivity;
 
   @override
   void initState() {
     super.initState();
-    // 默认添加两个示例套餐
     _addPackage(defaultName: '单人餐', defaultQty: 50);
     _addPackage(defaultName: '双人餐', defaultQty: 30);
+    _loadExistingActivity();
+  }
+
+  Future<void> _loadExistingActivity() async {
+    try {
+      final response = await ActivityService().getActivityDetail('lucky_100');
+      final resp = response.data;
+      print('🎰 [MerchantLucky100] 活动详情响应: $resp');
+      if (resp != null && resp['success'] == true && resp['data'] != null) {
+        if (mounted)
+          setState(() {
+            _existingActivity = Map<String, dynamic>.from(resp);
+          });
+      }
+    } catch (e) {
+      print('❌ [MerchantLucky100] 加载活动状态失败: $e');
+    }
+    if (mounted) setState(() => _isLoadingStatus = false);
+  }
+
+  Future<void> _leaveActivity() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('退出活动'),
+        content: const Text('确定要退出幸运的100活动吗？退出后活动数据将保留，但活动将对用户不可见。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('确认退出'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ActivityService().leaveLucky100Activity();
+      Fluttertoast.showToast(msg: '已退出活动');
+      if (mounted) setState(() => _existingActivity = null);
+    } catch (e) {
+      Fluttertoast.showToast(msg: '操作失败，请重试');
+    }
   }
 
   @override
@@ -152,24 +206,138 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
     if (!_validate()) return;
     setState(() => _isSubmitting = true);
 
-    // TODO: 调用后端API创建幸运的100活动
-    // final packages = _packages.map((pkg) => {
-    //   'name': (pkg['nameController'] as TextEditingController).text.trim(),
-    //   'quantity': int.parse((pkg['quantityController'] as TextEditingController).text),
-    // }).toList();
-    // final drawTime = DateTime(_selectedDrawDate!.year, _selectedDrawDate!.month,
-    //     _selectedDrawDate!.day, 17, 30);
-    // await Lucky100Service.createActivity(packages: packages, drawTime: drawTime);
+    try {
+      final packages = _packages.map((pkg) {
+        final name =
+            (pkg['nameController'] as TextEditingController).text.trim();
+        final quantity = int.parse(
+            (pkg['quantityController'] as TextEditingController).text);
+        final dishes = pkg['dishes'] as List<Map<String, dynamic>>;
+        return {
+          'name': name,
+          'quantity': quantity,
+          'dishes': dishes,
+        };
+      }).toList();
 
-    await Future.delayed(const Duration(seconds: 1)); // 模拟网络请求
+      final drawDate = '${_selectedDrawDate!.year.toString().padLeft(4, '0')}-'
+          '${_selectedDrawDate!.month.toString().padLeft(2, '0')}-'
+          '${_selectedDrawDate!.day.toString().padLeft(2, '0')}';
 
-    setState(() => _isSubmitting = false);
-    Fluttertoast.showToast(
-        msg: '活动创建成功！开奖时间：${_formatDate(_selectedDrawDate!)} 17:30');
-    Get.back();
+      final response = await ActivityService().joinLucky100Activity(
+        packages: packages,
+        drawDate: drawDate,
+      );
+
+      final data = response.data;
+      if (data != null && (data['code'] == 200 || data['code'] == 201)) {
+        Fluttertoast.showToast(
+            msg: '活动创建成功！开奖时间：${_formatDate(_selectedDrawDate!)} 17:30');
+        Get.back();
+      } else {
+        Fluttertoast.showToast(msg: data?['message'] ?? '创建失败，请重试');
+      }
+    } catch (e) {
+      print('❌ [Lucky100] 创建活动失败: $e');
+      Fluttertoast.showToast(msg: '网络异常，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   String _formatDate(DateTime d) => '${d.year}年${d.month}月${d.day}日';
+
+  Future<void> _triggerTestDraw() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.bolt, color: Color(0xFFE67E22)),
+            SizedBox(width: 8),
+            Text('测试开奖'),
+          ],
+        ),
+        content: const Text(
+          '这是测试功能，将立即触发开奖（忽略开奖时间限制）。\n\n已参与报名的用户将被随机抽取中奖，此操作不可撤销！',
+          style: TextStyle(fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFE67E22),
+            ),
+            child: const Text('确认开奖', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    setState(() => _isDrawing = true);
+    try {
+      final response = await ActivityService().triggerTestDraw();
+      final data = response.data;
+      if (data != null && data['code'] == 200) {
+        final d = data['data'];
+        Fluttertoast.showToast(
+          msg: '🎉 开奖成功！共 ${d['total_entries']} 人参与，${d['total_winners']} 人中奖',
+          toastLength: Toast.LENGTH_LONG,
+        );
+        if (mounted) {
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('开奖结果'),
+              content: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('参与人数：${d['total_entries']} 人'),
+                    Text('中奖人数：${d['total_winners']} 人'),
+                    const Divider(),
+                    ...(d['winners'] as List).map((w) => Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Text('• ${w['username']}  →  ${w['prize']}'),
+                        )),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('关闭'))
+              ],
+            ),
+          );
+        }
+      } else {
+        Fluttertoast.showToast(msg: data?['message'] ?? '开奖失败');
+      }
+    } catch (e) {
+      Fluttertoast.showToast(msg: '网络异常，请重试');
+    } finally {
+      if (mounted) setState(() => _isDrawing = false);
+    }
+  }
+
+  Widget _dishImagePlaceholder() {
+    return Container(
+      width: 52.w,
+      height: 52.w,
+      decoration: BoxDecoration(
+        color: Colors.grey[200],
+        borderRadius: BorderRadius.circular(8.r),
+      ),
+      child: Icon(Icons.restaurant, size: 26.sp, color: Colors.grey[400]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -191,27 +359,234 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
           icon: const Icon(Icons.arrow_back_ios, color: Colors.black87),
           onPressed: () => Get.back(),
         ),
+        actions: [
+          _isDrawing
+              ? Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12.w),
+                  child: SizedBox(
+                    width: 20.w,
+                    height: 20.w,
+                    child: const CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Color(0xFFE67E22),
+                    ),
+                  ),
+                )
+              : IconButton(
+                  onPressed: _triggerTestDraw,
+                  icon: const Icon(Icons.bolt, color: Color(0xFFE67E22)),
+                  tooltip: '测试开奖',
+                ),
+        ],
       ),
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(16.w),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildActivityIntro(),
-            SizedBox(height: 20.h),
-            _buildPackagesSection(),
-            SizedBox(height: 20.h),
-            _buildTotalPrizesCard(),
-            SizedBox(height: 20.h),
-            _buildDrawTimeSection(),
-            SizedBox(height: 20.h),
-            _buildRulesCard(),
-            SizedBox(height: 32.h),
-            _buildSubmitButton(),
-            SizedBox(height: 24.h),
+      body: _isLoadingStatus
+          ? const Center(child: CircularProgressIndicator())
+          : _existingActivity != null
+              ? _buildExistingActivityView()
+              : SingleChildScrollView(
+                  padding: EdgeInsets.all(16.w),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildActivityIntro(),
+                      SizedBox(height: 20.h),
+                      _buildPackagesSection(),
+                      SizedBox(height: 20.h),
+                      _buildTotalPrizesCard(),
+                      SizedBox(height: 20.h),
+                      _buildDrawTimeSection(),
+                      SizedBox(height: 20.h),
+                      _buildRulesCard(),
+                      SizedBox(height: 32.h),
+                      _buildSubmitButton(),
+                      SizedBox(height: 24.h),
+                    ],
+                  ),
+                ),
+    );
+  }
+
+  Widget _buildExistingActivityView() {
+    final act = _existingActivity!;
+    final detail = (act['data'] as Map<String, dynamic>?) ?? {};
+    final status = detail['status'] ?? 'registration';
+    final drawTime = detail['draw_time'] ?? '';
+    final totalPrizes = detail['total_prizes'] ?? 0;
+    final totalEntries = detail['total_entries'] ?? 0;
+    final packages = List<Map<String, dynamic>>.from(detail['packages'] ?? []);
+
+    final statusLabel = {
+          'registration': '报名中',
+          'drawn': '已开奖',
+          'ended': '已结束',
+          'cancelled': '已取消',
+        }[status] ??
+        status;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(16.w),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 状态卡片
+          Container(
+            padding: EdgeInsets.all(16.w),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFFE67E22), Color(0xFFF39C12)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(12.r),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.emoji_events, color: Colors.white, size: 28.w),
+                    SizedBox(width: 12.w),
+                    Expanded(
+                      child: Text(
+                        '幸运的100 · 活动已创建',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(20.r),
+                      ),
+                      child: Text(
+                        statusLabel,
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.sp,
+                            fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: 16.h),
+                _buildStatRow(Icons.schedule, '开奖时间',
+                    drawTime.isNotEmpty ? drawTime : '待定'),
+                SizedBox(height: 8.h),
+                _buildStatRow(Icons.card_giftcard, '总奖品数', '$totalPrizes 份'),
+                SizedBox(height: 8.h),
+                _buildStatRow(Icons.people, '已报名人数', '$totalEntries 人'),
+              ],
+            ),
+          ),
+          SizedBox(height: 16.h),
+
+          // 套餐列表
+          if (packages.isNotEmpty) ...[
+            Text('🎁 奖品套餐',
+                style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87)),
+            SizedBox(height: 10.h),
+            ...packages.map((pkg) => Container(
+                  margin: EdgeInsets.only(bottom: 10.h),
+                  padding: EdgeInsets.all(12.w),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10.r),
+                    border: Border.all(color: Colors.grey.shade200),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.fastfood,
+                          color: const Color(0xFFE67E22), size: 20.w),
+                      SizedBox(width: 10.w),
+                      Expanded(
+                        child: Text(
+                          pkg['name'] ?? '',
+                          style: TextStyle(
+                              fontSize: 14.sp, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 8.w, vertical: 3.h),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE67E22),
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
+                        child: Text(
+                          '${pkg['quantity'] ?? 1} 份',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.sp,
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                )),
+            SizedBox(height: 8.h),
           ],
-        ),
+
+          // 操作按钮
+          if (status == 'drawn') ...[
+            SizedBox(
+              width: double.infinity,
+              height: 48.h,
+              child: ElevatedButton.icon(
+                onPressed: () => setState(() => _existingActivity = null),
+                icon: Icon(Icons.add_circle_outline, size: 18.w),
+                label: Text('创建新一期活动', style: TextStyle(fontSize: 15.sp)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFE67E22),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10.r)),
+                ),
+              ),
+            ),
+            SizedBox(height: 10.h),
+          ],
+          SizedBox(
+            width: double.infinity,
+            height: 48.h,
+            child: OutlinedButton.icon(
+              onPressed: _leaveActivity,
+              icon: Icon(Icons.exit_to_app, size: 18.w),
+              label: Text('退出活动', style: TextStyle(fontSize: 15.sp)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red,
+                side: const BorderSide(color: Colors.red),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10.r)),
+              ),
+            ),
+          ),
+          SizedBox(height: 24.h),
+        ],
       ),
+    );
+  }
+
+  Widget _buildStatRow(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(icon, color: Colors.white70, size: 16.w),
+        SizedBox(width: 8.w),
+        Text(label, style: TextStyle(color: Colors.white70, fontSize: 13.sp)),
+        const Spacer(),
+        Text(value,
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: 13.sp,
+                fontWeight: FontWeight.w600)),
+      ],
     );
   }
 
@@ -319,6 +694,10 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
     final pkg = _packages[index];
     final nameCtrl = pkg['nameController'] as TextEditingController;
     final qtyCtrl = pkg['quantityController'] as TextEditingController;
+    final dishes = pkg['dishes'] as List<Map<String, dynamic>>;
+    final dishCount = dishes.length;
+    final totalQty =
+        dishes.fold<int>(0, (sum, d) => sum + ((d['quantity'] as int?) ?? 1));
 
     return Container(
       margin: EdgeInsets.only(bottom: 10.h),
@@ -334,89 +713,318 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 序号
-          Container(
-            width: 28.w,
-            height: 28.w,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE67E22).withOpacity(0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              '${index + 1}',
-              style: TextStyle(
-                fontSize: 13.sp,
-                fontWeight: FontWeight.bold,
-                color: const Color(0xFFE67E22),
+          // 第一行：序号 + 名称 + 份数 + 删除
+          Row(
+            children: [
+              // 序号
+              Container(
+                width: 28.w,
+                height: 28.w,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE67E22).withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  '${index + 1}',
+                  style: TextStyle(
+                    fontSize: 13.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFFE67E22),
+                  ),
+                ),
               ),
-            ),
-          ),
-          SizedBox(width: 10.w),
-          // 套餐名称
-          Expanded(
-            flex: 3,
-            child: TextField(
-              controller: nameCtrl,
-              onChanged: (_) => setState(() {}),
-              style: TextStyle(fontSize: 14.sp),
-              decoration: InputDecoration(
-                hintText: '套餐名称',
-                hintStyle: TextStyle(fontSize: 13.sp, color: Colors.grey[400]),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8.r),
-                  borderSide: BorderSide(color: Colors.grey[300]!),
+              SizedBox(width: 10.w),
+              // 套餐名称
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: nameCtrl,
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(fontSize: 14.sp),
+                  decoration: InputDecoration(
+                    hintText: '套餐名称',
+                    hintStyle:
+                        TextStyle(fontSize: 13.sp, color: Colors.grey[400]),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.r),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.r),
+                      borderSide: const BorderSide(color: Color(0xFFE67E22)),
+                    ),
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
+                    isDense: true,
+                  ),
                 ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8.r),
-                  borderSide: const BorderSide(color: Color(0xFFE67E22)),
-                ),
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
-                isDense: true,
               ),
-            ),
-          ),
-          SizedBox(width: 8.w),
-          // 数量
-          Expanded(
-            flex: 2,
-            child: TextField(
-              controller: qtyCtrl,
-              keyboardType: TextInputType.number,
-              onChanged: (_) => setState(() {}),
-              style: TextStyle(fontSize: 14.sp),
-              decoration: InputDecoration(
-                hintText: '份数',
-                hintStyle: TextStyle(fontSize: 13.sp, color: Colors.grey[400]),
-                suffixText: '份',
-                suffixStyle:
-                    TextStyle(fontSize: 13.sp, color: Colors.grey[600]),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8.r),
-                  borderSide: BorderSide(color: Colors.grey[300]!),
+              SizedBox(width: 8.w),
+              // 数量
+              Expanded(
+                flex: 2,
+                child: TextField(
+                  controller: qtyCtrl,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(fontSize: 14.sp),
+                  decoration: InputDecoration(
+                    hintText: '份数',
+                    hintStyle:
+                        TextStyle(fontSize: 13.sp, color: Colors.grey[400]),
+                    suffixText: '份',
+                    suffixStyle:
+                        TextStyle(fontSize: 13.sp, color: Colors.grey[600]),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.r),
+                      borderSide: BorderSide(color: Colors.grey[300]!),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.r),
+                      borderSide: const BorderSide(color: Color(0xFFE67E22)),
+                    ),
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
+                    isDense: true,
+                  ),
                 ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8.r),
-                  borderSide: const BorderSide(color: Color(0xFFE67E22)),
-                ),
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
-                isDense: true,
               ),
-            ),
+              SizedBox(width: 8.w),
+              // 删除按钮
+              GestureDetector(
+                onTap: () => _removePackage(index),
+                child: Icon(Icons.remove_circle,
+                    color: Colors.red[400], size: 22.w),
+              ),
+            ],
           ),
-          SizedBox(width: 8.w),
-          // 删除按钮
-          GestureDetector(
-            onTap: () => _removePackage(index),
-            child:
-                Icon(Icons.remove_circle, color: Colors.red[400], size: 22.w),
-          ),
+          SizedBox(height: 10.h),
+          // 菜品选择区域
+          _buildDishSection(index, dishes, dishCount, totalQty),
         ],
       ),
+    );
+  }
+
+  Widget _buildDishSection(int index, List<Map<String, dynamic>> dishes,
+      int dishCount, int totalQty) {
+    // 未选菜品：直接显示跳转按钮
+    if (dishCount == 0) {
+      return GestureDetector(
+        onTap: () => _selectDishesForPackage(index),
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFF8F3),
+            borderRadius: BorderRadius.circular(8.r),
+            border: Border.all(
+              color: const Color(0xFFE67E22).withOpacity(0.4),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.add_circle_outline,
+                  color: const Color(0xFFE67E22), size: 18.w),
+              SizedBox(width: 8.w),
+              Expanded(
+                child: Text(
+                  '点击选择套餐包含的菜品（必填）',
+                  style: TextStyle(fontSize: 13.sp, color: Colors.grey[500]),
+                ),
+              ),
+              Icon(Icons.chevron_right, color: Colors.grey[400], size: 18.w),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // 已选菜品：手风琴展开/收起
+    final isExpanded = _expandedPackageIndex == index;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 摘要行（点击展开/收起）
+        GestureDetector(
+          onTap: () {
+            setState(() {
+              _expandedPackageIndex = isExpanded ? null : index;
+            });
+          },
+          child: Container(
+            padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+            decoration: BoxDecoration(
+              color: Colors.green.shade50,
+              borderRadius: BorderRadius.circular(8.r),
+              border: Border.all(color: Colors.green.shade300),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Icon(Icons.restaurant_menu,
+                    color: Colors.green.shade600, size: 18.w),
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // 第一行：已选N种 · N份
+                      Text(
+                        '已选$dishCount种 · $totalQty份',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          color: Colors.green.shade700,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 2.h),
+                      // 第二行：菜品名预览（最多3个，超出显示+N）
+                      Builder(builder: (_) {
+                        final names = dishes
+                            .take(3)
+                            .map((d) => d['name']?.toString() ?? '')
+                            .where((n) => n.isNotEmpty)
+                            .toList();
+                        final overflow = dishCount - 3;
+                        final preview = names.join(' · ') +
+                            (overflow > 0 ? ' · +$overflow' : '');
+                        return Text(
+                          preview,
+                          style: TextStyle(
+                              fontSize: 11.sp, color: Colors.green.shade600),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+                // 旋转箭头
+                AnimatedRotation(
+                  turns: isExpanded ? 0.25 : 0,
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeInOut,
+                  child: Icon(Icons.chevron_right,
+                      color: Colors.green.shade600, size: 20.w),
+                ),
+              ],
+            ),
+          ),
+        ),
+        // 展开内容：菜品列表（AnimatedSize 高度动画）
+        AnimatedSize(
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeInOut,
+          alignment: Alignment.topCenter,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: isExpanded
+                ? [
+                    SizedBox(height: 8.h),
+                    // 菜品列表
+                    ...dishes.map((d) => Container(
+                          margin: EdgeInsets.only(bottom: 8.h),
+                          padding: EdgeInsets.all(10.w),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(10.r),
+                            border: Border.all(color: Colors.grey.shade200),
+                          ),
+                          child: Row(
+                            children: [
+                              // 菜品图片区域（较大）
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8.r),
+                                child: d['image_url'] != null &&
+                                        (d['image_url'] as String).isNotEmpty
+                                    ? Image.network(
+                                        d['image_url'],
+                                        width: 52.w,
+                                        height: 52.w,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            _dishImagePlaceholder(),
+                                      )
+                                    : _dishImagePlaceholder(),
+                              ),
+                              SizedBox(width: 12.w),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      d['name'] ?? '',
+                                      style: TextStyle(
+                                        fontSize: 14.sp,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.black87,
+                                      ),
+                                    ),
+                                    if ((d['description']?.toString() ?? '')
+                                        .isNotEmpty) ...[
+                                      SizedBox(height: 2.h),
+                                      Text(
+                                        d['description'],
+                                        style: TextStyle(
+                                            fontSize: 11.sp,
+                                            color: Colors.grey[500]),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                '×${d['quantity'] ?? 1}',
+                                style: TextStyle(
+                                  fontSize: 15.sp,
+                                  color: Colors.green.shade700,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )),
+                    // 修改菜品按钮
+                    GestureDetector(
+                      onTap: () => _selectDishesForPackage(index),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(8.r),
+                          border: Border.all(color: Colors.grey.shade300),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.edit,
+                                size: 14.w, color: Colors.grey[600]),
+                            SizedBox(width: 6.w),
+                            Text(
+                              '修改菜品',
+                              style: TextStyle(
+                                  fontSize: 13.sp, color: Colors.grey[600]),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 4.h),
+                  ]
+                : [],
+          ),
+        ),
+      ],
     );
   }
 
