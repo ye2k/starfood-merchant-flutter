@@ -493,44 +493,108 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
                     fontWeight: FontWeight.bold,
                     color: Colors.black87)),
             SizedBox(height: 10.h),
-            ...packages.map((pkg) => Container(
+            ...packages.map((pkg) {
+              final dishes = (pkg['dishes'] as List<dynamic>?) ?? [];
+              return Container(
                   margin: EdgeInsets.only(bottom: 10.h),
-                  padding: EdgeInsets.all(12.w),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(10.r),
                     border: Border.all(color: Colors.grey.shade200),
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.fastfood,
-                          color: const Color(0xFFE67E22), size: 20.w),
-                      SizedBox(width: 10.w),
-                      Expanded(
-                        child: Text(
-                          pkg['name'] ?? '',
-                          style: TextStyle(
-                              fontSize: 14.sp, fontWeight: FontWeight.w600),
+                      // 套餐名称行
+                      Padding(
+                        padding: EdgeInsets.all(12.w),
+                        child: Row(
+                          children: [
+                            Icon(Icons.fastfood,
+                                color: const Color(0xFFE67E22), size: 20.w),
+                            SizedBox(width: 10.w),
+                            Expanded(
+                              child: Text(
+                                pkg['name'] ?? '',
+                                style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            Container(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: 8.w, vertical: 3.h),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE67E22),
+                                borderRadius: BorderRadius.circular(10.r),
+                              ),
+                              child: Text(
+                                '${pkg['quantity'] ?? 1} 份',
+                                style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12.sp,
+                                    fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 8.w, vertical: 3.h),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE67E22),
-                          borderRadius: BorderRadius.circular(10.r),
+                      // 菜品列表
+                      if (dishes.isNotEmpty) ...[
+                        Divider(
+                            height: 1,
+                            indent: 12.w,
+                            endIndent: 12.w,
+                            color: Colors.grey.shade100),
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(12.w, 8.h, 12.w, 12.h),
+                          child: Column(
+                            children: dishes.map((d) {
+                              final dish = d as Map<String, dynamic>;
+                              return Padding(
+                                padding: EdgeInsets.symmetric(vertical: 3.h),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.fiber_manual_record,
+                                      size: 6.sp,
+                                      color: const Color(0xFFE67E22),
+                                    ),
+                                    SizedBox(width: 6.w),
+                                    Expanded(
+                                      child: Text(
+                                        dish['name']?.toString() ?? '',
+                                        style: TextStyle(
+                                            fontSize: 13.sp,
+                                            color: Colors.black87),
+                                      ),
+                                    ),
+                                    Text(
+                                      'x${dish['quantity'] ?? 1}',
+                                      style: TextStyle(
+                                        fontSize: 12.sp,
+                                        color: Colors.grey[600],
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
                         ),
-                        child: Text(
-                          '${pkg['quantity'] ?? 1} 份',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12.sp,
-                              fontWeight: FontWeight.bold),
+                      ] else
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(12.w, 0, 12.w, 10.h),
+                          child: Text(
+                            '暂无菜品信息',
+                            style: TextStyle(
+                                fontSize: 12.sp, color: Colors.grey[400]),
+                          ),
                         ),
-                      ),
                     ],
-                  ),
-                )),
+                  ));
+            }),
             SizedBox(height: 8.h),
           ],
 
@@ -553,21 +617,24 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
             ),
             SizedBox(height: 10.h),
           ],
-          SizedBox(
-            width: double.infinity,
-            height: 48.h,
-            child: OutlinedButton.icon(
-              onPressed: _leaveActivity,
-              icon: Icon(Icons.exit_to_app, size: 18.w),
-              label: Text('退出活动', style: TextStyle(fontSize: 15.sp)),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.red,
-                side: const BorderSide(color: Colors.red),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10.r)),
+          // 仅在报名中时显示「退出活动」按钮
+          if (status == 'registration') ...[
+            SizedBox(
+              width: double.infinity,
+              height: 48.h,
+              child: OutlinedButton.icon(
+                onPressed: _leaveActivity,
+                icon: Icon(Icons.exit_to_app, size: 18.w),
+                label: Text('退出活动', style: TextStyle(fontSize: 15.sp)),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.red,
+                  side: const BorderSide(color: Colors.red),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10.r)),
+                ),
               ),
             ),
-          ),
+          ],
           SizedBox(height: 24.h),
         ],
       ),

@@ -14,7 +14,7 @@ class DishListPage extends StatefulWidget {
   State<DishListPage> createState() => _DishListPageState();
 }
 
-class _DishListPageState extends State  <DishListPage>
+class _DishListPageState extends State<DishListPage>
     with TickerProviderStateMixin {
   // 一级Tab: 菜品/套餐
   late TabController _mainTabController;
@@ -1387,14 +1387,30 @@ class _DishListPageState extends State  <DishListPage>
                         ),
                       ),
                       SizedBox(height: 8.h),
-                      // 价格
-                      Text(
-                        '¥${dish['price'] ?? '0'}',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFFFF6B35),
-                        ),
+                      // 价格 + 克数
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            '¥${dish['price'] ?? '0'}',
+                            style: TextStyle(
+                              fontSize: 16.sp,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFFFF6B35),
+                            ),
+                          ),
+                          if (dish['weight_grams'] != null) ...[
+                            SizedBox(width: 6.w),
+                            Text(
+                              '${dish['weight_grams']}g',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: Colors.grey[500],
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),

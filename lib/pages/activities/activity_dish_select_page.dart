@@ -72,6 +72,7 @@ class _ActivityDishSelectPageState extends State<ActivityDishSelectPage> {
                   'image_url': dish['image_url'] ?? '',
                   'thumbnail_image': dish['thumbnail_image'] ?? '',
                   'is_available': dish['is_available'] ?? true,
+                  'weight_grams': dish['weight_grams'],
                 })
             .toList();
 
@@ -151,6 +152,64 @@ class _ActivityDishSelectPageState extends State<ActivityDishSelectPage> {
         }
       }
     });
+  }
+
+  Widget _buildQtyControl(String dishId, int qty) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20.r),
+        border: Border.all(color: Colors.green.shade200),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () => _updateDishQuantity(dishId, -1),
+            child: Container(
+              width: 26.w,
+              height: 26.w,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.green.shade50,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(20.r),
+                  bottomLeft: Radius.circular(20.r),
+                ),
+              ),
+              child: Icon(Icons.remove, size: 14.w, color: Colors.green),
+            ),
+          ),
+          Container(
+            width: 28.w,
+            alignment: Alignment.center,
+            child: Text(
+              '$qty',
+              style: TextStyle(
+                  fontSize: 13.sp,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.green),
+            ),
+          ),
+          InkWell(
+            onTap: () => _updateDishQuantity(dishId, 1),
+            child: Container(
+              width: 26.w,
+              height: 26.w,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.green,
+                borderRadius: BorderRadius.only(
+                  topRight: Radius.circular(20.r),
+                  bottomRight: Radius.circular(20.r),
+                ),
+              ),
+              child: Icon(Icons.add, size: 14.w, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -315,49 +374,136 @@ class _ActivityDishSelectPageState extends State<ActivityDishSelectPage> {
 
                                     final qty = _getDishQuantity(dish['id']);
 
-                                    return Container(
-                                      margin: EdgeInsets.only(bottom: 8.h),
-                                      child: InkWell(
-                                        onTap: isAvailable
-                                            ? () => _toggleDish(dish)
-                                            : null,
-                                        child: Container(
-                                          decoration: BoxDecoration(
+                                    final imgUrl = (dish['thumbnail_image'] ??
+                                            dish['image_url'] ??
+                                            '')
+                                        .toString();
+
+                                    return GestureDetector(
+                                      onTap: isAvailable
+                                          ? () => _toggleDish(dish)
+                                          : null,
+                                      child: Container(
+                                        margin: EdgeInsets.only(bottom: 10.h),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius:
+                                              BorderRadius.circular(10.r),
+                                          border: Border.all(
                                             color: selected
-                                                ? Colors.green.shade50
-                                                : Colors.transparent,
-                                            border: Border.all(
-                                              color: selected
-                                                  ? Colors.green
-                                                  : Colors.grey.shade200,
-                                              width: selected ? 1.5 : 1,
-                                            ),
-                                            borderRadius:
-                                                BorderRadius.circular(8.r),
+                                                ? Colors.green
+                                                : Colors.grey.shade100,
+                                            width: selected ? 1.5 : 1,
                                           ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: Colors.black
+                                                  .withOpacity(0.04),
+                                              blurRadius: 6,
+                                              offset: const Offset(0, 2),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Padding(
                                           padding: EdgeInsets.all(10.w),
                                           child: Column(
                                             mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
                                             children: [
                                               Row(
                                                 crossAxisAlignment:
                                                     CrossAxisAlignment.center,
                                                 children: [
-                                                  // 菜品图片占位
-                                                  Container(
-                                                    width: 60.w,
-                                                    height: 60.w,
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.grey[200],
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                              8.r),
-                                                    ),
-                                                    child: Icon(
-                                                      Icons.restaurant,
-                                                      size: 26.sp,
-                                                      color: Colors.grey[400],
-                                                    ),
+                                                  // 图片 + 选中勾
+                                                  Stack(
+                                                    children: [
+                                                      ClipRRect(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(8.r),
+                                                        child: Container(
+                                                          width: 64.w,
+                                                          height: 64.w,
+                                                          color:
+                                                              Colors.grey[100],
+                                                          child: imgUrl
+                                                                  .isNotEmpty
+                                                              ? Image.network(
+                                                                  imgUrl,
+                                                                  fit: BoxFit
+                                                                      .cover,
+                                                                  errorBuilder: (_,
+                                                                          __,
+                                                                          ___) =>
+                                                                      Icon(
+                                                                    Icons
+                                                                        .restaurant,
+                                                                    size: 26.sp,
+                                                                    color: Colors
+                                                                            .grey[
+                                                                        300],
+                                                                  ),
+                                                                )
+                                                              : Icon(
+                                                                  Icons
+                                                                      .restaurant,
+                                                                  size: 26.sp,
+                                                                  color: Colors
+                                                                          .grey[
+                                                                      300],
+                                                                ),
+                                                        ),
+                                                      ),
+                                                      if (!isAvailable)
+                                                        ClipRRect(
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(
+                                                                      8.r),
+                                                          child: Container(
+                                                            width: 64.w,
+                                                            height: 64.w,
+                                                            color: Colors.black
+                                                                .withOpacity(
+                                                                    0.35),
+                                                            alignment: Alignment
+                                                                .center,
+                                                            child: Text(
+                                                              '已下架',
+                                                              style: TextStyle(
+                                                                fontSize: 11.sp,
+                                                                color: Colors
+                                                                    .white,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      if (selected)
+                                                        Positioned(
+                                                          top: 4.w,
+                                                          right: 4.w,
+                                                          child: Container(
+                                                            width: 18.w,
+                                                            height: 18.w,
+                                                            decoration:
+                                                                const BoxDecoration(
+                                                              color:
+                                                                  Colors.green,
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                            ),
+                                                            child: Icon(
+                                                                Icons.check,
+                                                                size: 12.w,
+                                                                color: Colors
+                                                                    .white),
+                                                          ),
+                                                        ),
+                                                    ],
                                                   ),
                                                   SizedBox(width: 10.w),
 
@@ -373,7 +519,7 @@ class _ActivityDishSelectPageState extends State<ActivityDishSelectPage> {
                                                           style: TextStyle(
                                                             fontSize: 14.sp,
                                                             fontWeight:
-                                                                FontWeight.w500,
+                                                                FontWeight.w600,
                                                             color: isAvailable
                                                                 ? Colors.black87
                                                                 : Colors
@@ -392,62 +538,68 @@ class _ActivityDishSelectPageState extends State<ActivityDishSelectPage> {
                                                           Text(
                                                             dish['description'],
                                                             style: TextStyle(
-                                                              fontSize: 11.sp,
-                                                              color: Colors
-                                                                  .grey[500],
-                                                            ),
+                                                                fontSize: 11.sp,
+                                                                color: Colors
+                                                                    .grey[500]),
                                                             maxLines: 1,
                                                             overflow:
                                                                 TextOverflow
                                                                     .ellipsis,
                                                           ),
                                                         ],
-                                                        SizedBox(height: 4.h),
+                                                        SizedBox(height: 6.h),
                                                         Row(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .center,
                                                           children: [
                                                             Text(
                                                               '¥${price.toStringAsFixed(2)}',
                                                               style: TextStyle(
                                                                 fontSize: 15.sp,
                                                                 color: isAvailable
-                                                                    ? Colors.orange[
-                                                                        700]
+                                                                    ? const Color(
+                                                                        0xFFFF6B35)
                                                                     : Colors.grey[
                                                                         400],
                                                                 fontWeight:
                                                                     FontWeight
-                                                                        .w600,
+                                                                        .w700,
                                                               ),
                                                             ),
-                                                            if (!isAvailable) ...[
+                                                            if (dish[
+                                                                    'weight_grams'] !=
+                                                                null) ...[
                                                               SizedBox(
-                                                                  width: 8.w),
+                                                                  width: 6.w),
                                                               Container(
                                                                 padding: EdgeInsets
                                                                     .symmetric(
-                                                                  horizontal:
-                                                                      6.w,
-                                                                  vertical: 2.h,
-                                                                ),
+                                                                        horizontal:
+                                                                            5.w,
+                                                                        vertical:
+                                                                            1.h),
                                                                 decoration:
                                                                     BoxDecoration(
-                                                                  color: Colors
-                                                                      .red[50],
+                                                                  color: const Color(
+                                                                      0xFFF0F9F4),
                                                                   borderRadius:
                                                                       BorderRadius
                                                                           .circular(
                                                                               4.r),
+                                                                  border: Border.all(
+                                                                      color: const Color(
+                                                                              0xFF16A34A)
+                                                                          .withOpacity(
+                                                                              0.3)),
                                                                 ),
                                                                 child: Text(
-                                                                  '已下架',
-                                                                  style:
-                                                                      TextStyle(
-                                                                    fontSize:
-                                                                        10.sp,
-                                                                    color: Colors
-                                                                            .red[
-                                                                        400],
-                                                                  ),
+                                                                  '${dish['weight_grams']}g',
+                                                                  style: TextStyle(
+                                                                      fontSize:
+                                                                          10.sp,
+                                                                      color: const Color(
+                                                                          0xFF15803D)),
                                                                 ),
                                                               ),
                                                             ],
@@ -458,140 +610,37 @@ class _ActivityDishSelectPageState extends State<ActivityDishSelectPage> {
                                                   ),
                                                 ],
                                               ),
-                                              // 数量选择器（选中后显示在右下角）
-                                              if (selected)
+                                              // 底部：数量控制
+                                              if (isAvailable) ...[
+                                                SizedBox(height: 6.h),
                                                 Align(
                                                   alignment:
                                                       Alignment.centerRight,
-                                                  child: Padding(
-                                                    padding: EdgeInsets.only(
-                                                        top: 6.h),
-                                                    child: Container(
-                                                      decoration: BoxDecoration(
-                                                        color: Colors.white,
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(20.r),
-                                                        border: Border.all(
-                                                            color: Colors.green
-                                                                .shade200),
-                                                      ),
-                                                      child: Row(
-                                                        mainAxisSize:
-                                                            MainAxisSize.min,
-                                                        children: [
-                                                          // 减号
-                                                          InkWell(
-                                                            onTap: () =>
-                                                                _updateDishQuantity(
-                                                                    dish['id'],
-                                                                    -1),
-                                                            child: Container(
-                                                              width: 28.w,
-                                                              height: 28.w,
-                                                              alignment:
-                                                                  Alignment
-                                                                      .center,
-                                                              decoration:
-                                                                  BoxDecoration(
-                                                                color: Colors
-                                                                    .green
-                                                                    .shade50,
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .only(
-                                                                  topLeft: Radius
-                                                                      .circular(
-                                                                          20.r),
-                                                                  bottomLeft: Radius
-                                                                      .circular(
-                                                                          20.r),
-                                                                ),
-                                                              ),
-                                                              child: Icon(
-                                                                  Icons.remove,
-                                                                  size: 16.w,
-                                                                  color: Colors
-                                                                      .green),
+                                                  child: selected
+                                                      ? _buildQtyControl(
+                                                          dish['id'], qty)
+                                                      : GestureDetector(
+                                                          onTap: () =>
+                                                              _toggleDish(dish),
+                                                          child: Container(
+                                                            width: 26.w,
+                                                            height: 26.w,
+                                                            decoration:
+                                                                const BoxDecoration(
+                                                              color:
+                                                                  Colors.green,
+                                                              shape: BoxShape
+                                                                  .circle,
                                                             ),
-                                                          ),
-                                                          // 数量
-                                                          Container(
-                                                            width: 32.w,
-                                                            alignment: Alignment
-                                                                .center,
-                                                            child: Text(
-                                                              '$qty',
-                                                              style: TextStyle(
-                                                                fontSize: 14.sp,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w600,
+                                                            child: Icon(
+                                                                Icons.add,
+                                                                size: 14.w,
                                                                 color: Colors
-                                                                    .green,
-                                                              ),
-                                                            ),
+                                                                    .white),
                                                           ),
-                                                          // 加号
-                                                          InkWell(
-                                                            onTap: () =>
-                                                                _updateDishQuantity(
-                                                                    dish['id'],
-                                                                    1),
-                                                            child: Container(
-                                                              width: 28.w,
-                                                              height: 28.w,
-                                                              alignment:
-                                                                  Alignment
-                                                                      .center,
-                                                              decoration:
-                                                                  BoxDecoration(
-                                                                color: Colors
-                                                                    .green,
-                                                                borderRadius:
-                                                                    BorderRadius
-                                                                        .only(
-                                                                  topRight: Radius
-                                                                      .circular(
-                                                                          20.r),
-                                                                  bottomRight: Radius
-                                                                      .circular(
-                                                                          20.r),
-                                                                ),
-                                                              ),
-                                                              child: Icon(
-                                                                  Icons.add,
-                                                                  size: 16.w,
-                                                                  color: Colors
-                                                                      .white),
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                )
-                                              else if (isAvailable)
-                                                // 未选中时显示加号按钮（右下角）
-                                                Align(
-                                                  alignment:
-                                                      Alignment.centerRight,
-                                                  child: Padding(
-                                                    padding: EdgeInsets.only(
-                                                        top: 6.h),
-                                                    child: Container(
-                                                      width: 28.w,
-                                                      height: 28.w,
-                                                      decoration: BoxDecoration(
-                                                        color: Colors.green,
-                                                        shape: BoxShape.circle,
-                                                      ),
-                                                      child: Icon(Icons.add,
-                                                          size: 16.w,
-                                                          color: Colors.white),
-                                                    ),
-                                                  ),
+                                                        ),
                                                 ),
+                                              ],
                                             ],
                                           ),
                                         ),

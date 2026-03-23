@@ -26,6 +26,7 @@ class _DishAddPageState extends State<DishAddPage> {
   // 表单控制器
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _priceController = TextEditingController();
+  final TextEditingController _weightController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _tagsController = TextEditingController();
 
@@ -122,6 +123,7 @@ class _DishAddPageState extends State<DishAddPage> {
   void dispose() {
     _nameController.dispose();
     _priceController.dispose();
+    _weightController.dispose();
     _descriptionController.dispose();
     _tagsController.dispose();
     super.dispose();
@@ -141,6 +143,7 @@ class _DishAddPageState extends State<DishAddPage> {
       _tagsController.text = tags?.toString() ?? '';
     }
 
+    _weightController.text = dish['weight_grams']?.toString() ?? '';
     _prefabStatus = dish['prefab_status'] ?? 'no_display';
     _selectedCategory = dish['category_id']?.toString();
 
@@ -337,6 +340,39 @@ class _DishAddPageState extends State<DishAddPage> {
                                 fontSize: 14.sp,
                                 color: const Color(0xFFFF6B35)),
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 菜品克数
+                  _buildInputRow(
+                    label: '克数',
+                    required: false,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _weightController,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
+                            decoration: InputDecoration(
+                              hintText: '请输入（可选）',
+                              hintStyle: TextStyle(
+                                  fontSize: 14.sp, color: Colors.grey[400]),
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            style: TextStyle(
+                                fontSize: 14.sp, color: Colors.black87),
+                          ),
+                        ),
+                        Text(
+                          'g',
+                          style: TextStyle(
+                              fontSize: 14.sp, color: Colors.grey[500]),
                         ),
                       ],
                     ),
@@ -1219,6 +1255,7 @@ class _DishAddPageState extends State<DishAddPage> {
           tags: _tagsController.text.trim(),
           carouselImages: imageUrls,
           prefabStatus: _prefabStatus,
+          weightGrams: int.tryParse(_weightController.text.trim()),
         );
         Fluttertoast.showToast(
           msg: '✅ 菜品保存成功',
@@ -1234,6 +1271,7 @@ class _DishAddPageState extends State<DishAddPage> {
           tags: _tagsController.text.trim(),
           carouselImages: imageUrls,
           prefabStatus: _prefabStatus,
+          weightGrams: int.tryParse(_weightController.text.trim()),
           isDraft: true,
         );
         Fluttertoast.showToast(
@@ -1307,6 +1345,7 @@ class _DishAddPageState extends State<DishAddPage> {
           tags: _tagsController.text.trim(),
           carouselImages: imageUrls,
           prefabStatus: _prefabStatus,
+          weightGrams: int.tryParse(_weightController.text.trim()),
         );
         print('✅ [菜品页] 菜品更新成功，ID: $_dishId');
         Fluttertoast.showToast(
@@ -1323,6 +1362,7 @@ class _DishAddPageState extends State<DishAddPage> {
           tags: _tagsController.text.trim(),
           carouselImages: imageUrls,
           prefabStatus: _prefabStatus,
+          weightGrams: int.tryParse(_weightController.text.trim()),
           isDraft: false,
         );
         print('✅ [菜品页] 菜品创建并提交审核成功，ID: ${result['id']}');
