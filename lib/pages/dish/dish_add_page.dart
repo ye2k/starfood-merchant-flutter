@@ -37,6 +37,9 @@ class _DishAddPageState extends State<DishAddPage> {
   // 预制菜状态
   String _prefabStatus = 'no_display';
 
+  // 克数条目（多条）
+  List<Map<String, dynamic>> _weightItems = [];
+
   // 分类
   String? _selectedCategory;
   List<Map<String, dynamic>> _categories = [];
@@ -144,6 +147,11 @@ class _DishAddPageState extends State<DishAddPage> {
     }
 
     _weightController.text = dish['weight_grams']?.toString() ?? '';
+    final rawItems = dish['weight_items'];
+    if (rawItems is List) {
+      _weightItems =
+          rawItems.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    }
     _prefabStatus = dish['prefab_status'] ?? 'no_display';
     _selectedCategory = dish['category_id']?.toString();
 
@@ -345,37 +353,11 @@ class _DishAddPageState extends State<DishAddPage> {
                     ),
                   ),
 
-                  // 菜品克数
+                  // 克数明细
                   _buildInputRow(
-                    label: '克数',
+                    label: '克数明细',
                     required: false,
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _weightController,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            decoration: InputDecoration(
-                              hintText: '请输入（可选）',
-                              hintStyle: TextStyle(
-                                  fontSize: 14.sp, color: Colors.grey[400]),
-                              border: InputBorder.none,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            style: TextStyle(
-                                fontSize: 14.sp, color: Colors.black87),
-                          ),
-                        ),
-                        Text(
-                          'g',
-                          style: TextStyle(
-                              fontSize: 14.sp, color: Colors.grey[500]),
-                        ),
-                      ],
-                    ),
+                    child: _buildWeightItemsEditor(),
                   ),
 
                   // 菜品标签
@@ -507,6 +489,170 @@ class _DishAddPageState extends State<DishAddPage> {
       default:
         return '不展示';
     }
+  }
+
+  static const _weightPresets = [
+    {'emoji': '🥩', 'label': '肉类', 'unit': 'g'},
+    {'emoji': '🦐', 'label': '海鲜', 'unit': 'g'},
+    {'emoji': '🥦', 'label': '蔬菜', 'unit': 'g'},
+    {'emoji': '🍚', 'label': '主食', 'unit': 'g'},
+    {'emoji': '🍤', 'label': '小吃/配菜', 'unit': 'g'},
+    {'emoji': '🥤', 'label': '饮品', 'unit': 'ml'},
+  ];
+
+  void _addWeightItem({String label = '', String unit = 'g'}) {
+    setState(() {
+      _weightItems.add({'label': label, 'value': '', 'unit': unit});
+    });
+  }
+
+  Widget _buildWeightItemsEditor() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 快捷预设按钮
+        Wrap(
+          spacing: 6.w,
+          runSpacing: 6.h,
+          children: _weightPresets.map((p) {
+            return GestureDetector(
+              onTap: () => _addWeightItem(
+                label: p['label'] as String,
+                unit: p['unit'] as String,
+              ),
+              child: Container(
+                padding: EdgeInsets.symmetric(horizontal: 9.w, vertical: 4.h),
+                decoration: BoxDecoration(
+                  color: Colors.grey[100],
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.grey[300]!),
+                ),
+                child: Text(
+                  '+ ${p['emoji']} ${p['label']}',
+                  style: TextStyle(fontSize: 12.sp, color: Colors.black54),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        if (_weightItems.isNotEmpty) ...[
+          SizedBox(height: 10.h),
+          ..._weightItems.asMap().entries.map((entry) {
+            final i = entry.key;
+            final item = entry.value;
+            final labelCtrl =
+                TextEditingController(text: item['label']?.toString() ?? '');
+            final valueCtrl =
+                TextEditingController(text: item['value']?.toString() ?? '');
+            labelCtrl
+                .addListener(() => _weightItems[i]['label'] = labelCtrl.text);
+            valueCtrl
+                .addListener(() => _weightItems[i]['value'] = valueCtrl.text);
+            return Padding(
+              padding: EdgeInsets.only(bottom: 6.h),
+              child: Row(
+                children: [
+                  // 标签输入
+                  Expanded(
+                    flex: 4,
+                    child: TextField(
+                      controller: labelCtrl,
+                      decoration: InputDecoration(
+                        hintText: '食材名称',
+                        hintStyle:
+                            TextStyle(fontSize: 12.sp, color: Colors.grey[400]),
+                        contentPadding: EdgeInsets.symmetric(
+                            horizontal: 8.w, vertical: 6.h),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: Colors.grey[300]!),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: Colors.grey[300]!),
+                        ),
+                      ),
+                      style: TextStyle(fontSize: 13.sp),
+                    ),
+                  ),
+                  SizedBox(width: 6.w),
+                  // 数值输入
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      controller: valueCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        hintText: '数量',
+                        hintStyle:
+                            TextStyle(fontSize: 12.sp, color: Colors.grey[400]),
+                        contentPadding: EdgeInsets.symmetric(
+                            horizontal: 8.w, vertical: 6.h),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: Colors.grey[300]!),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: Colors.grey[300]!),
+                        ),
+                      ),
+                      style: TextStyle(fontSize: 13.sp),
+                    ),
+                  ),
+                  SizedBox(width: 4.w),
+                  // 单位选择
+                  GestureDetector(
+                    onTap: () => setState(() {
+                      _weightItems[i]['unit'] =
+                          item['unit'] == 'g' ? 'ml' : 'g';
+                    }),
+                    child: Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 8.w, vertical: 7.h),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[100],
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.grey[300]!),
+                      ),
+                      child: Text(
+                        item['unit']?.toString() ?? 'g',
+                        style:
+                            TextStyle(fontSize: 13.sp, color: Colors.black87),
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: 4.w),
+                  // 删除按钮
+                  GestureDetector(
+                    onTap: () => setState(() => _weightItems.removeAt(i)),
+                    child: Icon(Icons.remove_circle_outline,
+                        size: 20.sp, color: Colors.red[300]),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+        SizedBox(height: 6.h),
+        // 手动添加自定义条目
+        GestureDetector(
+          onTap: () => _addWeightItem(),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.add_circle_outline,
+                  size: 16.sp, color: const Color(0xFFFF6B35)),
+              SizedBox(width: 4.w),
+              Text('添加自定义',
+                  style: TextStyle(
+                      fontSize: 12.sp, color: const Color(0xFFFF6B35))),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   void _showPrefabPicker() {
@@ -1255,7 +1401,7 @@ class _DishAddPageState extends State<DishAddPage> {
           tags: _tagsController.text.trim(),
           carouselImages: imageUrls,
           prefabStatus: _prefabStatus,
-          weightGrams: int.tryParse(_weightController.text.trim()),
+          weightItems: _weightItems.isEmpty ? null : _weightItems,
         );
         Fluttertoast.showToast(
           msg: '✅ 菜品保存成功',
@@ -1271,7 +1417,7 @@ class _DishAddPageState extends State<DishAddPage> {
           tags: _tagsController.text.trim(),
           carouselImages: imageUrls,
           prefabStatus: _prefabStatus,
-          weightGrams: int.tryParse(_weightController.text.trim()),
+          weightItems: _weightItems.isEmpty ? null : _weightItems,
           isDraft: true,
         );
         Fluttertoast.showToast(
@@ -1345,7 +1491,7 @@ class _DishAddPageState extends State<DishAddPage> {
           tags: _tagsController.text.trim(),
           carouselImages: imageUrls,
           prefabStatus: _prefabStatus,
-          weightGrams: int.tryParse(_weightController.text.trim()),
+          weightItems: _weightItems.isEmpty ? null : _weightItems,
         );
         print('✅ [菜品页] 菜品更新成功，ID: $_dishId');
         Fluttertoast.showToast(
@@ -1362,7 +1508,7 @@ class _DishAddPageState extends State<DishAddPage> {
           tags: _tagsController.text.trim(),
           carouselImages: imageUrls,
           prefabStatus: _prefabStatus,
-          weightGrams: int.tryParse(_weightController.text.trim()),
+          weightItems: _weightItems.isEmpty ? null : _weightItems,
           isDraft: false,
         );
         print('✅ [菜品页] 菜品创建并提交审核成功，ID: ${result['id']}');

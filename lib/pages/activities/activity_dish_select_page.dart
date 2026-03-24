@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../../services/dish_service.dart';
+import '../../widgets/weight_items_dialog.dart';
 
 /// 活动菜品选择页面
 /// 从餐厅现有菜品中多选，返回选中的菜品列表
@@ -73,6 +74,7 @@ class _ActivityDishSelectPageState extends State<ActivityDishSelectPage> {
                   'thumbnail_image': dish['thumbnail_image'] ?? '',
                   'is_available': dish['is_available'] ?? true,
                   'weight_grams': dish['weight_grams'],
+                  'weight_items': dish['weight_items'],
                 })
             .toList();
 
@@ -567,42 +569,93 @@ class _ActivityDishSelectPageState extends State<ActivityDishSelectPage> {
                                                                         .w700,
                                                               ),
                                                             ),
-                                                            if (dish[
-                                                                    'weight_grams'] !=
-                                                                null) ...[
-                                                              SizedBox(
-                                                                  width: 6.w),
-                                                              Container(
-                                                                padding: EdgeInsets
-                                                                    .symmetric(
-                                                                        horizontal:
-                                                                            5.w,
-                                                                        vertical:
-                                                                            1.h),
-                                                                decoration:
-                                                                    BoxDecoration(
-                                                                  color: const Color(
-                                                                      0xFFF0F9F4),
-                                                                  borderRadius:
-                                                                      BorderRadius
-                                                                          .circular(
-                                                                              4.r),
-                                                                  border: Border.all(
-                                                                      color: const Color(
-                                                                              0xFF16A34A)
-                                                                          .withOpacity(
-                                                                              0.3)),
-                                                                ),
-                                                                child: Text(
-                                                                  '${dish['weight_grams']}g',
-                                                                  style: TextStyle(
-                                                                      fontSize:
-                                                                          10.sp,
-                                                                      color: const Color(
-                                                                          0xFF15803D)),
-                                                                ),
-                                                              ),
-                                                            ],
+                                                            Builder(
+                                                              builder: (ctx) {
+                                                                final items =
+                                                                    dish['weight_items']
+                                                                        as List?;
+                                                                String? label;
+                                                                if (items !=
+                                                                        null &&
+                                                                    items
+                                                                        .isNotEmpty) {
+                                                                  num total = 0;
+                                                                  final allMl =
+                                                                      items.every((e) =>
+                                                                          e['unit'] ==
+                                                                          'ml');
+                                                                  for (final e
+                                                                      in items) {
+                                                                    total +=
+                                                                        num.tryParse(e['value']?.toString() ??
+                                                                                '') ??
+                                                                            0;
+                                                                  }
+                                                                  label =
+                                                                      '总克数：$total${allMl ? 'ml' : 'g'}';
+                                                                } else if (dish[
+                                                                        'weight_grams'] !=
+                                                                    null) {
+                                                                  label =
+                                                                      '总克数：${dish['weight_grams']}g';
+                                                                }
+                                                                if (label ==
+                                                                    null)
+                                                                  return const SizedBox
+                                                                      .shrink();
+                                                                final hasDetail =
+                                                                    items !=
+                                                                            null &&
+                                                                        items
+                                                                            .isNotEmpty;
+                                                                return Row(
+                                                                  mainAxisSize:
+                                                                      MainAxisSize
+                                                                          .min,
+                                                                  children: [
+                                                                    SizedBox(
+                                                                        width: 6
+                                                                            .w),
+                                                                    GestureDetector(
+                                                                      onTap: hasDetail
+                                                                          ? () => showWeightItemsDialog(
+                                                                              ctx,
+                                                                              items)
+                                                                          : null,
+                                                                      child:
+                                                                          Container(
+                                                                        padding: EdgeInsets.symmetric(
+                                                                            horizontal:
+                                                                                5.w,
+                                                                            vertical: 1.h),
+                                                                        decoration:
+                                                                            BoxDecoration(
+                                                                          color:
+                                                                              const Color(0xFFF0F9F4),
+                                                                          borderRadius:
+                                                                              BorderRadius.circular(4.r),
+                                                                          border:
+                                                                              Border.all(color: const Color(0xFF16A34A).withOpacity(0.3)),
+                                                                        ),
+                                                                        child:
+                                                                            Row(
+                                                                          mainAxisSize:
+                                                                              MainAxisSize.min,
+                                                                          children: [
+                                                                            Text(label,
+                                                                                style: TextStyle(fontSize: 10.sp, color: const Color(0xFF15803D))),
+                                                                            if (hasDetail) ...[
+                                                                              SizedBox(width: 2.w),
+                                                                              Icon(Icons.info_outline, size: 9.sp, color: const Color(0xFF15803D)),
+                                                                            ],
+                                                                          ],
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                );
+                                                              },
+                                                            ),
                                                           ],
                                                         ),
                                                       ],

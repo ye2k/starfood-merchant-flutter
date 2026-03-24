@@ -33,7 +33,7 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
   void initState() {
     super.initState();
     _addPackage(defaultName: '单人餐', defaultQty: 50);
-    _addPackage(defaultName: '双人餐', defaultQty: 30);
+    _addPackage(defaultName: '双人餐', defaultQty: 50);
     _loadExistingActivity();
   }
 
@@ -194,6 +194,10 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
         Fluttertoast.showToast(msg: '套餐${i + 1}还未选择菜品');
         return false;
       }
+    }
+    if (_totalPrizes < 100) {
+      Fluttertoast.showToast(msg: '总奖品份数不足，至少需要 100 份（当前 $_totalPrizes 份）');
+      return false;
     }
     if (_selectedDrawDate == null) {
       Fluttertoast.showToast(msg: '请选择开奖日期');
@@ -1096,44 +1100,75 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
   }
 
   Widget _buildTotalPrizesCard() {
+    final isEnough = _totalPrizes >= 100;
     return Container(
       padding: EdgeInsets.all(16.w),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: const Color(0xFFE67E22).withOpacity(0.3)),
+        border: Border.all(
+          color: isEnough
+              ? const Color(0xFFE67E22).withOpacity(0.3)
+              : Colors.red.withOpacity(0.5),
+          width: isEnough ? 1 : 1.5,
+        ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(Icons.celebration,
-                  color: const Color(0xFFE67E22), size: 20.w),
-              SizedBox(width: 8.w),
-              Text(
-                '总奖品数量',
-                style: TextStyle(fontSize: 15.sp, color: Colors.black87),
+              Row(
+                children: [
+                  Icon(Icons.celebration,
+                      color: const Color(0xFFE67E22), size: 20.w),
+                  SizedBox(width: 8.w),
+                  Text(
+                    '总奖品数量',
+                    style: TextStyle(fontSize: 15.sp, color: Colors.black87),
+                  ),
+                ],
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    '$_totalPrizes',
+                    style: TextStyle(
+                      fontSize: 24.sp,
+                      fontWeight: FontWeight.bold,
+                      color: isEnough ? const Color(0xFFE67E22) : Colors.red,
+                    ),
+                  ),
+                  SizedBox(width: 4.w),
+                  Text(
+                    '份',
+                    style: TextStyle(fontSize: 14.sp, color: Colors.grey[600]),
+                  ),
+                  SizedBox(width: 8.w),
+                  Text(
+                    '/ 最少100份',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: isEnough ? Colors.grey[400] : Colors.red,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-          Row(
-            children: [
-              Text(
-                '$_totalPrizes',
-                style: TextStyle(
-                  fontSize: 24.sp,
-                  fontWeight: FontWeight.bold,
-                  color: const Color(0xFFE67E22),
-                ),
+          if (!isEnough) ...[
+            SizedBox(height: 6.h),
+            Text(
+              '⚠️ 还差 ${100 - _totalPrizes} 份才能达到最低要求（合计 ≥ 100 份）',
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.red[700],
               ),
-              SizedBox(width: 4.w),
-              Text(
-                '份',
-                style: TextStyle(fontSize: 14.sp, color: Colors.grey[600]),
-              ),
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );

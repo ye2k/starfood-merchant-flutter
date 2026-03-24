@@ -27,6 +27,7 @@ class DishService {
     String? thumbnailImage,
     String prefabStatus = 'no_display',
     int? weightGrams,
+    List<Map<String, dynamic>>? weightItems,
     bool isDraft = true,
   }) async {
     try {
@@ -61,6 +62,9 @@ class DishService {
       }
       if (weightGrams != null) {
         data['weight_grams'] = weightGrams;
+      }
+      if (weightItems != null) {
+        data['weight_items'] = weightItems;
       }
 
       final response = await _apiService.post(
@@ -281,6 +285,7 @@ class DishService {
     String? thumbnailImage,
     String prefabStatus = 'no_display',
     int? weightGrams,
+    List<Map<String, dynamic>>? weightItems,
   }) async {
     try {
       print('✏️ [菜品服务] 更新菜品...');
@@ -309,6 +314,9 @@ class DishService {
       }
       if (weightGrams != null) {
         data['weight_grams'] = weightGrams;
+      }
+      if (weightItems != null) {
+        data['weight_items'] = weightItems;
       }
 
       final response = await _apiService.put(

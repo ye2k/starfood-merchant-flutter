@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import '../../routes/app_routes.dart';
 import '../../services/dish_service.dart';
+import '../../widgets/weight_items_dialog.dart';
 import 'category_management_page.dart';
 import 'dish_search_page.dart';
 
@@ -1400,16 +1401,64 @@ class _DishListPageState extends State<DishListPage>
                               color: const Color(0xFFFF6B35),
                             ),
                           ),
-                          if (dish['weight_grams'] != null) ...[
-                            SizedBox(width: 6.w),
-                            Text(
-                              '${dish['weight_grams']}g',
-                              style: TextStyle(
-                                fontSize: 12.sp,
-                                color: Colors.grey[500],
-                              ),
-                            ),
-                          ],
+                          Builder(builder: (ctx) {
+                            final items = dish['weight_items'] as List?;
+                            String? weightLabel;
+                            if (items != null && items.isNotEmpty) {
+                              num total = 0;
+                              final allMl =
+                                  items.every((e) => e['unit'] == 'ml');
+                              for (final e in items) {
+                                total += num.tryParse(
+                                        e['value']?.toString() ?? '') ??
+                                    0;
+                              }
+                              weightLabel = '总克数：$total${allMl ? 'ml' : 'g'}';
+                            } else if (dish['weight_grams'] != null) {
+                              weightLabel = '总克数：${dish['weight_grams']}g';
+                            }
+                            if (weightLabel == null)
+                              return const SizedBox.shrink();
+                            final hasDetail = items != null && items.isNotEmpty;
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(width: 6.w),
+                                GestureDetector(
+                                  onTap: hasDetail
+                                      ? () => showWeightItemsDialog(ctx, items)
+                                      : null,
+                                  child: Container(
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: 5.w, vertical: 1.h),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFF0F9F4),
+                                      borderRadius: BorderRadius.circular(4.r),
+                                      border: Border.all(
+                                          color: const Color(0xFF16A34A)
+                                              .withOpacity(0.3)),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(weightLabel,
+                                            style: TextStyle(
+                                                fontSize: 11.sp,
+                                                color:
+                                                    const Color(0xFF15803D))),
+                                        if (hasDetail) ...[
+                                          SizedBox(width: 2.w),
+                                          Icon(Icons.info_outline,
+                                              size: 10.sp,
+                                              color: const Color(0xFF15803D)),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }),
                         ],
                       ),
                     ],
