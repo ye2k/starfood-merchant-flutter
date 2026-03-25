@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'merchant_activity_detail_page.dart';
 import 'merchant_activity_detail_display_page.dart';
 import 'merchant_lucky100_page.dart';
+import 'merchant_ephemeral_dish_page.dart';
 import '../../controllers/activity_controller.dart';
 
 class MerchantActivitiesPage extends StatelessWidget {
@@ -73,9 +74,14 @@ class MerchantActivitiesPage extends StatelessWidget {
 
                 SizedBox(height: 24.h),
 
+                // 昙花一现活动入口（独立模块，始终显示）
+                _buildEphemeralDishCard(),
+
+                SizedBox(height: 24.h),
+
                 // 活动列表标题
                 Text(
-                  '可参与活动1',
+                  '平台活动',
                   style: TextStyle(
                     fontSize: 18.sp,
                     fontWeight: FontWeight.bold,
@@ -250,6 +256,14 @@ class MerchantActivitiesPage extends StatelessWidget {
           if (activity['id'] == 'lucky_100') {
             Get.to(
               () => const MerchantLucky100Page(),
+              transition: Transition.rightToLeft,
+            );
+            return;
+          }
+          // 昙花一现活动跳转专属管理页面
+          if (activity['id'] == 'ephemeral_dish') {
+            Get.to(
+              () => const MerchantEphemeralDishPage(),
               transition: Transition.rightToLeft,
             );
             return;
@@ -522,6 +536,118 @@ class MerchantActivitiesPage extends StatelessWidget {
     } catch (e) {
       return Colors.grey;
     }
+  }
+
+  // 昙花一现活动独立入口卡片
+  Widget _buildEphemeralDishCard() {
+    return GestureDetector(
+      onTap: () => Get.to(
+        () => const MerchantEphemeralDishPage(),
+        transition: Transition.rightToLeft,
+      ),
+      child: Container(
+        padding: EdgeInsets.all(16.w),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              const Color(0xFF9B59B6).withOpacity(0.08),
+              const Color(0xFF8E44AD).withOpacity(0.04),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(12.r),
+          border: Border.all(
+              color: const Color(0xFF9B59B6).withOpacity(0.25), width: 1.5),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 56.w,
+              height: 56.w,
+              decoration: BoxDecoration(
+                color: const Color(0xFF9B59B6).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(28.r),
+              ),
+              child: Icon(
+                Icons.local_florist,
+                color: const Color(0xFF9B59B6),
+                size: 28.w,
+              ),
+            ),
+            SizedBox(width: 14.w),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        '昙花一现',
+                        style: TextStyle(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      SizedBox(width: 8.w),
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 7.w, vertical: 2.h),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF9B59B6).withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
+                        child: Text(
+                          '自营活动',
+                          style: TextStyle(
+                            fontSize: 10.sp,
+                            color: const Color(0xFF9B59B6),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: 4.h),
+                  Text(
+                    '限时限量菜品活动',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: const Color(0xFF9B59B6),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  SizedBox(height: 6.h),
+                  Text(
+                    '指定菜品在限定时间与库存内上架，售完或到时间后自动下架',
+                    style: TextStyle(fontSize: 12.sp, color: Colors.grey[600]),
+                  ),
+                  SizedBox(height: 8.h),
+                  Row(
+                    children: [
+                      Icon(Icons.local_offer,
+                          size: 13.w, color: Colors.red.shade600),
+                      SizedBox(width: 4.w),
+                      Text(
+                        '限时 · 限量 · 唯一',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(width: 8.w),
+            Icon(Icons.arrow_forward_ios, color: Colors.grey[400], size: 16.w),
+          ],
+        ),
+      ),
+    );
   }
 
   IconData _parseIcon(String iconString) {

@@ -201,4 +201,65 @@ class ActivityService {
       rethrow;
     }
   }
+
+  // ==================== 昙花一现活动 ====================
+
+  /// 获取本餐厅所有昙花一现活动列表
+  Future<Response> getEphemeralDishActivities() async {
+    try {
+      print('🌸 [ActivityService] 获取昙花一现活动列表');
+      final response = await _apiService
+          .get('${ApiConfig.baseUrl}/merchant/activities/ephemeral-dish/');
+      print('✅ [ActivityService] 昙花一现列表获取成功');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 昙花一现列表获取失败: $e');
+      rethrow;
+    }
+  }
+
+  /// 创建昙花一现活动（stock和endTime可选，至少一个有值）
+  Future<Response> createEphemeralDishActivity({
+    required int dishId,
+    required int startTime,
+    int? endTime,
+    int? stock,
+    int perCustomerLimit = 1,
+  }) async {
+    try {
+      print(
+          '🌸 [ActivityService] 创建昙花一现活动: dishId=$dishId, stock=$stock, endTime=$endTime, perCustomerLimit=$perCustomerLimit');
+      final Map<String, dynamic> data = {
+        'dish_id': dishId,
+        'start_time': startTime,
+        'per_customer_limit': perCustomerLimit,
+      };
+      if (endTime != null) data['end_time'] = endTime;
+      if (stock != null) data['stock'] = stock;
+
+      final response = await _apiService.post(
+        '${ApiConfig.baseUrl}/merchant/activities/ephemeral-dish/',
+        data: data,
+      );
+      print('✅ [ActivityService] 昙花一现活动创建成功: ${response.data}');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 昙花一现活动创建失败: $e');
+      rethrow;
+    }
+  }
+
+  /// 获取可参与昙花一现活动的菜品列表
+  Future<Response> getEligibleDishesForEphemeral() async {
+    try {
+      print('🌸 [ActivityService] 获取可选菜品列表');
+      final response = await _apiService.get(
+          '${ApiConfig.baseUrl}/merchant/activities/ephemeral-dish/eligible-dishes/');
+      print('✅ [ActivityService] 可选菜品获取成功');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 可选菜品获取失败: $e');
+      rethrow;
+    }
+  }
 }

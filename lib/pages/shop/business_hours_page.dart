@@ -317,7 +317,7 @@ class _BusinessHoursPageState extends State<BusinessHoursPage>
           onPressed: () => Get.back(),
         ),
         title: Text(
-          '日常营业时间',
+          '日常营业时间1',
           style: TextStyle(
             fontSize: 18.sp,
             fontWeight: FontWeight.w600,
