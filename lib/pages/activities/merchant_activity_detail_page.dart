@@ -41,11 +41,29 @@ class _MerchantActivityDetailPageState
   DateTime? selectedEndDate;
   List<DateTime> selectedDates = [];
 
-  // 限量相关状态（用于"今天不买单"活动）
+  // 限量相关状态（用于“今天不买单”活动）
   bool quotaEnabled = true; // 默认启用限量
   int quotaLimit = 100; // 默认限量100份
   final TextEditingController _quotaController =
       TextEditingController(text: '100');
+
+  // 家乡年夜饭商家自定义折扣（滑动条 1折～9.9折，每格 0.1）
+  double _discountSliderValue = 8.0; // 默认 8.0 = 8折
+  String _selectedDiscount = '8折';
+  static const Map<String, double> _discountQuickPicks = {
+    '7折': 7.0,
+    '8折': 8.0,
+    '8.5折': 8.5,
+    '9折': 9.0,
+  };
+
+  String _formatDiscount(double v) {
+    final rounded = (v * 10).round() / 10;
+    if (rounded == rounded.truncateToDouble()) {
+      return '${rounded.toInt()}折';
+    }
+    return '${rounded.toStringAsFixed(1)}折';
+  }
 
   @override
   void initState() {
@@ -66,23 +84,19 @@ class _MerchantActivityDetailPageState
     print(' [ActivityDetail] 初始化默认时间, activityType: $activityType');
     print(' [ActivityDetail] 完整activity数据: ${widget.activity}');
 
-    if (activityType == 'black_fifth') {
-      // 黑月五号：默认每月5号
+    if (activityType == 'black_eighth') {
+      // 黑月八号：默认每月8号
       final now = DateTime.now();
-      selectedStartDate = DateTime(now.year, now.month, 5);
+      selectedStartDate = DateTime(now.year, now.month, 8);
       if (selectedStartDate!.isBefore(now)) {
-        // 如果当月5号已过，设置为下个月5号
-        selectedStartDate = DateTime(now.year, now.month + 1, 5);
+        // 如果当月8号已过，设置为下个月8号
+        final nextMonth = now.month == 12 ? 1 : now.month + 1;
+        final nextYear = now.month == 12 ? now.year + 1 : now.year;
+        selectedStartDate = DateTime(nextYear, nextMonth, 8);
       }
       selectedEndDate = selectedStartDate;
     } else if (activityType == 'surprise_dinner') {
-      // 惊喜年夜饭：默认除夕到年初二（三天）
-      final now = DateTime.now();
-      final currentYear = now.year;
-      // 农历除夕通常在1-2月之间，这里简化为固定日期
-      final chineseNewYearEve = DateTime(currentYear + 1, 2, 9); // 2025年除夕
-      selectedStartDate = chineseNewYearEve;
-      selectedEndDate = chineseNewYearEve.add(const Duration(days: 2));
+      // 家乡年夜饭：由商家自主设定活动时间，默认不预填
     } else if (activityType == 'today_nopay' ||
         activityType == 'free_bill' ||
         activityType?.contains('nopay') == true ||
@@ -119,13 +133,13 @@ class _MerchantActivityDetailPageState
             _buildActivityDetailsCard(activity, themeColor),
             SizedBox(height: 12.h),
 
-            // 成本说明卡片
-            _buildCostExplanationCard(activity),
-            SizedBox(height: 12.h),
-
             // 时间设置卡片（根据活动类型显示）
             if (_needsTimeSelection(activity['id']))
               _buildTimeSettingCard(activity, themeColor),
+
+            // 成本说明卡片
+            _buildCostExplanationCard(activity),
+            SizedBox(height: 12.h),
 
             // 今天不买单活动专属：活动菜品管理
             if (_isFreeBillActivity) ...[
@@ -950,7 +964,7 @@ class _MerchantActivityDetailPageState
       return _buildMainFreeBillTimeSelector(actionColor);
     } else if (activityType == 'surprise_dinner') {
       return _buildMainSurpriseDinnerTimeSelector(actionColor);
-    } else if (activityType == 'black_fifth') {
+    } else if (activityType == 'black_eighth') {
       return _buildMainBlackFifthTimeSelector(actionColor);
     } else {
       return _buildMainGenericTimeSelector(actionColor, activityType);
@@ -1284,80 +1298,218 @@ class _MerchantActivityDetailPageState
     );
   }
 
-  /// 主页面：惊喜年夜饭时间显示器（预设时间）
+  /// 主页面：家乡年夜饭配置（商家自选折扣+日期）
   Widget _buildMainSurpriseDinnerTimeSelector(Color actionColor) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // 折扣设置
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.local_offer, color: actionColor, size: 18.w),
+                SizedBox(width: 6.w),
+                Text(
+                  '设置折扣',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Colors.grey[700],
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 6.h),
+              decoration: BoxDecoration(
+                color: actionColor,
+                borderRadius: BorderRadius.circular(20.r),
+              ),
+              child: Text(
+                _selectedDiscount,
+                style: TextStyle(
+                  fontSize: 12.sp,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: 10.h),
+        // 常用快捷选项
+        Wrap(
+          spacing: 10.w,
+          runSpacing: 8.h,
+          children: _discountQuickPicks.entries.map((e) {
+            final selected = _selectedDiscount == e.key;
+            return GestureDetector(
+              onTap: () => setState(() {
+                _selectedDiscount = e.key;
+                _discountSliderValue = e.value;
+              }),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                decoration: BoxDecoration(
+                  color: selected ? actionColor : Colors.white,
+                  borderRadius: BorderRadius.circular(20.r),
+                  border: Border.all(
+                    color: selected ? actionColor : Colors.grey[300]!,
+                    width: selected ? 2 : 1,
+                  ),
+                  boxShadow: selected
+                      ? [
+                          BoxShadow(
+                            color: actionColor.withOpacity(0.25),
+                            blurRadius: 5,
+                            offset: const Offset(0, 2),
+                          )
+                        ]
+                      : [],
+                ),
+                child: Text(
+                  e.key,
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                    color: selected ? Colors.white : Colors.grey[700],
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        SizedBox(height: 12.h),
+        // 滑动条 1折 ~ 9.9折，每格 0.1
+        Row(
+          children: [
+            Text(
+              '1折',
+              style: TextStyle(fontSize: 12.sp, color: Colors.grey[500]),
+            ),
+            Expanded(
+              child: SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 4,
+                  thumbShape: RoundSliderThumbShape(enabledThumbRadius: 10.r),
+                  overlayShape: RoundSliderOverlayShape(overlayRadius: 18.r),
+                ),
+                child: Slider(
+                  value: _discountSliderValue,
+                  min: 1.0,
+                  max: 9.9,
+                  divisions: 89,
+                  activeColor: actionColor,
+                  inactiveColor: actionColor.withOpacity(0.2),
+                  label: _selectedDiscount,
+                  onChanged: (v) {
+                    setState(() {
+                      _discountSliderValue = v;
+                      _selectedDiscount = _formatDiscount(v);
+                    });
+                  },
+                ),
+              ),
+            ),
+            Text(
+              '9.9折',
+              style: TextStyle(fontSize: 12.sp, color: Colors.grey[500]),
+            ),
+          ],
+        ),
+        SizedBox(height: 16.h),
+        // 活动日期范围
         Text(
-          '惊喜年夜饭活动时间',
+          '设置活动日期',
           style: TextStyle(
             fontSize: 14.sp,
             color: Colors.grey[700],
             fontWeight: FontWeight.w500,
           ),
         ),
-        SizedBox(height: 12.h),
-        Container(
-          width: double.infinity,
-          padding: EdgeInsets.all(16.w),
-          decoration: BoxDecoration(
-            color: Colors.red.shade50,
-            borderRadius: BorderRadius.circular(12.r),
-            border: Border.all(color: Colors.red.shade200, width: 2),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: EdgeInsets.all(8.w),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade100,
-                  borderRadius: BorderRadius.circular(8.r),
+        SizedBox(height: 8.h),
+        GestureDetector(
+          onTap: () async {
+            final picked = await showDateRangePicker(
+              context: context,
+              firstDate: DateTime.now(),
+              lastDate: DateTime.now().add(const Duration(days: 365)),
+              initialDateRange:
+                  (selectedStartDate != null && selectedEndDate != null)
+                      ? DateTimeRange(
+                          start: selectedStartDate!, end: selectedEndDate!)
+                      : null,
+              locale: const Locale('zh'),
+              helpText: '选择活动日期范围',
+              cancelText: '取消',
+              confirmText: '确定',
+              builder: (ctx, child) => Theme(
+                data: Theme.of(ctx).copyWith(
+                  colorScheme: ColorScheme.light(
+                    primary: actionColor,
+                    onPrimary: Colors.white,
+                  ),
                 ),
-                child: Icon(Icons.celebration,
-                    color: Colors.red.shade600, size: 20.w),
+                child: child!,
               ),
-              SizedBox(width: 16.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      selectedStartDate != null && selectedEndDate != null
-                          ? '${_formatDate(selectedStartDate!)} - ${_formatDate(selectedEndDate!)}'
-                          : '春节期间（除夕至年初二）',
-                      style: TextStyle(
-                        fontSize: 16.sp,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.red.shade700,
-                      ),
+            );
+            if (picked != null) {
+              setState(() {
+                selectedStartDate = picked.start;
+                selectedEndDate = picked.end;
+              });
+            }
+          },
+          child: Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(14.w),
+            decoration: BoxDecoration(
+              color: (selectedStartDate != null)
+                  ? actionColor.withOpacity(0.05)
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(8.r),
+              border: Border.all(
+                color: (selectedStartDate != null)
+                    ? actionColor
+                    : Colors.grey[300]!,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.date_range, color: actionColor, size: 20.w),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Text(
+                    (selectedStartDate != null && selectedEndDate != null)
+                        ? '${_formatDate(selectedStartDate!)}  →  ${_formatDate(selectedEndDate!)}'
+                        : '点击选择活动开始和结束日期',
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      color: (selectedStartDate != null)
+                          ? Colors.black87
+                          : Colors.grey[400],
                     ),
-                    Text(
-                      '自动生效，共3天',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: Colors.red.shade600,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
-              Icon(Icons.info_outline, size: 16.w, color: Colors.red.shade400),
-            ],
+                Icon(Icons.chevron_right, color: Colors.grey[400], size: 18.w),
+              ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  /// 主页面：黑月五号时间显示器（预设时间）
+  /// 主页面：黑月八号时间显示器（预设时间）
   Widget _buildMainBlackFifthTimeSelector(Color actionColor) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '黑月五号活动时间',
+          '黑月八号活动时间',
           style: TextStyle(
             fontSize: 14.sp,
             color: Colors.grey[700],
@@ -1392,7 +1544,7 @@ class _MerchantActivityDetailPageState
                     Text(
                       selectedStartDate != null
                           ? _formatDate(selectedStartDate!)
-                          : '每月5号',
+                          : '每月8号',
                       style: TextStyle(
                         fontSize: 16.sp,
                         fontWeight: FontWeight.w600,
@@ -1866,7 +2018,7 @@ class _MerchantActivityDetailPageState
         activityType == 'surprise_dinner' || // 惊喜年夜饭
         activityType == 'free_bill' || // 今天不买单
         activityType == 'today_nopay' || // 今天不买单（新增）
-        activityType == 'black_fifth' || // 黑月五号
+        activityType == 'black_eighth' || // 黑月八号
         activityType == 'anniversary' || // 周年庆（变体）
         activityType == 'today_free' || // 今天不买单（变体）
         activityType?.contains('anniversary') == true || // 包含周年庆的活动
@@ -2027,49 +2179,7 @@ class _MerchantActivityDetailPageState
   Widget _buildGenericTimeSelector(Color actionColor, String? activityType) {
     // 根据活动类型显示不同的时间选择器
     if (activityType == 'surprise_dinner') {
-      // 惊喜年夜饭：显示已预设的春节时间，但允许用户修改
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '惊喜年夜饭活动时间（默认：除夕至年初二）',
-            style: TextStyle(
-              fontSize: 14.sp,
-              color: Colors.grey[700],
-            ),
-          ),
-          SizedBox(height: 8.h),
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.all(12.w),
-            decoration: BoxDecoration(
-              color: Colors.orange.shade50,
-              borderRadius: BorderRadius.circular(8.r),
-              border: Border.all(color: actionColor.withOpacity(0.3)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.schedule, color: actionColor, size: 16.w),
-                SizedBox(width: 8.w),
-                Expanded(
-                  child: Text(
-                    selectedStartDate != null && selectedEndDate != null
-                        ? '${_formatDate(selectedStartDate!)} - ${_formatDate(selectedEndDate!)}'
-                        : '春节期间（除夕至年初二，共3天）',
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.orange.shade700,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-                Icon(Icons.info_outline,
-                    size: 14.w, color: Colors.orange.shade600),
-              ],
-            ),
-          ),
-        ],
-      );
+      return _buildMainSurpriseDinnerTimeSelector(actionColor);
     } else {
       // 其他活动的通用时间选择器
       return Column(
@@ -2171,10 +2281,14 @@ class _MerchantActivityDetailPageState
       case 'today_nopay':
         final quotaText = quotaEnabled ? '限量${quotaLimit}份，' : '';
         return '确认参与"今天不买单"活动吗？${quotaText}活动将在所选日期自动生效。';
-      case 'black_fifth':
-        return '确认参与"黑月五号"活动吗？活动将在每月5号自动生效。';
+      case 'black_eighth':
+        return '确认参与"黑月八号"活动吗？活动将在每月8号自动生效，开启后每月自动续期。';
       case 'surprise_dinner':
-        return '确认参与"惊喜年夜饭"活动吗？活动将在春节期间（除夕至年初二）自动生效。';
+        final dateRange = (selectedStartDate != null && selectedEndDate != null)
+            ? '（${_formatDate(selectedStartDate!)} 至 ${_formatDate(selectedEndDate!)}）'
+            : '';
+        final discountText = '折扣: $_selectedDiscount，';
+        return '确认参与"家乡年夜饭"活动吗？$discountText活动时间$dateRange。';
       default:
         return '确认参与此活动吗？参与后将按活动规则自动执行。';
     }
@@ -2189,6 +2303,18 @@ class _MerchantActivityDetailPageState
       if (selectedStartDate == null) {
         Fluttertoast.showToast(
           msg: '请先选择活动时间',
+          toastLength: Toast.LENGTH_SHORT,
+          gravity: ToastGravity.CENTER,
+        );
+        return false;
+      }
+    }
+
+    // 家乡年夜饭：必须选日期
+    if (activityType == 'surprise_dinner') {
+      if (selectedStartDate == null || selectedEndDate == null) {
+        Fluttertoast.showToast(
+          msg: '请先选择活动日期范围',
           toastLength: Toast.LENGTH_SHORT,
           gravity: ToastGravity.CENTER,
         );
@@ -2242,28 +2368,32 @@ class _MerchantActivityDetailPageState
               selectedEndDate!.difference(selectedStartDate!).inDays + 1,
         });
       }
-    } else if (activityType == 'black_fifth') {
-      // 每月5号
+    } else if (activityType == 'black_eighth') {
+      // 每月8号
       data.addAll({
         'time_rules': [
           {
             'rule_type': 'monthly',
-            'day_of_month': 5,
+            'day_of_month': 8,
             'duration': 24,
           }
         ],
       });
     } else if (activityType == 'surprise_dinner') {
-      // 春节期间
-      data.addAll({
-        'time_rules': [
-          {
-            'rule_type': 'festival',
-            'festival_code': 'spring_festival',
-            'duration': 72,
-          }
-        ],
-      });
+      // 家乡年夜饭：商家自定义折扣和日期
+      data['custom_discount'] = _selectedDiscount;
+      if (selectedStartDate != null) {
+        data['custom_start_date'] =
+            '${selectedStartDate!.year.toString().padLeft(4, '0')}-'
+            '${selectedStartDate!.month.toString().padLeft(2, '0')}-'
+            '${selectedStartDate!.day.toString().padLeft(2, '0')}';
+      }
+      if (selectedEndDate != null) {
+        data['custom_end_date'] =
+            '${selectedEndDate!.year.toString().padLeft(4, '0')}-'
+            '${selectedEndDate!.month.toString().padLeft(2, '0')}-'
+            '${selectedEndDate!.day.toString().padLeft(2, '0')}';
+      }
     }
 
     // 为"今天不买单"活动添加限量设置和菜品数据

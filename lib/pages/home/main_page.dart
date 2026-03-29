@@ -42,6 +42,8 @@ class _MainPageState extends State<MainPage> {
   final MerchantWebSocketService _wsService = MerchantWebSocketService();
   StreamSubscription? _newOrderSubscription;
   StreamSubscription? _verificationCompleteSubscription;
+  StreamSubscription? _fullPaymentCompleteSubscription;
+  StreamSubscription? _complaintSubscription;
 
   // API服务
   final ApiService _apiService = ApiService();
@@ -115,6 +117,19 @@ class _MainPageState extends State<MainPage> {
             _wsService.verificationCompleteStream.listen((data) {
           print('🔔 [MainPage] 收到核销完成事件: $data');
           _handleVerificationComplete();
+        });
+
+        // 监听用户全款支付完成事件
+        _fullPaymentCompleteSubscription =
+            _wsService.fullPaymentCompleteStream.listen((data) {
+          print('💰 [MainPage] 收到用户全款支付完成事件: $data');
+          _handleFullPaymentComplete(data);
+        });
+
+        // 监听用户投诉事件
+        _complaintSubscription = _wsService.complaintStream.listen((data) {
+          print('🚨 [MainPage] 收到用户投诉事件: $data');
+          _handleComplaint(data);
         });
 
         // 初始化徽标数量：延迟等待订单页面加载完成
@@ -212,6 +227,439 @@ class _MainPageState extends State<MainPage> {
     _showGlobalNotification('您有新的订单！', Icons.notifications_active);
   }
 
+  /// 处理用户全款支付完成事件
+  void _handleFullPaymentComplete(Map<String, dynamic> data) {
+    print('💰 [MainPage] 处理全款支付完成事件');
+
+    // 通知订单页面刷新数据
+    final orderPageState = _orderPageKey.currentState;
+    if (orderPageState != null && orderPageState.mounted) {
+      (orderPageState as dynamic).refreshOrdersFromWebSocket();
+    }
+
+    if (!mounted) return;
+
+    final customerName = (data['customer_name'] ?? '顾客').toString();
+    final orderId = (data['order_id'] ?? '').toString();
+    final tableNumber = (data['table_number'] ?? '').toString();
+    final paidAmount = (data['paid_amount'] ?? 0.0) is num
+        ? (data['paid_amount'] as num).toDouble()
+        : 0.0;
+    final finalAmount = (data['final_amount'] ?? 0.0) is num
+        ? (data['final_amount'] as num).toDouble()
+        : 0.0;
+    final rawItems = data['items'];
+    final List<Map<String, dynamic>> items = (rawItems is List)
+        ? rawItems.whereType<Map<String, dynamic>>().toList()
+        : [];
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.82,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // ── 顶部渐变标题栏 ──
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF43A047), Color(0xFF1B5E20)],
+                  ),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.payments_outlined,
+                          color: Colors.white, size: 26),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '用户已全额付款',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$customerName 已完成全额结账',
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.85),
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── 可滚动内容区 ──
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 订单概要行（订单号 + 桌号）
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[50],
+                          borderRadius: BorderRadius.circular(12),
+                          border:
+                              Border.all(color: Colors.grey[200]!, width: 1),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _infoCell(
+                                icon: Icons.receipt_long_outlined,
+                                label: '订单编号',
+                                value: orderId.length > 14
+                                    ? '…${orderId.substring(orderId.length - 14)}'
+                                    : orderId,
+                              ),
+                            ),
+                            if (tableNumber.isNotEmpty) ...[
+                              Container(
+                                width: 1,
+                                height: 36,
+                                color: Colors.grey[300],
+                                margin:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                              ),
+                              Expanded(
+                                child: _infoCell(
+                                  icon: Icons.table_restaurant_outlined,
+                                  label: '桌号',
+                                  value: tableNumber,
+                                  valueStyle: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1565C0),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      if (items.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        Row(
+                          children: [
+                            const Icon(Icons.restaurant_menu,
+                                size: 16, color: Color(0xFF43A047)),
+                            const SizedBox(width: 6),
+                            const Text(
+                              '菜品明细',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF333333),
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              '共 ${items.length} 种',
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.grey[500]),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border:
+                                Border.all(color: Colors.grey[200]!, width: 1),
+                          ),
+                          child: Column(
+                            children: List.generate(items.length, (i) {
+                              final item = items[i];
+                              final name = (item['dish_name'] ?? '').toString();
+                              final qty = item['quantity'] ?? 0;
+                              final price = (item['unit_price'] ?? 0.0) is num
+                                  ? (item['unit_price'] as num).toDouble()
+                                  : 0.0;
+                              final sub = (item['subtotal'] ?? 0.0) is num
+                                  ? (item['subtotal'] as num).toDouble()
+                                  : 0.0;
+                              final spec =
+                                  (item['specifications'] ?? '').toString();
+                              final isLast = i == items.length - 1;
+                              return Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 10),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Container(
+                                          width: 22,
+                                          height: 22,
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFF43A047)
+                                                .withOpacity(0.12),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Text(
+                                            '${i + 1}',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF2E7D32),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                name,
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Color(0xFF212121),
+                                                ),
+                                              ),
+                                              if (spec.isNotEmpty)
+                                                Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                          top: 2),
+                                                  child: Text(
+                                                    spec,
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      color: Colors.grey[500],
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              '¥${sub.toStringAsFixed(2)}',
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                                color: Color(0xFF212121),
+                                              ),
+                                            ),
+                                            Text(
+                                              '×$qty @ ¥${price.toStringAsFixed(2)}',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.grey[500],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (!isLast)
+                                    Divider(
+                                        height: 1,
+                                        indent: 46,
+                                        color: Colors.grey[100]),
+                                ],
+                              );
+                            }),
+                          ),
+                        ),
+                      ],
+
+                      const SizedBox(height: 16),
+
+                      // 金额汇总
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFE8F5E9), Color(0xFFF1F8E9)],
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color: const Color(0xFFA5D6A7), width: 1),
+                        ),
+                        child: Column(
+                          children: [
+                            if (finalAmount > 0 &&
+                                (finalAmount - paidAmount).abs() > 0.01) ...[
+                              _amountRow(
+                                label: '订单总额',
+                                value: '¥${finalAmount.toStringAsFixed(2)}',
+                                labelColor: Colors.grey[600]!,
+                                valueColor: Colors.grey[700]!,
+                                valueFontSize: 14,
+                                bold: false,
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            _amountRow(
+                              label: '实收金额',
+                              value: '¥${paidAmount.toStringAsFixed(2)}',
+                              labelColor: Colors.grey[700]!,
+                              valueColor: const Color(0xFF2E7D32),
+                              valueFontSize: 22,
+                              bold: true,
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ),
+              ),
+
+              // ── 底部按钮 ──
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF43A047),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: const Text(
+                      '知道了',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 信息格子（图标 + 标签 + 值）
+  Widget _infoCell({
+    required IconData icon,
+    required String label,
+    required String value,
+    TextStyle? valueStyle,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Icon(icon, size: 15, color: Colors.grey[500]),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: TextStyle(fontSize: 11, color: Colors.grey[500])),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: valueStyle ??
+                    const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF212121)),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 金额行
+  Widget _amountRow({
+    required String label,
+    required String value,
+    required Color labelColor,
+    required Color valueColor,
+    required double valueFontSize,
+    required bool bold,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: TextStyle(fontSize: 13, color: labelColor)),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: valueFontSize,
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+            color: valueColor,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 处理用户投诉事件
+  void _handleComplaint(Map<String, dynamic> data) {
+    print('🚨 [MainPage] 处理投诉事件');
+    // 通知首页增加投诉计数
+    final homePageState = _homePageKey.currentState;
+    if (homePageState != null && homePageState.mounted) {
+      (homePageState as dynamic).onNewComplaint(data);
+    }
+  }
+
   /// 处理核销完成事件
   void _handleVerificationComplete() {
     print('✅ [MainPage] 处理核销完成事件');
@@ -285,6 +733,8 @@ class _MainPageState extends State<MainPage> {
   void dispose() {
     _newOrderSubscription?.cancel();
     _verificationCompleteSubscription?.cancel();
+    _fullPaymentCompleteSubscription?.cancel();
+    _complaintSubscription?.cancel();
     _wsService.dispose();
     _badgeController.dispose();
     super.dispose();

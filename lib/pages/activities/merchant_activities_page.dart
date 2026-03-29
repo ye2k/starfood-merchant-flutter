@@ -20,7 +20,7 @@ class MerchantActivitiesPage extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
         title: Text(
-          '参与活动',
+          '参与活动1',
           style: TextStyle(
             color: Colors.black87,
             fontSize: 18.sp,
@@ -358,7 +358,7 @@ class MerchantActivitiesPage extends StatelessWidget {
                               ),
                             ),
                           )
-                        else if (activity['id'] == 'black_fifth' &&
+                        else if (activity['id'] == 'black_eighth' &&
                             activity['activityPhaseDisplay'] != null)
                           Container(
                             padding: EdgeInsets.symmetric(
@@ -498,8 +498,8 @@ class MerchantActivitiesPage extends StatelessWidget {
         'cost': '商家承担7折成本，平台重点推荐位展示',
       },
       {
-        'id': 'black_fifth',
-        'title': '黑月五号',
+        'id': 'black_eighth',
+        'title': '黑月八号',
         'subtitle': '每月限时',
         'description': '每月5号神秘优惠',
         'discount': '5折',

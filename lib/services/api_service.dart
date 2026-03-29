@@ -5,9 +5,9 @@ import 'package:starfood_merchant/config/api_config.dart';
 class ApiService {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
-  
+
   late Dio _dio;
-  
+
   ApiService._internal() {
     _dio = Dio(BaseOptions(
       baseUrl: ApiConfig.baseUrl,
@@ -17,28 +17,30 @@ class ApiService {
         'Content-Type': 'application/json',
       },
     ));
-    
+
     // 添加拦截器
     _dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
         // 添加Token
         final prefs = await SharedPreferences.getInstance();
         final token = prefs.getString(ApiConfig.tokenKey);
-        
+
         print('🔐 [API请求] ${options.method} ${options.path}');
-        print('🔑 [Token] ${token != null ? "已找到Token: ${token.substring(0, 20)}..." : "❌ Token为空"}');
-        
+        print(
+            '🔑 [Token] ${token != null ? "已找到Token: ${token.substring(0, 20)}..." : "❌ Token为空"}');
+
         if (token != null && token.isNotEmpty) {
           options.headers['Authorization'] = 'Bearer $token';
           print('✅ [请求头] Authorization已添加');
         } else {
           print('⚠️ [警告] 未找到Token，请求可能失败');
         }
-        
+
         return handler.next(options);
       },
       onResponse: (response, handler) {
-        print('✅ [响应成功] ${response.statusCode} ${response.requestOptions.path}');
+        print(
+            '✅ [响应成功] ${response.statusCode} ${response.requestOptions.path}');
         return handler.next(response);
       },
       onError: (DioException error, handler) {
@@ -51,7 +53,7 @@ class ApiService {
       },
     ));
   }
-  
+
   // GET请求
   Future<Response> get(String path, {Map<String, dynamic>? params}) async {
     try {
@@ -60,7 +62,7 @@ class ApiService {
       rethrow;
     }
   }
-  
+
   // POST请求
   Future<Response> post(String path, {dynamic data}) async {
     try {
@@ -69,7 +71,7 @@ class ApiService {
       rethrow;
     }
   }
-  
+
   // PUT请求
   Future<Response> put(String path, {dynamic data}) async {
     try {
@@ -78,7 +80,16 @@ class ApiService {
       rethrow;
     }
   }
-  
+
+  // PATCH请求
+  Future<Response> patch(String path, {dynamic data}) async {
+    try {
+      return await _dio.patch(path, data: data);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
   // DELETE请求
   Future<Response> delete(String path, {dynamic data}) async {
     try {
@@ -87,7 +98,7 @@ class ApiService {
       rethrow;
     }
   }
-  
+
   // 上传文件
   Future<Response> uploadFile(String path, String filePath) async {
     try {

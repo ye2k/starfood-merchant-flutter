@@ -202,6 +202,22 @@ class ActivityService {
     }
   }
 
+  /// 切换连续参加状态（黑月八号等周期性活动）
+  Future<Response> toggleAutoRenew(String activityType, bool autoRenew) async {
+    try {
+      print('🔄 [ActivityService] 切换连续参加: $activityType -> $autoRenew');
+      final response = await _apiService.patch(
+        '${ApiConfig.baseUrl}/merchant/activities/participation/',
+        data: {'activity_type': activityType, 'auto_renew': autoRenew},
+      );
+      print('✅ [ActivityService] 连续参加切换成功: ${response.data}');
+      return response;
+    } catch (e) {
+      print('❌ [ActivityService] 连续参加切换失败: $e');
+      rethrow;
+    }
+  }
+
   // ==================== 昙花一现活动 ====================
 
   /// 获取本餐厅所有昙花一现活动列表

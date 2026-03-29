@@ -31,7 +31,10 @@ class _MerchantActivityDetailDisplayPageState
   // 状态管理
   Map<String, dynamic> _currentActivity = {};
   bool _isLoading = false;
-  bool get isParticipating => _currentActivity['isParticipating'] ?? true;
+  bool get isParticipating =>
+      (_currentActivity['isParticipating'] as bool?) == true ||
+      (_currentActivity['has_surprise_participation'] as bool?) == true ||
+      _currentActivity.isEmpty;
 
   // 活动菜品（仅今天不买单使用）
   List<Map<String, dynamic>> _activityDishes = [];
@@ -42,6 +45,10 @@ class _MerchantActivityDetailDisplayPageState
   int _quotaLimit = 0;
   int _quotaUsed = 0;
   bool _isLoadingQuota = false;
+
+  // 连续参加状态（黑月八号等周期性活动）
+  bool _autoRenew = true;
+  bool _isTogglingAutoRenew = false;
 
   // 判断是否是今天不买单活动
   bool get _isFreeBillActivity {
@@ -86,6 +93,7 @@ class _MerchantActivityDetailDisplayPageState
         if (responseData['success'] == true && responseData['data'] != null) {
           setState(() {
             _currentActivity = Map<String, dynamic>.from(responseData['data']);
+            _autoRenew = (_currentActivity['auto_renew'] as bool?) ?? true;
           });
           print('✅ [活动详情] 数据获取成功');
 
@@ -338,7 +346,7 @@ class _MerchantActivityDetailDisplayPageState
     return Scaffold(
       backgroundColor: Colors.grey[50],
       appBar: AppBar(
-        title: const Text('活动详情'),
+        title: const Text('活动详情1'),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black87,
         elevation: 0,
@@ -385,8 +393,8 @@ class _MerchantActivityDetailDisplayPageState
         _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
     final String activityId = activity['id'] ?? '';
 
-    // 黑月五号特殊处理
-    if (activityId == 'black_fifth') {
+    // 黑月八号特殊处理
+    if (activityId == 'black_eighth') {
       return _buildBlackFifthStatusCard(themeColor);
     }
 
@@ -463,7 +471,7 @@ class _MerchantActivityDetailDisplayPageState
     );
   }
 
-  /// 构建黑月五号专用状态卡片
+  /// 构建黑月八号专用状态卡片
   Widget _buildBlackFifthStatusCard(Color themeColor) {
     final activity = widget.activity;
     final String phase = activity['activityPhase'] ?? 'registration';
@@ -483,7 +491,7 @@ class _MerchantActivityDetailDisplayPageState
       case 'active':
         statusIcon = Icons.flash_on;
         statusText = isParticipating ? '活动进行中' : '活动进行中';
-        statusDetail = '黑月五号正在进行！';
+        statusDetail = '黑月八号正在进行！';
         break;
       case 'ended':
         statusIcon = Icons.event_busy;
@@ -575,6 +583,11 @@ class _MerchantActivityDetailDisplayPageState
 
   /// 构建活动详情卡片
   Widget _buildActivityDetailsCard(Map<String, dynamic> activity) {
+    final bool isBlackEighth = (activity['id'] ?? '') == 'black_eighth';
+    final bool isSurpriseDinner = (activity['id'] ?? '') == 'surprise_dinner';
+    final String? customDiscount = activity['custom_discount'] as String?;
+    final String? customStartDate = activity['custom_start_date'] as String?;
+    final String? customEndDate = activity['custom_end_date'] as String?;
     return _buildDisplayCard(
       title: '活动详情',
       icon: Icons.description,
@@ -589,17 +602,35 @@ class _MerchantActivityDetailDisplayPageState
         _buildDisplayItem(
           icon: Icons.local_offer,
           label: '优惠力度',
-          value: activity['discount'] ?? '暂无',
+          value: isSurpriseDinner
+              ? (customDiscount != null ? '商家自设：$customDiscount' : '商家自设')
+              : (activity['discount'] ?? '暂无'),
         ),
         Divider(height: 20.h, color: Colors.grey[200]),
         _buildDisplayItem(
           icon: Icons.schedule,
           label: '活动周期',
-          value: activity['duration'] ?? '暂无',
+          value: isSurpriseDinner
+              ? (customStartDate != null && customEndDate != null
+                  ? '$customStartDate 至 $customEndDate'
+                  : (customStartDate ?? '商家自定义'))
+              : (activity['duration'] ?? '暂无'),
         ),
-        if (activity['rules'] != null) ...[
+        if (activity['rules'] != null && !isSurpriseDinner) ...[
           Divider(height: 20.h, color: Colors.grey[200]),
-          _buildRulesDisplayItem(activity['rules']),
+          _buildRulesDisplayItem(activity['rules'].toString()),
+        ],
+        if (isSurpriseDinner && isParticipating && customDiscount != null) ...[
+          Divider(height: 20.h, color: Colors.grey[200]),
+          _buildDisplayItem(
+            icon: Icons.info_outline,
+            label: '活动说明',
+            value: '顾客下单享受 $customDiscount 优惠，活动期间自动生效',
+          ),
+        ],
+        if (isBlackEighth && isParticipating) ...[
+          Divider(height: 20.h, color: Colors.grey[200]),
+          _buildAutoRenewToggle(Colors.green),
         ],
       ],
     );
@@ -679,7 +710,7 @@ class _MerchantActivityDetailDisplayPageState
       return _buildFreeBillTimeDisplay(themeColor);
     } else if (activityType == 'surprise_dinner') {
       return _buildSurpriseDinnerTimeDisplay();
-    } else if (activityType == 'black_fifth') {
+    } else if (activityType == 'black_eighth') {
       return _buildBlackFifthTimeDisplay();
     } else {
       return _buildGenericTimeDisplay(themeColor);
@@ -954,69 +985,102 @@ class _MerchantActivityDetailDisplayPageState
     );
   }
 
-  /// 惊喜年夜饭时间显示
+  /// 家乡年夜饭时间显示（显示商家自定义折扣和日期）
   Widget _buildSurpriseDinnerTimeDisplay() {
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: Colors.red.shade50,
-        borderRadius: BorderRadius.circular(12.r),
-        border: Border.all(color: Colors.red.shade200),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: EdgeInsets.all(8.w),
-            decoration: BoxDecoration(
-              color: Colors.red.shade100,
-              borderRadius: BorderRadius.circular(8.r),
-            ),
-            child:
-                Icon(Icons.celebration, color: Colors.red.shade600, size: 20.w),
+    final activity =
+        _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
+    final String? customDiscount = activity['custom_discount'] as String?;
+    final String? customStartDate = activity['custom_start_date'] as String?;
+    final String? customEndDate = activity['custom_end_date'] as String?;
+
+    final String dateText = (customStartDate != null && customEndDate != null)
+        ? '$customStartDate  →  $customEndDate'
+        : (customStartDate ?? '商家自定义日期');
+    final String discountText = customDiscount ?? '商家自设';
+
+    return Column(
+      children: [
+        Container(
+          padding: EdgeInsets.all(16.w),
+          decoration: BoxDecoration(
+            color: Colors.red.shade50,
+            borderRadius: BorderRadius.circular(12.r),
+            border: Border.all(color: Colors.red.shade200),
           ),
-          SizedBox(width: 16.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '惊喜年夜饭活动时间',
-                  style: TextStyle(
-                    fontSize: 16.sp,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.red.shade700,
-                  ),
+          child: Row(
+            children: [
+              Container(
+                padding: EdgeInsets.all(8.w),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade100,
+                  borderRadius: BorderRadius.circular(8.r),
                 ),
-                SizedBox(height: 4.h),
-                Text(
-                  '春节期间（除夕至年初二）',
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    color: Colors.red.shade600,
-                    fontWeight: FontWeight.w500,
-                  ),
+                child: Icon(Icons.celebration,
+                    color: Colors.red.shade600, size: 20.w),
+              ),
+              SizedBox(width: 16.w),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '家乡年夜饭活动时间',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.red.shade700,
+                      ),
+                    ),
+                    SizedBox(height: 4.h),
+                    Text(
+                      dateText,
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.red.shade600,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  '自动生效，共3天',
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    color: Colors.red.shade600,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        SizedBox(height: 10.h),
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+          decoration: BoxDecoration(
+            color: Colors.orange.shade50,
+            borderRadius: BorderRadius.circular(10.r),
+            border: Border.all(color: Colors.orange.shade200),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.local_offer,
+                  color: Colors.orange.shade700, size: 18.w),
+              SizedBox(width: 10.w),
+              Text(
+                '折扣：$discountText',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: Colors.orange.shade800,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
-  /// 黑月五号时间显示
+  /// 黑月八号时间显示
   Widget _buildBlackFifthTimeDisplay() {
-    final activity = widget.activity;
+    final activity =
+        _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
     final String phase = activity['activityPhase'] ?? 'registration';
     final String phaseDisplay = activity['activityPhaseDisplay'] ?? '报名进行中';
-    final String statusMessage = activity['statusMessage'] ?? '每月5号活动';
+    final String statusMessage = activity['statusMessage'] ?? '每月8号活动';
     final Color phaseColor = _getPhaseColor(phase);
 
     return Column(
@@ -1048,7 +1112,7 @@ class _MerchantActivityDetailDisplayPageState
                     Row(
                       children: [
                         Text(
-                          '黑月五号',
+                          '黑月八号',
                           style: TextStyle(
                             fontSize: 16.sp,
                             fontWeight: FontWeight.w600,
@@ -1120,7 +1184,7 @@ class _MerchantActivityDetailDisplayPageState
               ),
               SizedBox(height: 8.h),
               Text(
-                '• 每月1日00:00开放报名\n• 每月4日23:59结束报名\n• 每月5日全天执行活动\n• 每月6日起显示"当月已结束"',
+                '• 每月1日00:00开放报名\n• 每月7日23:59结束报名\n• 每月8日全天执行活动\n• 每月9日起显示"当月已结束"',
                 style: TextStyle(
                   fontSize: 12.sp,
                   color: Colors.grey.shade600,
@@ -1515,8 +1579,8 @@ class _MerchantActivityDetailDisplayPageState
     final activity = widget.activity;
     final String activityId = activity['id'] ?? '';
 
-    // 黑月五号特殊处理
-    if (activityId == 'black_fifth') {
+    // 黑月八号特殊处理
+    if (activityId == 'black_eighth') {
       return _buildBlackFifthBottomButton(themeColor);
     }
 
@@ -1560,9 +1624,10 @@ class _MerchantActivityDetailDisplayPageState
     );
   }
 
-  /// 构建黑月五号专用底部按钮
+  /// 构建黑月八号专用底部按钮
   Widget _buildBlackFifthBottomButton(Color themeColor) {
-    final activity = widget.activity;
+    final activity =
+        _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
     final String phase = activity['activityPhase'] ?? 'registration';
     final bool canRegister = activity['canRegister'] ?? true;
     final String statusMessage = activity['statusMessage'] ?? '';
@@ -1704,25 +1769,27 @@ class _MerchantActivityDetailDisplayPageState
         );
 
       case 'ended':
-        // 活动结束阶段
-        return Row(
-          children: [
-            Expanded(
-              child: ElevatedButton.icon(
-                onPressed: null,
-                icon: const Icon(Icons.event_busy),
-                label: const Text('当月已结束'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: phaseColor,
-                  foregroundColor: Colors.white,
-                  minimumSize: Size(0, 48.h),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12.r),
-                  ),
-                ),
+        // 活动结束阶段：不显示按钮，只显示下月提示
+        final activity =
+            _currentActivity.isNotEmpty ? _currentActivity : widget.activity;
+        final nextPhaseDate = activity['nextPhaseDate'] ?? '下月1日';
+        return Container(
+          padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 16.w),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade100,
+            borderRadius: BorderRadius.circular(12.r),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.event_available,
+                  color: Colors.grey.shade500, size: 18.w),
+              SizedBox(width: 10.w),
+              Text(
+                '下月报名将于 $nextPhaseDate 开始',
+                style: TextStyle(fontSize: 13.sp, color: Colors.grey.shade600),
               ),
-            ),
-          ],
+            ],
+          ),
         );
 
       default:
@@ -1771,6 +1838,80 @@ class _MerchantActivityDetailDisplayPageState
     } catch (e) {
       print('❌ [DetailDisplay] 参与活动失败: $e');
       Fluttertoast.showToast(msg: '参与活动失败，请稍后重试');
+    }
+  }
+
+  /// 构建连续参加开关（黑月八号专属）
+  Widget _buildAutoRenewToggle(Color accentColor) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 8.h),
+      child: Row(
+        children: [
+          Icon(Icons.autorenew, color: accentColor, size: 20.w),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '连续参加',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                ),
+                Text(
+                  _autoRenew ? '每月自动参加，无需手动开启' : '已关闭，需每月手动报名',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _isTogglingAutoRenew
+              ? SizedBox(
+                  width: 24.w,
+                  height: 24.w,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: accentColor,
+                  ),
+                )
+              : Switch(
+                  value: _autoRenew,
+                  activeColor: Colors.green,
+                  onChanged: (val) => _toggleAutoRenew(val),
+                ),
+        ],
+      ),
+    );
+  }
+
+  /// 切换连续参加状态
+  Future<void> _toggleAutoRenew(bool value) async {
+    final activityType = widget.activity['id'] ?? '';
+    setState(() => _isTogglingAutoRenew = true);
+    try {
+      final response =
+          await _activityService.toggleAutoRenew(activityType, value);
+      if (response.statusCode == 200) {
+        setState(() => _autoRenew = value);
+        Fluttertoast.showToast(
+          msg: value ? '已开启连续参加' : '已关闭连续参加',
+          toastLength: Toast.LENGTH_SHORT,
+          gravity: ToastGravity.CENTER,
+        );
+      } else {
+        Fluttertoast.showToast(msg: '设置失败，请重试');
+      }
+    } catch (e) {
+      print('❌ [连续参加] 切换失败: $e');
+      Fluttertoast.showToast(msg: '操作失败，请稍后重试');
+    } finally {
+      if (mounted) setState(() => _isTogglingAutoRenew = false);
     }
   }
 
@@ -2262,7 +2403,6 @@ class _MerchantActivityDetailDisplayPageState
       'free_bill',
       'today_nopay',
       'surprise_dinner',
-      'black_fifth',
     ];
 
     return timeRequiredTypes

@@ -126,6 +126,7 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
     if (_reservationData == null) return;
 
     final isActivityOrder = _reservationData!['is_activity_order'] == true;
+    final isDineIn = _reservationData!['order_type'] == 'immediate';
 
     try {
       setState(() {
@@ -136,6 +137,10 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
         // 今天不买单订单：直接调用核销接口
         print('🎁 [今天不买单] 开始核销流程');
         await _verifyTodayNopayOrder();
+      } else if (isDineIn) {
+        // 堂食订单：直接核销，无需选择桌号
+        print('🍽️ [堂食核销] 开始堂食核销流程');
+        await _finalConfirmArrival(null);
       } else {
         // 普通预约订单：弹出桌号选择弹窗并确认到店
         String? selectedTable = await _showTableSelectionDialog();
@@ -492,15 +497,17 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
     );
   }
 
-  // 最终确认到店
+  // 最终确认到店/堂食核销
   Future<void> _finalConfirmArrival(String? tableNumber) async {
     if (_reservationData == null) return;
 
+    final isDineIn = _reservationData!['order_type'] == 'immediate';
+
     try {
       final reservationId = _reservationData!['reservation_id'];
-      print('🎯 [扫码确认] 最终确认到店 - 预约ID: $reservationId, 桌号: $tableNumber');
+      print(
+          '🎯 [扫码确认] 确认到店/核销 - 预约ID: $reservationId, 堂食: $isDineIn, 桌号: $tableNumber');
 
-      // 调用后端API确认到店
       final response = await _apiService.post(
         '/restaurant/reservations/update/',
         data: {
@@ -512,9 +519,8 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
       );
 
       if (response.statusCode == 200 && response.data['success'] == true) {
-        // 确认成功
-        String successMessage = '顾客已确认到店';
-        if (tableNumber != null && tableNumber.isNotEmpty) {
+        String successMessage = isDineIn ? '堂食核销成功，订单已转为待支付' : '顾客已确认到店';
+        if (!isDineIn && tableNumber != null && tableNumber.isNotEmpty) {
           successMessage += '，桌号：$tableNumber';
         }
 
@@ -525,18 +531,17 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
           toastLength: Toast.LENGTH_LONG,
         );
 
-        // 返回上级页面
         Navigator.of(context).pop();
-        Navigator.of(context).pop(); // 同时关闭扫码页面
+        Navigator.of(context).pop();
       } else {
         Fluttertoast.showToast(
-          msg: response.data['message'] ?? '确认失败，请重试',
+          msg: response.data['message'] ?? '操作失败，请重试',
           backgroundColor: Colors.red,
           textColor: Colors.white,
         );
       }
     } catch (e) {
-      print('❌ [扫码确认] 确认到店失败: $e');
+      print('❌ [扫码确认] 操作失败: $e');
       Fluttertoast.showToast(
         msg: '网络错误，请重试',
         backgroundColor: Colors.red,
@@ -610,15 +615,26 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
     // 检查是否为今天不买单活动订单
     final isActivityOrder = reservation['is_activity_order'] == true;
     final activityStatus = reservation['activity_status'] ?? '';
+    final isDineIn = reservation['order_type'] == 'immediate';
 
     print('🔍 [API返回数据] $reservation');
     print('🎁 [今天不买单] 是否活动订单: $isActivityOrder, 状态: $activityStatus');
+    print('🍽️ [堂食订单] isDineIn: $isDineIn');
+
+    // 主题色
+    final Color themeColor = isActivityOrder
+        ? const Color(0xFFFF6B35)
+        : isDineIn
+            ? const Color(0xFF27AE60)
+            : const Color(0xFF2196F3);
 
     return Container(
       decoration: BoxDecoration(
         color: isActivityOrder
             ? const Color(0xFFFFF8E1)
-            : const Color(0xFFFFF5F5), // 活动订单用橙黄色背景
+            : isDineIn
+                ? const Color(0xFFF0FFF4)
+                : const Color(0xFFFFF5F5),
       ),
       child: SingleChildScrollView(
         child: Padding(
@@ -626,27 +642,36 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
           child: Column(
             children: [
               // 成功图标
-              Container(
-                width: 80.w,
-                height: 80.w,
-                decoration: BoxDecoration(
-                  color: isActivityOrder
-                      ? Colors.orange.shade50
-                      : Colors.green.shade50,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isActivityOrder ? Icons.celebration : Icons.check_circle,
-                  size: 50.sp,
-                  color:
-                      isActivityOrder ? const Color(0xFFFF6B35) : Colors.green,
-                ),
-              ),
-              SizedBox(height: 20.h),
+              // Container(
+              //   width: 80.w,
+              //   height: 80.w,
+              //   decoration: BoxDecoration(
+              //     color: isActivityOrder
+              //         ? Colors.orange.shade50
+              //         : isDineIn
+              //             ? Colors.green.shade50
+              //             : Colors.green.shade50,
+              //     shape: BoxShape.circle,
+              //   ),
+              //   child: Icon(
+              //     isActivityOrder
+              //         ? Icons.celebration
+              //         : isDineIn
+              //             ? Icons.restaurant
+              //             : Icons.check_circle,
+              //     size: 50.sp,
+              //     color: themeColor,
+              //   ),
+              // ),
+              // SizedBox(height: 20.h),
 
               // 标题
               Text(
-                isActivityOrder ? '今天不买单订单' : '扫码成功',
+                isActivityOrder
+                    ? '今天不买单订单'
+                    : isDineIn
+                        ? '堂食核销'
+                        : '扫码成功',
                 style: TextStyle(
                   fontSize: 24.sp,
                   fontWeight: FontWeight.bold,
@@ -657,16 +682,57 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
 
               // 副标题
               Text(
-                isActivityOrder ? '恭喜！顾客获得免单机会' : '请确认以下预约信息',
+                isActivityOrder
+                    ? '恭喜！顾客获得免单机会'
+                    : isDineIn
+                        ? '请核销堂食订单，转为待支付'
+                        : '请确认以下预约信息',
                 style: TextStyle(
                   fontSize: 16.sp,
                   color: isActivityOrder
                       ? const Color(0xFFFF6B35)
-                      : Colors.grey[600],
-                  fontWeight:
-                      isActivityOrder ? FontWeight.w600 : FontWeight.normal,
+                      : isDineIn
+                          ? const Color(0xFF27AE60)
+                          : Colors.grey[600],
+                  fontWeight: (isActivityOrder || isDineIn)
+                      ? FontWeight.w600
+                      : FontWeight.normal,
                 ),
               ),
+
+              // 堂食标签
+              if (isDineIn && !isActivityOrder) ...[
+                SizedBox(height: 12.h),
+                Container(
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF27AE60), Color(0xFF2ECC71)],
+                    ),
+                    borderRadius: BorderRadius.circular(20.r),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.restaurant,
+                        size: 16.sp,
+                        color: Colors.white,
+                      ),
+                      SizedBox(width: 6.w),
+                      Text(
+                        '🍽️ 堂食即时订单',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
 
               // 活动标签
               if (isActivityOrder) ...[
@@ -720,26 +786,24 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
                 width: double.infinity,
                 padding: EdgeInsets.all(20.w),
                 decoration: BoxDecoration(
-                  color: isActivityOrder
-                      ? const Color(0xFFFF6B35).withOpacity(0.1)
-                      : const Color(0xFF2196F3).withOpacity(0.1),
+                  color: themeColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(12.r),
                   border: Border.all(
-                    color: isActivityOrder
-                        ? const Color(0xFFFF6B35).withOpacity(0.3)
-                        : const Color(0xFF2196F3).withOpacity(0.3),
+                    color: themeColor.withOpacity(0.3),
                     width: 1,
                   ),
                 ),
                 child: Text(
-                  isActivityOrder ? '确认核销免单？' : '确认顾客到店？',
+                  isActivityOrder
+                      ? '确认核销免单？'
+                      : isDineIn
+                          ? '确认核销堂食订单？'
+                          : '确认顾客到店？',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 20.sp,
                     fontWeight: FontWeight.bold,
-                    color: isActivityOrder
-                        ? const Color(0xFFFF6B35)
-                        : const Color(0xFF2196F3),
+                    color: themeColor,
                   ),
                 ),
               ),
@@ -773,9 +837,7 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
                     child: ElevatedButton(
                       onPressed: _isConfirming ? null : _confirmArrival,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: isActivityOrder
-                            ? const Color(0xFFFF6B35)
-                            : const Color(0xFF2196F3),
+                        backgroundColor: themeColor,
                         foregroundColor: Colors.white,
                         padding: EdgeInsets.symmetric(vertical: 16.h),
                         shape: RoundedRectangleBorder(
@@ -793,7 +855,11 @@ class _QRScannerConfirmationPageState extends State<QRScannerConfirmationPage> {
                               ),
                             )
                           : Text(
-                              isActivityOrder ? '确认核销' : '确认到店',
+                              isActivityOrder
+                                  ? '确认核销'
+                                  : isDineIn
+                                      ? '确认核销'
+                                      : '确认到店',
                               style: TextStyle(
                                 fontSize: 16.sp,
                                 fontWeight: FontWeight.bold,

@@ -1,12 +1,12 @@
 class ApiConfig {
   // 基础URL - 根据环境切换
   // static const String baseUrl = 'http://127.0.0.1:8000';
-  static const baseUrl = 'http://192.168.1.12:8002/api/v1';
-  // static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+  static const baseUrl = 'http://192.168.1.102:8002/api/v1';
+  // static const baseUrl = 'http://192.168.1.102:8002/api/v1';
 
   // WebSocket URL - 商家端订单通知
-  // static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
-  static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
+  // static const String websocketUrl = 'ws://192.168.1.102:8002/ws';
+  static const String websocketUrl = 'ws://192.168.1.102:8002/ws';
   // 认证相关API - 复用用户端接口
   static const String merchantLogin = '/user/login/'; // 密码登录
   static const String merchantPhoneLogin = '/user/login/'; // 手机验证码登录（复用登录接口）
@@ -45,6 +45,13 @@ class ApiConfig {
   static const String violationRules = '/merchant/violation-rule/'; // 违约规则设置
   static const String violationRulesPreview =
       '/merchant/violation-rule/preview/'; // 违约规则预览
+
+  // 投诉管理相关
+  static const String merchantComplaints =
+      '/report/merchant_complaints/'; // 商家投诉列表
+  static const String updateComplaintStatus =
+      '/report/update_complaint_status/'; // 更新投诉状态
+  static const String replyComplaint = '/report/reply_complaint/'; // 商家回复投诉
 
   // 黑名单管理相关
   static const String merchantBlacklist = '/merchant/blacklist/'; // 商家黑名单管理

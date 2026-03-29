@@ -49,6 +49,9 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
   Map<String, dynamic>? _pendingOrdersData;
   bool _isPendingOrdersLoading = true;
 
+  // 待处理投诉通知计数（WS 推送实时更新）
+  int _complaintCount = 0;
+
   @override
   void initState() {
     super.initState();
@@ -59,6 +62,34 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
     _loadBusinessHours();
     _loadDailyStats();
     _loadPendingOrders();
+    _loadComplaintCount();
+  }
+
+  /// 从 API 加载待处理投诉数量
+  Future<void> _loadComplaintCount() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final info = prefs.getString('selected_restaurant');
+      if (info == null) return;
+      final restaurantId = jsonDecode(info)['id'];
+      final response = await _apiService.get(
+        ApiConfig.merchantComplaints,
+        params: {'restaurant_id': restaurantId.toString()},
+      );
+      if (response.data['status'] == 'success') {
+        final list = response.data['data'] as List;
+        final pending = list.where((c) => c['status'] == 'pending').length;
+        if (mounted) setState(() => _complaintCount = pending);
+      }
+    } catch (e) {
+      print('❌ [首页] 加载投诉数量失败: $e');
+    }
+  }
+
+  /// WS 新投诉回调（由 MainPage 调用）
+  void onNewComplaint(Map<String, dynamic> data) {
+    if (mounted) setState(() => _complaintCount++);
+    print('🚨 [首页] 新投诉通知，当前计数: $_complaintCount');
   }
 
   @override
@@ -83,6 +114,7 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
       _loadBusinessHours(),
       _loadDailyStats(),
       _loadPendingOrders(),
+      _loadComplaintCount(),
     ]);
   }
 
@@ -1184,6 +1216,33 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
             '0', // 这里应该从API获取真实数据
             Colors.red,
             // showBadgeAlways默认为false，只有非0才显示徽标
+          ),
+          Divider(
+            height: 24.h,
+            color: Colors.grey[200],
+            thickness: 1,
+            indent: 60.w,
+          ),
+          GestureDetector(
+            onTap: () async {
+              final prefs = await SharedPreferences.getInstance();
+              final info = prefs.getString('selected_restaurant');
+              if (info != null) {
+                final restaurantId = jsonDecode(info)['id'];
+                await Get.toNamed(
+                  AppRoutes.complaintNotifications,
+                  arguments: {'restaurantId': restaurantId},
+                );
+                _loadComplaintCount();
+              }
+            },
+            child: _buildPendingItem(
+              Icons.warning_amber_rounded,
+              '待处理通知',
+              '$_complaintCount',
+              Colors.deepOrange,
+              showBadgeAlways: true,
+            ),
           ),
         ],
       ),

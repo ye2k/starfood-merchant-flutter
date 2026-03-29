@@ -64,6 +64,7 @@ class _OrderListPageState extends State<OrderListPage>
   late final MerchantWebSocketService _wsService;
   StreamSubscription? _wsSubscription;
   StreamSubscription? _newOrderSubscription;
+  StreamSubscription? _fullPaymentSubscription;
 
   // 订单状态类型
   final List<String> _tabLabels = [
@@ -71,6 +72,7 @@ class _OrderListPageState extends State<OrderListPage>
     '待确认',
     '已确认',
     '已到店',
+    '堂食未核销',
     '就餐中',
     '待支付',
     '已完成',
@@ -94,6 +96,7 @@ class _OrderListPageState extends State<OrderListPage>
     'pending': 0,
     'confirmed': 0,
     'arrived': 0,
+    'dine_in_pending': 0,
     'dining': 0,
     'verifying': 0,
     'completed': 0,
@@ -127,8 +130,8 @@ class _OrderListPageState extends State<OrderListPage>
     // 监听标签切换，当切换到退款标签时重新加载数据（使用不同的筛选参数）
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
-        // 当切换到退款标签(index 8)或从退款标签切走时，需要重新加载数据
-        if (_tabController.index == 8 || _tabController.previousIndex == 8) {
+        // 当切换到退款标签(index 9)或从退款标签切走时，需要重新加载数据
+        if (_tabController.index == 9 || _tabController.previousIndex == 9) {
           _loadOrders();
         }
       }
@@ -154,6 +157,13 @@ class _OrderListPageState extends State<OrderListPage>
       _loadOrders(); // 刷新订单列表
     });
 
+    // 监听用户全款支付完成事件（弹窗由 MainPage 统一处理，这里只刷新列表）
+    _fullPaymentSubscription =
+        _wsService.fullPaymentCompleteStream.listen((data) {
+      print('💰 [订单页] 收到用户全款支付完成事件，刷新订单列表');
+      _loadOrders();
+    });
+
     // 只有当使用本地 WebSocket 服务时才监听新订单事件
     // 如果使用共享服务，MainPage 已经处理了新订单通知
     if (widget.wsService == null) {
@@ -172,6 +182,7 @@ class _OrderListPageState extends State<OrderListPage>
     _tabController.dispose();
     _wsSubscription?.cancel();
     _newOrderSubscription?.cancel();
+    _fullPaymentSubscription?.cancel();
 
     // 只有当使用本地 WebSocket 服务时才 dispose
     // 共享服务由 MainPage 管理
@@ -308,16 +319,18 @@ class _OrderListPageState extends State<OrderListPage>
           _statistics = stats;
         });
 
-        // 更新徽标：显示需要处理的订单数量（待确认 + 已到店 + 待退款）
+        // 更新徽标：显示需要处理的订单数量（待确认 + 已到店 + 堂食未核销 + 待退款）
         final pendingCount = stats['pending'] ?? 0;
         final arrivedCount = stats['arrived'] ?? 0;
+        final dineInPendingCount = stats['dine_in_pending'] ?? 0;
         final refundCount = stats['refund'] ?? 0;
-        final badgeCount = pendingCount + arrivedCount + refundCount;
+        final badgeCount =
+            pendingCount + arrivedCount + dineInPendingCount + refundCount;
 
         if (widget.badgeController != null) {
           widget.badgeController!.setOrderBadgeCount(badgeCount);
           print(
-              '✅ [订单页] 徽标已更新: $badgeCount (待确认: $pendingCount, 已到店: $arrivedCount, 待退款: $refundCount)');
+              '✅ [订单页] 徽标已更新: $badgeCount (待确认: $pendingCount, 已到店: $arrivedCount, 堂食未核销: $dineInPendingCount, 待退款: $refundCount)');
         } else {
           print('⚠️ [订单页] badgeController 为 null，无法更新徽标');
         }
@@ -357,17 +370,21 @@ class _OrderListPageState extends State<OrderListPage>
           .toList(); // 已到店
     } else if (tabIndex == 4) {
       return _allOrders
+          .where((order) => order['status'] == 'dine_in_pending')
+          .toList(); // 堂食未核销
+    } else if (tabIndex == 5) {
+      return _allOrders
           .where((order) => order['status'] == 'dining')
           .toList(); // 就餐中
-    } else if (tabIndex == 5) {
+    } else if (tabIndex == 6) {
       return _allOrders
           .where((order) => order['status'] == 'verifying')
           .toList(); // 待支付
-    } else if (tabIndex == 6) {
+    } else if (tabIndex == 7) {
       return _allOrders
           .where((order) => order['status'] == 'completed')
           .toList(); // 已完成
-    } else if (tabIndex == 7) {
+    } else if (tabIndex == 8) {
       // 已取消包含多种取消状态
       return _allOrders
           .where((order) =>
@@ -392,6 +409,8 @@ class _OrderListPageState extends State<OrderListPage>
         return {'text': '已确认', 'color': const Color(0xFF4CAF50)};
       case 'arrived':
         return {'text': '已到店', 'color': const Color(0xFF2196F3)};
+      case 'dine_in_pending':
+        return {'text': '堂食未核销', 'color': const Color(0xFF43A047)};
       case 'dining':
         return {'text': '就餐中', 'color': const Color(0xFF9C27B0)};
       case 'verifying':
@@ -1544,6 +1563,198 @@ class _OrderListPageState extends State<OrderListPage>
                     ),
                     child: Text(
                       '确认',
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 显示用户已全支付弹窗
+  void _showFullPaymentDialog(Map<String, dynamic> data) {
+    if (!mounted) return;
+
+    final customerName = data['customer_name'] ?? '顾客';
+    final orderId = data['order_id'] ?? '';
+    final finalAmount = (data['final_amount'] ?? 0.0) is num
+        ? (data['final_amount'] as num).toDouble()
+        : 0.0;
+    final paidAmount = (data['paid_amount'] ?? 0.0) is num
+        ? (data['paid_amount'] as num).toDouble()
+        : 0.0;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24.r),
+          ),
+          child: Container(
+            padding: EdgeInsets.all(28.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 顶部图标
+                Container(
+                  width: 88.w,
+                  height: 88.w,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF43A047), Color(0xFF2E7D32)],
+                    ),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF43A047).withOpacity(0.35),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.payments_outlined,
+                    size: 48.sp,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(height: 20.h),
+
+                // 主标题
+                Text(
+                  '用户已全支付',
+                  style: TextStyle(
+                    fontSize: 26.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFF2E7D32),
+                    letterSpacing: 1,
+                  ),
+                ),
+                SizedBox(height: 6.h),
+
+                // 副标题
+                Text(
+                  '$customerName 已完成全额付款',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Colors.grey[600],
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 20.h),
+
+                // 金额信息卡
+                Container(
+                  width: double.infinity,
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF1F8E9),
+                    borderRadius: BorderRadius.circular(14.r),
+                    border:
+                        Border.all(color: const Color(0xFFA5D6A7), width: 1),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '订单编号',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                          Text(
+                            orderId.toString().length > 12
+                                ? '...${orderId.toString().substring(orderId.toString().length - 12)}'
+                                : orderId.toString(),
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.black87,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 10.h),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '实收金额',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.grey[600],
+                            ),
+                          ),
+                          Text(
+                            '¥${paidAmount.toStringAsFixed(2)}',
+                            style: TextStyle(
+                              fontSize: 20.sp,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFF2E7D32),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (finalAmount > 0 &&
+                          (finalAmount - paidAmount).abs() > 0.01) ...[
+                        SizedBox(height: 6.h),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '应付金额',
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                            Text(
+                              '¥${finalAmount.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: Colors.grey[700],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                SizedBox(height: 24.h),
+
+                // 确认按钮
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF43A047),
+                      padding: EdgeInsets.symmetric(vertical: 14.h),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      '知道了',
                       style: TextStyle(
                         fontSize: 16.sp,
                         fontWeight: FontWeight.bold,
@@ -5206,7 +5417,9 @@ class _OrderListPageState extends State<OrderListPage>
     switch (index) {
       case 1:
         return _statistics['pending'] ?? 0; // 待确认
-      case 8:
+      case 4:
+        return _statistics['dine_in_pending'] ?? 0; // 堂食未核销
+      case 9:
         return _statistics['refund'] ?? 0; // 退款
       default:
         return 0;
@@ -6267,9 +6480,33 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 核销中状态显示发送账单按钮（需要订单管理权限）
+                // 待支付状态显示加菜和发送账单按钮（需要订单管理权限）
                 if (order['status'] == 'verifying' &&
                     PermissionHelper.canConfirmOrder()) ...[
+                  SizedBox(width: 8.w),
+                  OutlinedButton.icon(
+                    onPressed: () => _addDishes(order['id'], order['order_id']),
+                    icon: Icon(
+                      Icons.add_circle_outline,
+                      size: 18.sp,
+                      color: const Color(0xFF2196F3),
+                    ),
+                    label: Text(
+                      '加菜',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: const Color(0xFF2196F3),
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFF2196F3)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                    ),
+                  ),
                   SizedBox(width: 8.w),
                   ElevatedButton.icon(
                     onPressed: () => _resendBillNotification(order),

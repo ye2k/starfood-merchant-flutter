@@ -388,7 +388,7 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
           : _existingActivity != null
               ? _buildExistingActivityView()
               : SingleChildScrollView(
-                  padding: EdgeInsets.all(16.w),
+                  padding: EdgeInsets.fromLTRB(16.w, 16.w, 16.w, 80.h),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -401,12 +401,17 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
                       _buildDrawTimeSection(),
                       SizedBox(height: 20.h),
                       _buildRulesCard(),
-                      SizedBox(height: 32.h),
-                      _buildSubmitButton(),
-                      SizedBox(height: 24.h),
                     ],
                   ),
                 ),
+      bottomNavigationBar: (!_isLoadingStatus && _existingActivity == null)
+          ? SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 12.h),
+                child: _buildSubmitButton(),
+              ),
+            )
+          : null,
     );
   }
 

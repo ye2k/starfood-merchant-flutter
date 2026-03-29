@@ -39,6 +39,20 @@ class MerchantWebSocketService {
 
   Stream<Map<String, dynamic>> get newOrderStream => _newOrderController.stream;
 
+  // 用户全款支付完成事件流
+  final StreamController<Map<String, dynamic>> _fullPaymentCompleteController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  Stream<Map<String, dynamic>> get fullPaymentCompleteStream =>
+      _fullPaymentCompleteController.stream;
+
+  // 用户投诉事件流
+  final StreamController<Map<String, dynamic>> _complaintController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  Stream<Map<String, dynamic>> get complaintStream =>
+      _complaintController.stream;
+
   /// 连接到商家 WebSocket
   /// [restaurantId] 餐厅 ID
   Future<void> connect(int restaurantId) async {
@@ -126,6 +140,12 @@ class MerchantWebSocketService {
         _newOrderController.add(data);
         // 播放新订单提示音并启动重复提醒
         _startNewOrderSoundReminder();
+      } else if (eventType == 'full_payment_complete_event') {
+        print('💰 [商家WS] 收到用户全款支付完成事件');
+        _fullPaymentCompleteController.add(data);
+      } else if (eventType == 'complaint_event') {
+        print('🚨 [商家WS] 收到用户投诉事件');
+        _complaintController.add(data);
       }
     } catch (e) {
       print('❌ [商家WS] 处理消息失败: $e');
@@ -211,5 +231,7 @@ class MerchantWebSocketService {
     _audioPlayer.dispose();
     _verificationCompleteController.close();
     _newOrderController.close();
+    _fullPaymentCompleteController.close();
+    _complaintController.close();
   }
 }
