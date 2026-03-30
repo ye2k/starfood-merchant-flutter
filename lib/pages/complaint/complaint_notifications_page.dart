@@ -798,33 +798,27 @@ class _ComplaintNotificationsPageState
           if (status == 'pending' || status == 'processing')
             Padding(
               padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 14.h),
-              child: Column(
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _actionButton(
-                          label: '回复用户',
-                          color: const Color(0xFFFF6B35),
-                          icon: Icons.reply_rounded,
-                          onTap: () => _showReplyDialog(
-                            reportId,
-                            (complaint['merchant_reply'] ?? '').toString(),
-                          ),
-                        ),
+                  Expanded(
+                    child: _actionButton(
+                      label: '回复用户',
+                      color: const Color(0xFFFF6B35),
+                      icon: Icons.reply_rounded,
+                      onTap: () => _showReplyDialog(
+                        reportId,
+                        (complaint['merchant_reply'] ?? '').toString(),
                       ),
-                      if (status == 'pending') ...[
-                        SizedBox(width: 10.w),
-                        Expanded(
-                          child: _actionButton(
-                            label: '开始处理',
-                            color: const Color(0xFF1565C0),
-                            icon: Icons.play_arrow_rounded,
-                            onTap: () => _updateStatus(reportId, 'processing'),
-                          ),
-                        ),
-                      ],
-                    ],
+                    ),
+                  ),
+                  SizedBox(width: 10.w),
+                  Expanded(
+                    child: _actionButton(
+                      label: '已处理',
+                      color: const Color(0xFF2E7D32),
+                      icon: Icons.check_circle_outline_rounded,
+                      onTap: () => _updateStatus(reportId, 'resolved'),
+                    ),
                   ),
                 ],
               ),

@@ -1300,6 +1300,17 @@ class _MerchantActivityDetailPageState
 
   /// 主页面：家乡年夜饭配置（商家自选折扣+日期）
   Widget _buildMainSurpriseDinnerTimeSelector(Color actionColor) {
+    // 从活动数据解析 start_time（Unix秒级时间戳），计算日期选择的 first/last约束
+    final rawStartTime = widget.activity['start_time'];
+    DateTime activityFirstDate = DateTime.now();
+    DateTime activityLastDate = DateTime.now().add(const Duration(days: 365));
+    if (rawStartTime != null) {
+      try {
+        final ts = int.parse(rawStartTime.toString());
+        activityFirstDate = DateTime.fromMillisecondsSinceEpoch(ts * 1000);
+        activityLastDate = activityFirstDate.add(const Duration(days: 45));
+      } catch (_) {}
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1422,28 +1433,42 @@ class _MerchantActivityDetailPageState
         ),
         SizedBox(height: 16.h),
         // 活动日期范围
-        Text(
-          '设置活动日期',
-          style: TextStyle(
-            fontSize: 14.sp,
-            color: Colors.grey[700],
-            fontWeight: FontWeight.w500,
-          ),
+        Row(
+          children: [
+            Text(
+              '设置活动日期',
+              style: TextStyle(
+                fontSize: 14.sp,
+                color: Colors.grey[700],
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            SizedBox(width: 8.w),
+            Text(
+              rawStartTime != null
+                  ? '（${_formatDate(activityFirstDate)} 至 ${_formatDate(activityLastDate)}）'
+                  : '（最长45天）',
+              style: TextStyle(
+                fontSize: 12.sp,
+                color: Colors.grey[500],
+              ),
+            ),
+          ],
         ),
         SizedBox(height: 8.h),
         GestureDetector(
           onTap: () async {
             final picked = await showDateRangePicker(
               context: context,
-              firstDate: DateTime.now(),
-              lastDate: DateTime.now().add(const Duration(days: 365)),
+              firstDate: activityFirstDate,
+              lastDate: activityLastDate,
               initialDateRange:
                   (selectedStartDate != null && selectedEndDate != null)
                       ? DateTimeRange(
                           start: selectedStartDate!, end: selectedEndDate!)
                       : null,
               locale: const Locale('zh'),
-              helpText: '选择活动日期范围',
+              helpText: '选择活动日期范围（最长45天）',
               cancelText: '取消',
               confirmText: '确定',
               builder: (ctx, child) => Theme(
