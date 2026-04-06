@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'activity_dish_select_page.dart';
 import '../../services/activity_service.dart';
+import '../../controllers/activity_controller.dart';
 
 /// 幸运的100活动配置页面（商家端）
 class MerchantLucky100Page extends StatefulWidget {
@@ -29,12 +30,25 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
   bool _isLoadingStatus = true;
   Map<String, dynamic>? _existingActivity;
 
+  // 投诉惩罚限制状态
+  bool _isRestricted = false;
+  String _restrictUntil = '';
+
   @override
   void initState() {
     super.initState();
     _addPackage(defaultName: '单人餐', defaultQty: 50);
     _addPackage(defaultName: '双人餐', defaultQty: 50);
     _loadExistingActivity();
+    _readRestrictionState();
+  }
+
+  void _readRestrictionState() {
+    try {
+      final ctrl = Get.find<ActivityController>();
+      _isRestricted = ctrl.complaintRestricted.value;
+      _restrictUntil = ctrl.restrictUntil.value;
+    } catch (_) {}
   }
 
   Future<void> _loadExistingActivity() async {
@@ -392,6 +406,10 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (_isRestricted) ...[
+                        _buildRestrictionBanner(),
+                        SizedBox(height: 16.h),
+                      ],
                       _buildActivityIntro(),
                       SizedBox(height: 20.h),
                       _buildPackagesSection(),
@@ -1332,6 +1350,44 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
     );
   }
 
+  Widget _buildRestrictionBanner() {
+    return Container(
+      padding: EdgeInsets.all(14.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3E0),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: const Color(0xFFFF6B35), width: 1.5),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.gavel_rounded, color: const Color(0xFFFF6B35), size: 22.w),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('活动参与限制中',
+                    style: TextStyle(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFFE65100))),
+                SizedBox(height: 4.h),
+                Text(
+                  '您的餐厅因投诉处罚被限制参与幸运的100活动，限制截止：$_restrictUntil',
+                  style: TextStyle(
+                      fontSize: 12.sp,
+                      color: const Color(0xFFBF360C),
+                      height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRuleItem(String text) {
     return Padding(
       padding: EdgeInsets.only(bottom: 6.h),
@@ -1357,7 +1413,7 @@ class _MerchantLucky100PageState extends State<MerchantLucky100Page> {
       width: double.infinity,
       height: 50.h,
       child: ElevatedButton(
-        onPressed: _isSubmitting ? null : _submit,
+        onPressed: (_isSubmitting || _isRestricted) ? null : _submit,
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFFE67E22),
           disabledBackgroundColor: Colors.grey[300],

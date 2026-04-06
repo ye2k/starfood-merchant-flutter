@@ -1271,6 +1271,9 @@ class _DishListPageState extends State<DishListPage>
     final saleStatus = dish['sale_status'] ?? 'off_shelf';
     final isAvailable = saleStatus == 'on_sale';
     final auditStatus = dish['audit_status'] ?? 'draft';
+    final isEphemeralEnded = dish['is_ephemeral_ended'] == true;
+    debugPrint(
+        '🌸 [昙花一现] dish=${dish['name']}, id=${dish['id']}, is_ephemeral_ended=${dish['is_ephemeral_ended']}, isEphemeralEnded=$isEphemeralEnded');
 
     return Container(
       margin: EdgeInsets.only(bottom: 4.h),
@@ -1364,6 +1367,29 @@ class _DishListPageState extends State<DishListPage>
                         overflow: TextOverflow.ellipsis,
                       ),
                       SizedBox(height: 6.h),
+                      // 昙花一现标签
+                      if (isEphemeralEnded) ...[
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 6.w, vertical: 2.h),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF0E6),
+                            borderRadius: BorderRadius.circular(4.r),
+                            border: Border.all(
+                                color:
+                                    const Color(0xFFFF6B35).withOpacity(0.5)),
+                          ),
+                          child: Text(
+                            '昙花一现',
+                            style: TextStyle(
+                              fontSize: 10.sp,
+                              color: const Color(0xFFFF6B35),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: 4.h),
+                      ],
                       // 驳回原因（审核不通过时显示）
                       if (auditStatus == 'rejected' &&
                           dish['rejection_info'] != null)
@@ -1475,12 +1501,17 @@ class _DishListPageState extends State<DishListPage>
                 if (auditStatus == 'approved') ...[
                   // 上架/下架按钮（售罄状态不显示）
                   if (saleStatus != 'sold_out')
-                    _buildActionButton(
-                      isAvailable ? '下架' : '上架',
-                      onTap: () {
-                        _toggleDishAvailability(dish);
-                      },
-                    ),
+                    isEphemeralEnded && !isAvailable
+                        ? _buildActionButton(
+                            '上架',
+                            onTap: null,
+                            disabled: true,
+                            tooltip: '昙花一现活动已结束，无法重新上架',
+                          )
+                        : _buildActionButton(
+                            isAvailable ? '下架' : '上架',
+                            onTap: () => _toggleDishAvailability(dish),
+                          ),
                   if (saleStatus != 'sold_out') SizedBox(width: 8.w),
                   // 售罄/取消售罄按钮
                   _buildActionButton(
@@ -1507,24 +1538,31 @@ class _DishListPageState extends State<DishListPage>
   }
 
   /// 操作按钮构建器
-  Widget _buildActionButton(String label, {required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
+  Widget _buildActionButton(String label,
+      {required VoidCallback? onTap, bool disabled = false, String? tooltip}) {
+    final widget = GestureDetector(
+      onTap: disabled ? null : onTap,
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey[300]!),
+          border: Border.all(
+              color: disabled ? Colors.grey[200]! : Colors.grey[300]!),
           borderRadius: BorderRadius.circular(4),
+          color: disabled ? Colors.grey[100] : null,
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12.sp,
-            color: Colors.black87,
+            color: disabled ? Colors.grey[400] : Colors.black87,
           ),
         ),
       ),
     );
+    if (disabled && tooltip != null) {
+      return Tooltip(message: tooltip, child: widget);
+    }
+    return widget;
   }
 
   /// 显示新建选项（菜品/套餐）

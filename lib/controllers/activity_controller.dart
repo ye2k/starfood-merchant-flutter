@@ -12,6 +12,10 @@ class ActivityController extends GetxController {
   final RxString errorMessage = ''.obs;
   final RxMap<String, int> stats = <String, int>{}.obs;
 
+  // 投诉限制状态
+  final RxBool complaintRestricted = false.obs;
+  final RxString restrictUntil = ''.obs;
+
   @override
   void onInit() {
     super.onInit();
@@ -33,6 +37,8 @@ class ActivityController extends GetxController {
         activities.value =
             List<Map<String, dynamic>>.from(data['activities'] ?? []);
         stats.value = Map<String, int>.from(data['stats'] ?? {});
+        complaintRestricted.value = data['complaint_restricted'] == true;
+        restrictUntil.value = data['restrict_until'] ?? '';
 
         print('✅ [ActivityController] 活动列表加载成功: ${activities.length} 个活动');
       } else {
@@ -63,6 +69,8 @@ class ActivityController extends GetxController {
         activities.value =
             List<Map<String, dynamic>>.from(data['activities'] ?? []);
         stats.value = Map<String, int>.from(data['stats'] ?? {});
+        complaintRestricted.value = data['complaint_restricted'] == true;
+        restrictUntil.value = data['restrict_until'] ?? '';
 
         Fluttertoast.showToast(msg: '刷新成功');
         print('✅ [ActivityController] 活动列表刷新成功');

@@ -414,33 +414,54 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
           ),
         ),
         actions: [
-          Container(
-            margin: EdgeInsets.only(right: 16.w),
-            child: Stack(
-              children: [
-                IconButton(
-                  icon: Icon(
-                    Icons.notifications_outlined,
-                    color: Colors.black87,
-                    size: 24.sp,
-                  ),
-                  onPressed: () {
-                    // TODO: 通知功能
-                  },
+          Stack(
+            children: [
+              IconButton(
+                icon: Icon(
+                  Icons.notifications_outlined,
+                  color: Colors.black87,
+                  size: 24.sp,
                 ),
-                Positioned(
-                  right: 8.w,
-                  top: 8.h,
-                  child: Container(
-                    width: 8.w,
-                    height: 8.h,
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      shape: BoxShape.circle,
-                    ),
+                onPressed: () {
+                  // TODO: 通知功能
+                },
+              ),
+              Positioned(
+                right: 8.w,
+                top: 8.h,
+                child: Container(
+                  width: 8.w,
+                  height: 8.h,
+                  decoration: const BoxDecoration(
+                    color: Colors.red,
+                    shape: BoxShape.circle,
                   ),
                 ),
-              ],
+              ),
+            ],
+          ),
+          GestureDetector(
+            onTap: () {
+              Get.toNamed(AppRoutes.settings);
+            },
+            child: Container(
+              margin: EdgeInsets.only(right: 16.w),
+              child: CircleAvatar(
+                radius: 18.r,
+                backgroundColor: const Color(0xFFFF6B35).withOpacity(0.15),
+                backgroundImage: (_merchantData?['avatar'] != null &&
+                        (_merchantData!['avatar'] as String).isNotEmpty)
+                    ? NetworkImage(_merchantData!['avatar'] as String)
+                    : null,
+                child: (_merchantData?['avatar'] == null ||
+                        (_merchantData!['avatar'] as String).isEmpty)
+                    ? Icon(
+                        Icons.person,
+                        color: const Color(0xFFFF6B35),
+                        size: 20.sp,
+                      )
+                    : null,
+              ),
             ),
           ),
         ],
@@ -1065,61 +1086,70 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
             ],
           ),
           SizedBox(height: 16.h),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3, // 改为3列，避免拥挤
-              childAspectRatio: 0.9, // 调整高宽比，给文字更多空间
-              crossAxisSpacing: 16.w,
-              mainAxisSpacing: 16.h,
-            ),
-            itemCount: actions.length,
-            itemBuilder: (context, index) {
-              final action = actions[index];
-              return GestureDetector(
-                onTap: action['onTap'] as VoidCallback,
-                child: Container(
-                  padding: EdgeInsets.all(12.w),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF8F9FA),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Colors.grey.withOpacity(0.1),
-                      width: 1,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 48.w,
-                        height: 48.w,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFF6B35).withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(
-                          action['icon'] as IconData,
-                          color: const Color(0xFFFF6B35),
-                          size: 24.sp,
-                        ),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
-                        action['label'] as String,
-                        style: TextStyle(
-                          fontSize: 11.sp,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.black87,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const int columns = 4;
+              const double hGap = 8;
+              const double vGap = 12;
+              // 每格实际可用宽度
+              final double itemWidth =
+                  (constraints.maxWidth - hGap * (columns - 1)) / columns;
+              // 图标容器占格宽的 60%
+              final double iconBox = itemWidth * 0.60;
+              // 图标本身占容器的 55%
+              final double iconSize = iconBox * 0.55;
+              // 文字高度估算（单行）
+              const double textH = 13.0;
+              // 每格总高度 = 上内边距 + 图标 + 间隔 + 文字 + 下内边距
+              final double itemHeight = 8 + iconBox + 6 + textH + 8;
+              final double aspectRatio = itemWidth / itemHeight;
+
+              return GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns,
+                  childAspectRatio: aspectRatio,
+                  crossAxisSpacing: hGap,
+                  mainAxisSpacing: vGap,
                 ),
+                itemCount: actions.length,
+                itemBuilder: (context, index) {
+                  final action = actions[index];
+                  return GestureDetector(
+                    onTap: action['onTap'] as VoidCallback,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: iconBox,
+                          height: iconBox,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF6B35).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            action['icon'] as IconData,
+                            color: const Color(0xFFFF6B35),
+                            size: iconSize,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          action['label'] as String,
+                          style: TextStyle(
+                            fontSize: 10.sp,
+                            fontWeight: FontWeight.w500,
+                            color: Colors.black87,
+                          ),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  );
+                },
               );
             },
           ),

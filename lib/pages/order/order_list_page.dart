@@ -70,11 +70,9 @@ class _OrderListPageState extends State<OrderListPage>
   final List<String> _tabLabels = [
     '全部',
     '待确认',
-    '已确认',
-    '已到店',
     '堂食未核销',
-    '就餐中',
-    '待支付',
+    '已确认',
+    '未支付',
     '已完成',
     '已取消',
     '退款',
@@ -113,6 +111,9 @@ class _OrderListPageState extends State<OrderListPage>
     {'key': 'pending_refunds', 'label': '待退款'},
   ];
   DateTime? _selectedDate;
+
+  // 已联系用户的退款订单ID集合（拨打电话后才能拒绝退款）
+  final Set<int> _calledRefundOrders = {};
 
   @override
   void initState() {
@@ -3923,6 +3924,161 @@ class _OrderListPageState extends State<OrderListPage>
     );
   }
 
+  /// 退款联系用户：弹出底部弹窗，点击"拨打电话"直接发起通话，并解锁拒绝退款按钮
+  void _makeRefundPhoneCall(int orderId, String phoneNumber) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                margin: EdgeInsets.only(top: 12.h),
+                width: 40.w,
+                height: 4.h,
+                decoration: BoxDecoration(
+                  color: Colors.grey[300],
+                  borderRadius: BorderRadius.circular(2.r),
+                ),
+              ),
+              SizedBox(height: 24.h),
+              Container(
+                width: 64.w,
+                height: 64.w,
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.phone_in_talk,
+                  size: 32.sp,
+                  color: Colors.orange[700],
+                ),
+              ),
+              SizedBox(height: 16.h),
+              Text(
+                '联系用户确认退款',
+                style: TextStyle(
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+              ),
+              SizedBox(height: 6.h),
+              Text(
+                '联系用户后方可拒绝退款申请',
+                style: TextStyle(fontSize: 13.sp, color: Colors.orange[700]),
+              ),
+              SizedBox(height: 16.h),
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.06),
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: Text(
+                  phoneNumber,
+                  style: TextStyle(
+                    fontSize: 22.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.orange[800],
+                    letterSpacing: 2,
+                  ),
+                ),
+              ),
+              SizedBox(height: 32.h),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: 24.w),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(sheetCtx),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          side: BorderSide(color: Colors.grey[300]!),
+                        ),
+                        child: Text(
+                          '取消',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            color: Colors.grey[700],
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 12.w),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          Navigator.pop(sheetCtx);
+                          final uri = Uri.parse('tel:$phoneNumber');
+                          if (await canLaunchUrl(uri)) {
+                            await launchUrl(uri);
+                          } else {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text('无法拨打电话'),
+                                  backgroundColor: Colors.red,
+                                  behavior: SnackBarBehavior.floating,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8.r),
+                                  ),
+                                ),
+                              );
+                            }
+                          }
+                          if (mounted) {
+                            setState(() => _calledRefundOrders.add(orderId));
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.orange[700],
+                          padding: EdgeInsets.symmetric(vertical: 14.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.phone, size: 20.sp, color: Colors.white),
+                            SizedBox(width: 6.w),
+                            Text(
+                              '拨打电话',
+                              style: TextStyle(
+                                fontSize: 16.sp,
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 24.h),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 查看订单详情
   void _viewOrderDetail(Map<String, dynamic> order) {
     final statusInfo = _getStatusInfo(order['status'] ?? 'pending');
@@ -4154,23 +4310,6 @@ class _OrderListPageState extends State<OrderListPage>
                                     color: Colors.grey[600],
                                   ),
                                 ),
-                                // SizedBox(width: 4.w),
-                                // Container(
-                                //   padding: EdgeInsets.symmetric(
-                                //       horizontal: 4.w, vertical: 1.h),
-                                //   decoration: BoxDecoration(
-                                //     color: Colors.orange[50],
-                                //     borderRadius: BorderRadius.circular(4.r),
-                                //   ),
-                                //   child: Text(
-                                //     '3%',
-                                //     style: TextStyle(
-                                //       fontSize: 10.sp,
-                                //       color: Colors.orange[700],
-                                //       fontWeight: FontWeight.w500,
-                                //     ),
-                                //   ),
-                                // ),
                               ],
                             ),
                             Text(
@@ -4246,6 +4385,31 @@ class _OrderListPageState extends State<OrderListPage>
                           }
                           return const SizedBox.shrink();
                         }),
+                      ],
+                      // 支付平台佣金（0.6%，基于已支付金额）
+                      if (order['paid_amount'] != null &&
+                          order['paid_amount'] > 0) ...[
+                        SizedBox(height: 8.h),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '支付平台0.6%',
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                color: Colors.grey[600],
+                              ),
+                            ),
+                            Text(
+                              '-¥${_calculatePaymentPlatformFee(order).toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.orange[700],
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
                       // 预计收入（扣除佣金后）
                       if (order['final_amount'] != null &&
@@ -4596,6 +4760,20 @@ class _OrderListPageState extends State<OrderListPage>
     // 平台佣金 3%
     const double commissionRate = 0.03;
     return finalAmount.toDouble() * commissionRate;
+  }
+
+  /// 计算支付平台费用（0.6%，基于已支付金额）
+  double _calculatePaymentPlatformFee(Map<String, dynamic> order) {
+    final backendFee = order['payment_platform_fee'];
+    if (backendFee != null && backendFee is num) {
+      return backendFee.toDouble();
+    }
+    final paidAmount = order['paid_amount'];
+    if (paidAmount == null || paidAmount is! num || paidAmount <= 0) {
+      return 0.0;
+    }
+    const double feeRate = 0.006;
+    return paidAmount.toDouble() * feeRate;
   }
 
   /// 计算预计收入（扣除佣金后）
@@ -5449,7 +5627,7 @@ class _OrderListPageState extends State<OrderListPage>
             child: IconButton(
               onPressed: () {
                 // 跳转到扫码到店页面
-                Get.toNamed(AppRoutes.qrScanner);
+                Get.toNamed(AppRoutes.qrScanner)?.then((_) => _loadOrders());
               },
               icon: Container(
                 padding: EdgeInsets.all(8.w),
@@ -5870,7 +6048,15 @@ class _OrderListPageState extends State<OrderListPage>
   }
 
   Widget _buildOrderCard(Map<String, dynamic> order) {
-    final statusInfo = _getStatusInfo(order['status'] ?? 'pending');
+    final orderStatus = order['status'] ?? 'pending';
+    final _finalAmt = (order['final_amount'] ?? 0.0).toDouble();
+    final _paidAmt = (order['paid_amount'] ?? 0.0).toDouble();
+    final _isPaidFull = orderStatus == 'verifying' &&
+        _finalAmt > 0 &&
+        (_finalAmt - _paidAmt) <= 0.01;
+    final statusInfo = _isPaidFull
+        ? {'text': '已支付', 'color': const Color(0xFF4CAF50)}
+        : _getStatusInfo(orderStatus);
 
     return Container(
       margin: EdgeInsets.only(bottom: 12.h),
@@ -6338,8 +6524,10 @@ class _OrderListPageState extends State<OrderListPage>
           // 操作按钮
           Container(
             padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8.w,
+              runSpacing: 8.h,
               children: [
                 // 查看详情按钮
                 OutlinedButton(
@@ -6480,8 +6668,94 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 待支付状态显示加菜和发送账单按钮（需要订单管理权限）
+                // 堂食未核销状态显示核销按钮（需要订单管理权限）
+                if (order['status'] == 'dine_in_pending' &&
+                    PermissionHelper.canConfirmOrder()) ...[
+                  SizedBox(width: 8.w),
+                  ElevatedButton.icon(
+                    onPressed: () => _verifyOrder(
+                      order['id'],
+                      order['order_id'],
+                      order['customer_phone'] ?? '',
+                    ),
+                    icon: Icon(
+                      Icons.how_to_reg,
+                      size: 18.sp,
+                      color: Colors.white,
+                    ),
+                    label: Text(
+                      '核销',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.white,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF43A047),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                      elevation: 0,
+                    ),
+                  ),
+                ],
+
+                // 已支付状态（verifying + 已结清）：显示加菜和完成按钮
                 if (order['status'] == 'verifying' &&
+                    _isPaidFull &&
+                    PermissionHelper.canConfirmOrder()) ...[
+                  SizedBox(width: 8.w),
+                  OutlinedButton.icon(
+                    onPressed: () => _addDishes(order['id'], order['order_id']),
+                    icon: Icon(
+                      Icons.add_circle_outline,
+                      size: 18.sp,
+                      color: const Color(0xFF2196F3),
+                    ),
+                    label: Text(
+                      '加菜',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: const Color(0xFF2196F3),
+                      ),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFF2196F3)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+                  ElevatedButton(
+                    onPressed: () =>
+                        _completeOrder(order['id'], order['order_id']),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF4CAF50),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      '完成',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+
+                // 待支付状态（verifying + 未结清）：显示加菜和发送账单按钮
+                if (order['status'] == 'verifying' &&
+                    !_isPaidFull &&
                     PermissionHelper.canConfirmOrder()) ...[
                   SizedBox(width: 8.w),
                   OutlinedButton.icon(
@@ -6579,26 +6853,98 @@ class _OrderListPageState extends State<OrderListPage>
                 // 退款审核按钮（有退款申请时显示）
                 if (order['has_pending_refund'] == true &&
                     PermissionHelper.canConfirmOrder()) ...[
-                  SizedBox(width: 8.w),
-                  OutlinedButton(
-                    onPressed: () => _rejectRefund(order),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFFF5252)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
+                  // 联系用户按钮
+                  GestureDetector(
+                    onTap: () => _makeRefundPhoneCall(
+                      order['id'] as int,
+                      order['customer_phone'] ?? '',
+                    ),
+                    child: Container(
                       padding:
                           EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                    ),
-                    child: Text(
-                      '拒绝退款',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: const Color(0xFFFF5252),
+                      decoration: BoxDecoration(
+                        color: _calledRefundOrders.contains(order['id'] as int)
+                            ? const Color(0xFF4CAF50).withOpacity(0.1)
+                            : Colors.orange[50],
+                        borderRadius: BorderRadius.circular(8.r),
+                        border: Border.all(
+                          color:
+                              _calledRefundOrders.contains(order['id'] as int)
+                                  ? const Color(0xFF4CAF50)
+                                  : Colors.orange[400]!,
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _calledRefundOrders.contains(order['id'] as int)
+                                ? Icons.phone_in_talk
+                                : Icons.phone_outlined,
+                            size: 16.sp,
+                            color:
+                                _calledRefundOrders.contains(order['id'] as int)
+                                    ? const Color(0xFF4CAF50)
+                                    : Colors.orange[700],
+                          ),
+                          SizedBox(width: 4.w),
+                          Text(
+                            _calledRefundOrders.contains(order['id'] as int)
+                                ? '已联系'
+                                : '联系用户',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: _calledRefundOrders
+                                      .contains(order['id'] as int)
+                                  ? const Color(0xFF4CAF50)
+                                  : Colors.orange[700],
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  SizedBox(width: 8.w),
+                  // 拒绝退款（拨打电话后才可点击）
+                  Tooltip(
+                    message: _calledRefundOrders.contains(order['id'] as int)
+                        ? ''
+                        : '请先联系用户确认后再拒绝',
+                    child: OutlinedButton(
+                      onPressed:
+                          _calledRefundOrders.contains(order['id'] as int)
+                              ? () => _rejectRefund(order)
+                              : null,
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(
+                          color:
+                              _calledRefundOrders.contains(order['id'] as int)
+                                  ? const Color(0xFFFF5252)
+                                  : Colors.grey[300]!,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                        backgroundColor:
+                            _calledRefundOrders.contains(order['id'] as int)
+                                ? null
+                                : Colors.grey[100],
+                      ),
+                      child: Text(
+                        '拒绝退款',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color:
+                              _calledRefundOrders.contains(order['id'] as int)
+                                  ? const Color(0xFFFF5252)
+                                  : Colors.grey[400],
+                        ),
+                      ),
+                    ),
+                  ),
                   ElevatedButton(
                     onPressed: () => _approveRefund(order),
                     style: ElevatedButton.styleFrom(

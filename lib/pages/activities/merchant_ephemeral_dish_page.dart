@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:dio/dio.dart';
 import '../../services/activity_service.dart';
+import '../../controllers/activity_controller.dart';
 import 'ephemeral_dish_select_page.dart';
 
 /// 昙花一现活动管理页面
@@ -23,10 +24,18 @@ class _MerchantEphemeralDishPageState extends State<MerchantEphemeralDishPage> {
   List<Map<String, dynamic>> _activities = [];
   String? _errorMsg;
 
+  bool _isRestricted = false;
+  String _restrictUntil = '';
+
   @override
   void initState() {
     super.initState();
     _loadActivities();
+    try {
+      final ctrl = Get.find<ActivityController>();
+      _isRestricted = ctrl.complaintRestricted.value;
+      _restrictUntil = ctrl.restrictUntil.value;
+    } catch (_) {}
   }
 
   Future<void> _loadActivities() async {
@@ -73,12 +82,17 @@ class _MerchantEphemeralDishPageState extends State<MerchantEphemeralDishPage> {
         ),
         actions: [
           TextButton.icon(
-            onPressed: _showCreateActivityDialog,
-            icon: Icon(Icons.add, size: 18.w, color: const Color(0xFF9B59B6)),
+            onPressed: _isRestricted
+                ? () => Fluttertoast.showToast(
+                    msg: '因投诉处罚，您的餐厅暂时无法创建昙花一现活动，限制截止：$_restrictUntil')
+                : _showCreateActivityDialog,
+            icon: Icon(Icons.add,
+                size: 18.w,
+                color: _isRestricted ? Colors.grey : const Color(0xFF9B59B6)),
             label: Text(
               '新建',
               style: TextStyle(
-                color: const Color(0xFF9B59B6),
+                color: _isRestricted ? Colors.grey : const Color(0xFF9B59B6),
                 fontSize: 14.sp,
                 fontWeight: FontWeight.w600,
               ),
@@ -120,6 +134,10 @@ class _MerchantEphemeralDishPageState extends State<MerchantEphemeralDishPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (_isRestricted) ...[
+            _buildRestrictionBanner(),
+            SizedBox(height: 16.h),
+          ],
           _buildRuleCard(),
           SizedBox(height: 20.h),
           _buildStatsRow(),
@@ -143,6 +161,46 @@ class _MerchantEphemeralDishPageState extends State<MerchantEphemeralDishPage> {
           ),
           SizedBox(height: 12.h),
           if (_activities.isEmpty) _buildEmpty() else _buildActivityList(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRestrictionBanner() {
+    return Container(
+      padding: EdgeInsets.all(14.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3E0),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: const Color(0xFFFF6B35), width: 1.5),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.gavel_rounded, color: const Color(0xFFFF6B35), size: 22.w),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '活动参与限制中',
+                  style: TextStyle(
+                      fontSize: 14.sp,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFFE65100)),
+                ),
+                SizedBox(height: 4.h),
+                Text(
+                  '您的餐厅因投诉处罚被限制创建昙花一现活动，限制截止：$_restrictUntil',
+                  style: TextStyle(
+                      fontSize: 12.sp,
+                      color: const Color(0xFFBF360C),
+                      height: 1.5),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -280,11 +338,15 @@ class _MerchantEphemeralDishPageState extends State<MerchantEphemeralDishPage> {
             ),
             SizedBox(height: 24.h),
             ElevatedButton.icon(
-              onPressed: _showCreateActivityDialog,
+              onPressed: _isRestricted
+                  ? () => Fluttertoast.showToast(
+                      msg: '因投诉处罚，您的餐厅暂时无法创建昙花一现活动，限制截止：$_restrictUntil')
+                  : _showCreateActivityDialog,
               icon: const Icon(Icons.add),
               label: const Text('创建活动'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF9B59B6),
+                backgroundColor:
+                    _isRestricted ? Colors.grey : const Color(0xFF9B59B6),
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8.r)),
@@ -649,16 +711,58 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
                   _buildDateTimePicker(
                     value: _startDateTime,
                     hint: '选择活动开始时间',
-                    onPick: (dt) => setState(() => _startDateTime = dt),
+                    onPick: (dt) {
+                      setState(() {
+                        _startDateTime = dt;
+                        // 结束时间超出新范围时自动重置
+                        if (_endDateTime != null) {
+                          final maxEnd = dt.add(const Duration(days: 21));
+                          if (_endDateTime!.isAfter(maxEnd) ||
+                              !_endDateTime!.isAfter(dt)) {
+                            _endDateTime = null;
+                          }
+                        }
+                      });
+                    },
                   ),
+                  // 只限数量时自动设置21天结束时间（只读展示）
+                  if (_limitMode == 'stock_only') ...[
+                    SizedBox(height: 20.h),
+                    _buildSectionTitle('上架结束时间', Icons.stop),
+                    SizedBox(height: 6.h),
+                    Text(
+                      '只限数量模式下，系统自动设定结束时间为开始时间 + 21 天',
+                      style:
+                          TextStyle(fontSize: 11.sp, color: Colors.grey[500]),
+                    ),
+                    SizedBox(height: 6.h),
+                    _buildReadonlyDateTimeDisplay(
+                      value: _startDateTime != null
+                          ? _startDateTime!.add(const Duration(days: 21))
+                          : null,
+                      hint: '请先选择开始时间',
+                    ),
+                  ],
                   // 有时间限制时显示结束时间
                   if (_limitMode == 'both' || _limitMode == 'time_only') ...[
                     SizedBox(height: 20.h),
                     _buildSectionTitle('上架结束时间', Icons.stop),
-                    SizedBox(height: 10.h),
+                    SizedBox(height: 6.h),
+                    Text(
+                      _startDateTime != null
+                          ? '可选范围：开始时间 ~ 开始时间+21天（最长21天）'
+                          : '请先选择开始时间',
+                      style:
+                          TextStyle(fontSize: 11.sp, color: Colors.grey[500]),
+                    ),
+                    SizedBox(height: 6.h),
                     _buildDateTimePicker(
                       value: _endDateTime,
-                      hint: '选择活动结束时间',
+                      hint: '选择活动结束时间（最多21天）',
+                      firstDate:
+                          _startDateTime?.add(const Duration(minutes: 1)),
+                      lastDate: _startDateTime?.add(const Duration(days: 21)),
+                      enabled: _startDateTime != null,
                       onPick: (dt) => setState(() => _endDateTime = dt),
                     ),
                   ],
@@ -895,35 +999,80 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
     );
   }
 
+  Widget _buildReadonlyDateTimeDisplay({
+    required DateTime? value,
+    required String hint,
+  }) {
+    final label = value != null
+        ? '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')} ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}'
+        : hint;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 14.h),
+      decoration: BoxDecoration(
+        color: Colors.grey[100],
+        border: Border.all(color: Colors.grey[300]!),
+        borderRadius: BorderRadius.circular(8.r),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.calendar_today, size: 16.w, color: Colors.grey[400]),
+          SizedBox(width: 8.w),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14.sp,
+              color: value != null ? Colors.grey[600] : Colors.grey[400],
+            ),
+          ),
+          const Spacer(),
+          Icon(Icons.lock_outline, size: 14.w, color: Colors.grey[400]),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDateTimePicker({
     required DateTime? value,
     required String hint,
     required ValueChanged<DateTime> onPick,
+    DateTime? firstDate,
+    DateTime? lastDate,
+    bool enabled = true,
   }) {
+    final now = DateTime.now();
+    final effectiveFirstDate = firstDate ?? now;
+    final effectiveLastDate = lastDate ?? now.add(const Duration(days: 365));
     return InkWell(
-      onTap: () async {
-        final now = DateTime.now();
-        final date = await showDatePicker(
-          context: context,
-          initialDate: value ?? now,
-          firstDate: now,
-          lastDate: now.add(const Duration(days: 365)),
-        );
-        if (date == null) return;
-        if (!mounted) return;
-        final picked = await _showScrollTimePicker(
-          context: context,
-          initialHour: (value ?? now).hour,
-          initialMinute: (value ?? now).minute,
-        );
-        if (picked == null) return;
-        onPick(DateTime(date.year, date.month, date.day, picked['hour']!,
-            picked['minute']!));
-      },
+      onTap: !enabled
+          ? null
+          : () async {
+              final date = await showDatePicker(
+                context: context,
+                initialDate: value != null &&
+                        value.isAfter(effectiveFirstDate) &&
+                        !value.isAfter(effectiveLastDate)
+                    ? value
+                    : effectiveFirstDate,
+                firstDate: effectiveFirstDate,
+                lastDate: effectiveLastDate,
+              );
+              if (date == null) return;
+              if (!mounted) return;
+              final picked = await _showScrollTimePicker(
+                context: context,
+                initialHour: (value ?? now).hour,
+                initialMinute: (value ?? now).minute,
+              );
+              if (picked == null) return;
+              onPick(DateTime(date.year, date.month, date.day, picked['hour']!,
+                  picked['minute']!));
+            },
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 14.h),
         decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey[400]!),
+          color: !enabled ? Colors.grey[100] : null,
+          border: Border.all(
+              color: !enabled ? Colors.grey[300]! : Colors.grey[400]!),
           borderRadius: BorderRadius.circular(8.r),
         ),
         child: Row(
@@ -1032,7 +1181,11 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
     // 根据模式校验结束时间
     int? endTs;
     final bool needEndTime = _limitMode == 'both' || _limitMode == 'time_only';
-    if (needEndTime) {
+    if (_limitMode == 'stock_only') {
+      // 只限数量模式：自动设定 endTime = startTime + 21 天
+      final autoEnd = _startDateTime!.add(const Duration(days: 21));
+      endTs = (autoEnd.millisecondsSinceEpoch / 1000).round();
+    } else if (needEndTime) {
       if (_endDateTime == null) {
         Fluttertoast.showToast(msg: '请选择结束时间');
         return;

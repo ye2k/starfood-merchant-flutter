@@ -112,7 +112,11 @@ class _ComplaintNotificationsPageState
                 _statusLabels[newStatus] ?? newStatus;
           }
         });
-        _showSnack(newStatus == 'resolved' ? '已标记为已解决 ✓' : '状态已更新');
+        _showSnack(newStatus == 'resolved'
+            ? '已标记为已解决 ✓'
+            : newStatus == 'processing'
+                ? '已标记为处理中 ✓'
+                : '状态已更新');
       }
     } catch (e) {
       print('❌ [投诉页] 更新状态失败: $e');
@@ -132,6 +136,18 @@ class _ComplaintNotificationsPageState
           if (idx != -1) {
             _complaints[idx] = Map<String, dynamic>.from(_complaints[idx]);
             _complaints[idx]['merchant_reply'] = replyText;
+            // 将新回复追加到merchant_replies数组
+            final now = DateTime.now();
+            final nowStr =
+                '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
+            final List replies = List.from(
+                (_complaints[idx]['merchant_replies'] as List?) ?? []);
+            replies.add({
+              'text': replyText,
+              'timestamp': now.millisecondsSinceEpoch ~/ 1000,
+              'created_time': nowStr
+            });
+            _complaints[idx]['merchant_replies'] = replies;
             if (_complaints[idx]['status'] == 'pending') {
               _complaints[idx]['status'] = 'processing';
               _complaints[idx]['status_display'] = '处理中';
@@ -496,6 +512,13 @@ class _ComplaintNotificationsPageState
     final status = (complaint['status'] ?? 'pending').toString();
     final deadlineTs = (complaint['deadline_ts'] ?? 0) as num;
     final createdTime = (complaint['created_time'] ?? '').toString();
+    final followUps = (complaint['follow_ups'] as List?)?.cast<Map>() ?? [];
+    final merchantRepliesCount =
+        ((complaint['merchant_replies'] as List?) ?? []).length;
+    final followUpCount = (complaint['follow_up_count'] as int?) ?? 0;
+    // 商家已回复追上所有追诉时，倒计时停止
+    final isMerchantCaughtUp =
+        status == 'processing' && merchantRepliesCount > followUpCount;
 
     final reasonColor = _reasonColors[reason] ?? const Color(0xFF8D6E63);
     final statusColor = _statusColors[status] ?? Colors.grey;
@@ -503,8 +526,9 @@ class _ComplaintNotificationsPageState
     final remaining = _remainingSeconds(deadlineTs.toInt());
     final isOverdue = remaining <= 0;
     final isDone = status == 'resolved' || status == 'rejected';
-    final cdColor = isDone ? Colors.grey : _countdownColor(remaining);
-    final isUrgent = !isDone && remaining <= 600 && remaining > 0;
+    final isStopped = isDone || isMerchantCaughtUp;
+    final cdColor = isStopped ? Colors.grey : _countdownColor(remaining);
+    final isUrgent = !isStopped && remaining <= 600 && remaining > 0;
 
     return Container(
       decoration: BoxDecoration(
@@ -607,21 +631,6 @@ class _ComplaintNotificationsPageState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 描述
-                if (description.isNotEmpty) ...[
-                  Text(
-                    description,
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.black87,
-                      height: 1.5,
-                    ),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  SizedBox(height: 10.h),
-                ],
-
                 // 用户联系信息行
                 Builder(builder: (_) {
                   final userPhone = (complaint['user_phone'] ?? '').toString();
@@ -704,7 +713,7 @@ class _ComplaintNotificationsPageState
                   padding:
                       EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
                   decoration: BoxDecoration(
-                    color: isDone
+                    color: isStopped
                         ? Colors.grey.withOpacity(0.06)
                         : cdColor.withOpacity(0.08),
                     borderRadius: BorderRadius.circular(10),
@@ -714,22 +723,28 @@ class _ComplaintNotificationsPageState
                       Icon(
                         isDone
                             ? Icons.check_circle_outline
-                            : (isOverdue
-                                ? Icons.timer_off_outlined
-                                : Icons.timer_outlined),
+                            : isMerchantCaughtUp
+                                ? Icons.hourglass_disabled_outlined
+                                : (isOverdue
+                                    ? Icons.timer_off_outlined
+                                    : Icons.timer_outlined),
                         size: 16.sp,
                         color: cdColor,
                       ),
                       SizedBox(width: 6.w),
                       Text(
-                        isDone ? '已处理完毕' : (isOverdue ? '处理时间已超时' : '剩余处理时间：'),
+                        isDone
+                            ? '已处理完毕'
+                            : isMerchantCaughtUp
+                                ? '已回复，等待顾客确认'
+                                : (isOverdue ? '处理时间已超时' : '剩余处理时间：'),
                         style: TextStyle(
                           fontSize: 13.sp,
-                          color: isDone ? Colors.grey : cdColor,
+                          color: isStopped ? Colors.grey : cdColor,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
-                      if (!isDone && !isOverdue)
+                      if (!isStopped && !isOverdue)
                         Text(
                           _formatCountdown(remaining),
                           style: TextStyle(
@@ -742,52 +757,176 @@ class _ComplaintNotificationsPageState
                     ],
                   ),
                 ),
-                // 商家已回复展示
+                // 对话记录（按时间排序）
                 Builder(builder: (_) {
-                  final reply = (complaint['merchant_reply'] ?? '').toString();
-                  if (reply.isEmpty) return const SizedBox.shrink();
-                  return Container(
-                    margin: EdgeInsets.only(top: 10.h),
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2E7D32).withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                          color: const Color(0xFF2E7D32).withOpacity(0.2)),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.store_outlined,
-                            size: 14.sp, color: const Color(0xFF2E7D32)),
-                        SizedBox(width: 6.w),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '商家回复',
-                                style: TextStyle(
-                                  fontSize: 11.sp,
-                                  color: const Color(0xFF2E7D32),
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              SizedBox(height: 3.h),
-                              Text(
-                                reply,
-                                style: TextStyle(
-                                  fontSize: 13.sp,
-                                  color: Colors.black87,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
+                  // 构建统一时间线：初始投诉 + 商家回复 + 追诉，按时间排序
+                  final createdTsVal =
+                      (complaint['deadline_ts'] as num? ?? 0).toInt() - 30 * 60;
+                  final List<Map<String, dynamic>> thread = [];
+
+                  final evidenceImages =
+                      (complaint['evidence_images'] as List?)?.cast<String>() ??
+                          [];
+                  // 初始投诉
+                  if (description.isNotEmpty || evidenceImages.isNotEmpty) {
+                    thread.add({
+                      'type': 'complaint',
+                      'label': '顾客投诉',
+                      'text': description,
+                      'time': createdTime,
+                      'ts': createdTsVal,
+                      'color': const Color(0xFF8D6E63),
+                      'icon': Icons.person_outline,
+                      'images': evidenceImages,
+                    });
+                  }
+
+                  // 商家回复列表
+                  final mrList =
+                      (complaint['merchant_replies'] as List?)?.cast<Map>() ??
+                          [];
+                  if (mrList.isNotEmpty) {
+                    for (final mr in mrList) {
+                      thread.add({
+                        'type': 'reply',
+                        'label': '商家回复',
+                        'text': (mr['text'] ?? '').toString(),
+                        'time': (mr['created_time'] ?? '').toString(),
+                        'ts': (mr['timestamp'] as num?)?.toInt() ??
+                            (createdTsVal + 1),
+                        'color': const Color(0xFF2E7D32),
+                        'icon': Icons.store_outlined,
+                      });
+                    }
+                  } else {
+                    final reply =
+                        (complaint['merchant_reply'] ?? '').toString();
+                    if (reply.isNotEmpty) {
+                      thread.add({
+                        'type': 'reply',
+                        'label': '商家回复',
+                        'text': reply,
+                        'time': '',
+                        'ts': createdTsVal + 1,
+                        'color': const Color(0xFF2E7D32),
+                        'icon': Icons.store_outlined,
+                      });
+                    }
+                  }
+
+                  // 追诉列表
+                  for (final fu in followUps) {
+                    thread.add({
+                      'type': 'followup',
+                      'label': '顾客追诉',
+                      'text': (fu['text'] ?? '').toString(),
+                      'time': (fu['created_time'] ?? '').toString(),
+                      'ts': (fu['timestamp'] as num?)?.toInt() ??
+                          (createdTsVal + 2),
+                      'color': const Color(0xFFF57C00),
+                      'icon': Icons.reply_outlined,
+                    });
+                  }
+
+                  // 按时间排序
+                  thread.sort(
+                      (a, b) => (a['ts'] as int).compareTo(b['ts'] as int));
+
+                  if (thread.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    children: thread.map<Widget>((item) {
+                      final itemColor = item['color'] as Color;
+                      final itemIcon = item['icon'] as IconData;
+                      final itemLabel = item['label'] as String;
+                      final itemText = item['text'] as String;
+                      final itemTime = item['time'] as String;
+                      return Container(
+                        margin: EdgeInsets.only(top: 10.h),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                        decoration: BoxDecoration(
+                          color: itemColor.withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: itemColor.withOpacity(0.2)),
                         ),
-                      ],
-                    ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(itemIcon, size: 14.sp, color: itemColor),
+                            SizedBox(width: 6.w),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(itemLabel,
+                                          style: TextStyle(
+                                              fontSize: 11.sp,
+                                              color: itemColor,
+                                              fontWeight: FontWeight.w600)),
+                                      if (itemTime.isNotEmpty) ...[
+                                        SizedBox(width: 6.w),
+                                        Text(itemTime,
+                                            style: TextStyle(
+                                                fontSize: 10.sp,
+                                                color: Colors.grey[400]))
+                                      ],
+                                    ],
+                                  ),
+                                  SizedBox(height: 3.h),
+                                  if (itemText.isNotEmpty)
+                                    Text(itemText,
+                                        style: TextStyle(
+                                            fontSize: 13.sp,
+                                            color: Colors.black87,
+                                            height: 1.4)),
+                                  if ((item['images'] as List?)?.isNotEmpty ==
+                                      true) ...[
+                                    SizedBox(height: 8.h),
+                                    Wrap(
+                                      spacing: 6.w,
+                                      runSpacing: 6.h,
+                                      children: ((item['images'] as List)
+                                              .cast<String>())
+                                          .map((url) => GestureDetector(
+                                                onTap: () =>
+                                                    _showImageFullscreen(
+                                                        context, url),
+                                                child: ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          6.r),
+                                                  child: Image.network(
+                                                    url,
+                                                    width: 72.w,
+                                                    height: 72.w,
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder:
+                                                        (_, __, ___) =>
+                                                            Container(
+                                                      width: 72.w,
+                                                      height: 72.w,
+                                                      color: Colors.grey[200],
+                                                      child: Icon(
+                                                          Icons
+                                                              .broken_image_outlined,
+                                                          color: Colors.grey,
+                                                          size: 24.sp),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ))
+                                          .toList(),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
                   );
                 }),
               ],
@@ -795,35 +934,49 @@ class _ComplaintNotificationsPageState
           ),
 
           // ── 操作按钮 ──
-          if (status == 'pending' || status == 'processing')
+          if (status == 'pending' ||
+              (status == 'processing' && !isMerchantCaughtUp))
             Padding(
               padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 14.h),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _actionButton(
-                      label: '回复用户',
-                      color: const Color(0xFFFF6B35),
-                      icon: Icons.reply_rounded,
-                      onTap: () => _showReplyDialog(
-                        reportId,
-                        (complaint['merchant_reply'] ?? '').toString(),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 10.w),
-                  Expanded(
-                    child: _actionButton(
-                      label: '已处理',
-                      color: const Color(0xFF2E7D32),
-                      icon: Icons.check_circle_outline_rounded,
-                      onTap: () => _updateStatus(reportId, 'resolved'),
-                    ),
-                  ),
-                ],
+              child: _actionButton(
+                label: status == 'pending' ? '回复并标记已处理' : '回复追诉',
+                color: const Color(0xFFFF6B35),
+                icon: Icons.reply_rounded,
+                onTap: () => _showReplyDialog(
+                  reportId,
+                  (complaint['merchant_reply'] ?? '').toString(),
+                ),
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  void _showImageFullscreen(BuildContext ctx, String url) {
+    Navigator.push(
+      ctx,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            iconTheme: const IconThemeData(color: Colors.white),
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              child: Image.network(
+                url,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Icon(
+                  Icons.broken_image_outlined,
+                  color: Colors.grey,
+                  size: 64,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

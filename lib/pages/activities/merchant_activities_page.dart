@@ -67,6 +67,12 @@ class MerchantActivitiesPage extends StatelessWidget {
                 // 页面说明
                 _buildPageDescription(),
 
+                // 投诉惩罚限制横幅
+                if (controller.complaintRestricted.value) ...[
+                  SizedBox(height: 16.h),
+                  _buildRestrictionBanner(controller.restrictUntil.value),
+                ],
+
                 SizedBox(height: 24.h),
 
                 // 活动统计卡片
@@ -120,6 +126,48 @@ class MerchantActivitiesPage extends StatelessWidget {
           ),
         );
       }),
+    );
+  }
+
+  Widget _buildRestrictionBanner(String restrictUntil) {
+    return Container(
+      padding: EdgeInsets.all(14.w),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3E0),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: const Color(0xFFFF6B35), width: 1.5),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.gavel_rounded, color: const Color(0xFFFF6B35), size: 22.w),
+          SizedBox(width: 10.w),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '活动参与限制中',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFFE65100),
+                  ),
+                ),
+                SizedBox(height: 4.h),
+                Text(
+                  '您的餐厅因投诉处罚被限制参与以下活动（黑月八号、十周年庆典、家乡年夜饭、幸运的100），限制截止：$restrictUntil',
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: const Color(0xFFBF360C),
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -341,7 +389,24 @@ class MerchantActivitiesPage extends StatelessWidget {
                             color: Colors.black87,
                           ),
                         ),
-                        if (isParticipating)
+                        if (activity['complaint_restricted'] == true)
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 8.w, vertical: 2.h),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFF6B35).withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(10.r),
+                            ),
+                            child: Text(
+                              '禁止参与',
+                              style: TextStyle(
+                                fontSize: 10.sp,
+                                color: const Color(0xFFE65100),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          )
+                        else if (isParticipating)
                           Container(
                             padding: EdgeInsets.symmetric(
                                 horizontal: 8.w, vertical: 2.h),

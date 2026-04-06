@@ -902,51 +902,90 @@ class _MerchantActivityDetailPageState
 
   /// 构建底部按钮
   Widget _buildBottomButton(Color themeColor) {
+    // 投诉惩罚限制检查
+    final bool isComplaintRestricted =
+        widget.activity['complaint_restricted'] == true;
+    final String? restrictUntil = widget.activity['restrict_until'] as String?;
+
     // 今天不买单活动：未添加菜品时禁用按钮
     final bool disableForDishes =
         _isFreeBillActivity && _activityDishes.isEmpty;
-    final String buttonText = _isFreeBillActivity
-        ? (_activityDishes.isEmpty
-            ? '请先添加活动菜品'
-            : '确认参与活动（含${_activityDishes.length}道菜品）')
-        : '确认参与活动';
 
-    return Container(
-      padding: EdgeInsets.all(16.w),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        child: SizedBox(
-          width: double.infinity,
-          height: 48.h,
-          child: ElevatedButton(
-            onPressed: disableForDishes ? null : () => _showConfirmDialog(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: disableForDishes ? Colors.grey : themeColor,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24.r),
-              ),
+    final bool isDisabled = isComplaintRestricted || disableForDishes;
+
+    final String buttonText = isComplaintRestricted
+        ? '活动参与受限${restrictUntil != null ? "（$restrictUntil 解除）" : ""}'
+        : _isFreeBillActivity
+            ? (_activityDishes.isEmpty
+                ? '请先添加活动菜品'
+                : '确认参与活动（含${_activityDishes.length}道菜品）')
+            : '确认参与活动';
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (isComplaintRestricted)
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+            color: const Color(0xFFFFF3E0),
+            child: Row(
+              children: [
+                Icon(Icons.gavel_rounded,
+                    size: 16.w, color: const Color(0xFFE65100)),
+                SizedBox(width: 8.w),
+                Expanded(
+                  child: Text(
+                    '因投诉处罚，您的餐厅暂时无法参与此活动，限制截止：${restrictUntil ?? ""}',
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: const Color(0xFFBF360C),
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            child: Text(
-              buttonText,
-              style: TextStyle(
-                fontSize: 16.sp,
-                fontWeight: FontWeight.w600,
+          ),
+        Container(
+          padding: EdgeInsets.all(16.w),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.05),
+                blurRadius: 10,
+                offset: const Offset(0, -2),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            child: SizedBox(
+              width: double.infinity,
+              height: 48.h,
+              child: ElevatedButton(
+                onPressed: isDisabled ? null : () => _showConfirmDialog(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor:
+                      isDisabled ? Colors.grey.shade400 : themeColor,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24.r),
+                  ),
+                ),
+                child: Text(
+                  buttonText,
+                  style: TextStyle(
+                    fontSize: isComplaintRestricted ? 13.sp : 16.sp,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 
