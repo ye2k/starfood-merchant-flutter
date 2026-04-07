@@ -99,11 +99,24 @@ class ApiService {
     }
   }
 
-  // 上传文件
+  // 上传文件（路径方式）
   Future<Response> uploadFile(String path, String filePath) async {
     try {
       FormData formData = FormData.fromMap({
         'file': await MultipartFile.fromFile(filePath),
+      });
+      return await _dio.post(path, data: formData);
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  // 上传文件（字节方式，更兼容 Android content URI）
+  Future<Response> uploadFileBytes(
+      String path, List<int> bytes, String filename) async {
+    try {
+      FormData formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: filename),
       });
       return await _dio.post(path, data: formData);
     } catch (e) {
