@@ -1,8 +1,10 @@
 ﻿import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:get/get.dart';
 import '../../config/api_config.dart';
 import '../../services/api_service.dart';
+import '../../services/merchant_websocket_service.dart';
 import 'merchant_complaint_detail_page.dart';
 
 class ComplaintNotificationsPage extends StatefulWidget {
@@ -23,6 +25,7 @@ class _ComplaintNotificationsPageState
   List<Map<String, dynamic>> _complaints = [];
   int _totalComplaintCount = 0;
   Timer? _countdownTimer;
+  StreamSubscription? _warningSubscription;
 
   static const Map<String, Color> _reasonColors = {
     'false_info': Color(0xFF26A69A),
@@ -41,6 +44,7 @@ class _ComplaintNotificationsPageState
     'resolved': Color(0xFF2E7D32),
     'punished': Color(0xFFE53935),
     'rejected': Color(0xFF757575),
+    'platform_intervene': Color(0xFF1565C0),
   };
 
   static const Map<String, String> _statusLabels = {
@@ -49,6 +53,7 @@ class _ComplaintNotificationsPageState
     'resolved': '已解决',
     'punished': '已被处理',
     'rejected': '已驳回',
+    'platform_intervene': '平台介入中',
   };
 
   @override
@@ -58,11 +63,113 @@ class _ComplaintNotificationsPageState
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
+    _subscribeWarning();
+  }
+
+  void _subscribeWarning() {
+    try {
+      final ws = Get.find<MerchantWebSocketService>();
+      _warningSubscription = ws.complaint5minWarningStream.listen((data) {
+        if (!mounted) return;
+        final msg = data['message'] as String? ?? '投诉处理时间仅剩5分钟，请尽快处理！';
+        final reportId = data['report_id'];
+        _showUrgentWarning(msg, reportId);
+        _loadComplaints();
+      });
+    } catch (_) {}
+  }
+
+  void _showUrgentWarning(String message, dynamic reportId) {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 18.h),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 52.w,
+                height: 52.w,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF3B30).withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.warning_amber_rounded,
+                    size: 30.sp, color: const Color(0xFFFF3B30)),
+              ),
+              SizedBox(height: 14.h),
+              Text(
+                '⚠️ 投诉紧急提醒',
+                style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFFFF3B30)),
+              ),
+              SizedBox(height: 10.h),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13.sp,
+                    color: const Color(0xFF555555),
+                    height: 1.5),
+              ),
+              SizedBox(height: 20.h),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.grey[600],
+                        side: BorderSide(color: Colors.grey[300]!),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10.r)),
+                        padding: EdgeInsets.symmetric(vertical: 10.h),
+                      ),
+                      child: Text('知道了', style: TextStyle(fontSize: 13.sp)),
+                    ),
+                  ),
+                  SizedBox(width: 10.w),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        // 找到对应投诉并打开详情
+                        final complaint = _complaints.firstWhereOrNull(
+                            (c) => c['report_id'] == reportId);
+                        if (complaint != null) _openDetail(complaint);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF3B30),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10.r)),
+                        padding: EdgeInsets.symmetric(vertical: 10.h),
+                      ),
+                      child: Text('立即处理',
+                          style: TextStyle(
+                              fontSize: 13.sp, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _warningSubscription?.cancel();
     super.dispose();
   }
 
@@ -101,8 +208,8 @@ class _ComplaintNotificationsPageState
           complaint: complaint,
           onComplaintUpdated: (updated) {
             setState(() {
-              final idx = _complaints.indexWhere(
-                  (c) => c['report_id'] == updated['report_id']);
+              final idx = _complaints
+                  .indexWhere((c) => c['report_id'] == updated['report_id']);
               if (idx != -1) _complaints[idx] = updated;
             });
           },
@@ -188,7 +295,8 @@ class _ComplaintNotificationsPageState
       elevation: 0,
       backgroundColor: Colors.white,
       leading: IconButton(
-        icon: Icon(Icons.arrow_back_ios_new, color: Colors.black87, size: 20.sp),
+        icon:
+            Icon(Icons.arrow_back_ios_new, color: Colors.black87, size: 20.sp),
         onPressed: () => Navigator.of(context).pop(),
       ),
       title: Row(
@@ -285,8 +393,8 @@ class _ComplaintNotificationsPageState
           SizedBox(height: 12.h),
           Row(
             children: [
-              _statChip('待处理', pendingCount, Colors.white,
-                  const Color(0xFFFF6B35)),
+              _statChip(
+                  '待处理', pendingCount, Colors.white, const Color(0xFFFF6B35)),
               SizedBox(width: 10.w),
               _statChip('处理中', processingCount, Colors.white,
                   const Color(0xFF1565C0)),
@@ -369,7 +477,7 @@ class _ComplaintNotificationsPageState
     );
   }
 
-  //  紧凑摘要卡片 
+  //  紧凑摘要卡片
   Widget _buildCard(Map<String, dynamic> complaint) {
     final reason = (complaint['reason'] ?? 'other').toString();
     final reasonDisplay = (complaint['reason_display'] ?? '未知').toString();
@@ -390,9 +498,10 @@ class _ComplaintNotificationsPageState
     final remaining = _remainingSeconds(deadlineTs.toInt());
     final isDone =
         status == 'resolved' || status == 'rejected' || status == 'punished';
+    final isPlatformIntervene = status == 'platform_intervene';
     final isMerchantCaughtUp =
         status == 'processing' && mrList.length > followUpCount;
-    final isStopped = isDone || isMerchantCaughtUp;
+    final isStopped = isDone || isMerchantCaughtUp || isPlatformIntervene;
     final isUrgent = !isStopped && remaining <= 600 && remaining > 0;
     final cdColor = isStopped ? Colors.grey : _countdownColor(remaining);
 
@@ -438,10 +547,9 @@ class _ComplaintNotificationsPageState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            //  头部：原因标签 + 紧急 + 状态 
+            //  头部：原因标签 + 紧急 + 状态
             Container(
-              padding:
-                  EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
               decoration: BoxDecoration(
                 color: reasonColor.withOpacity(0.07),
                 borderRadius:
@@ -450,8 +558,8 @@ class _ComplaintNotificationsPageState
               child: Row(
                 children: [
                   Container(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: 10.w, vertical: 4.h),
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
                     decoration: BoxDecoration(
                       color: reasonColor,
                       borderRadius: BorderRadius.circular(20),
@@ -468,8 +576,8 @@ class _ComplaintNotificationsPageState
                   if (isUrgent) ...[
                     SizedBox(width: 6.w),
                     Container(
-                      padding: EdgeInsets.symmetric(
-                          horizontal: 7.w, vertical: 3.h),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 7.w, vertical: 3.h),
                       decoration: BoxDecoration(
                         color: const Color(0xFFE53935),
                         borderRadius: BorderRadius.circular(12),
@@ -491,8 +599,8 @@ class _ComplaintNotificationsPageState
                   ],
                   const Spacer(),
                   Container(
-                    padding: EdgeInsets.symmetric(
-                        horizontal: 9.w, vertical: 3.h),
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 9.w, vertical: 3.h),
                     decoration: BoxDecoration(
                       color: statusColor.withOpacity(0.12),
                       borderRadius: BorderRadius.circular(20),
@@ -512,10 +620,9 @@ class _ComplaintNotificationsPageState
               ),
             ),
 
-            //  正文区 
+            //  正文区
             Padding(
-              padding:
-                  EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -553,9 +660,7 @@ class _ComplaintNotificationsPageState
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 13.sp,
-                          color: Colors.black87,
-                          height: 1.4),
+                          fontSize: 13.sp, color: Colors.black87, height: 1.4),
                     ),
                   ],
 
@@ -594,10 +699,9 @@ class _ComplaintNotificationsPageState
               ),
             ),
 
-            //  底部：倒计时 + 箭头 
+            //  底部：倒计时 + 箭头
             Container(
-              padding:
-                  EdgeInsets.symmetric(horizontal: 14.w, vertical: 9.h),
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 9.h),
               decoration: BoxDecoration(
                 color: isStopped
                     ? Colors.grey.withOpacity(0.04)
@@ -624,16 +728,17 @@ class _ComplaintNotificationsPageState
                 Text(
                   isDone
                       ? '已处理完毕'
-                      : isMerchantCaughtUp
-                          ? '已回复，等待顾客确认'
-                          : (remaining <= 0
-                              ? '处理时间已超时'
-                              : '剩余 ${_formatCountdown(remaining)}'),
+                      : isPlatformIntervene
+                          ? '顾客不满意，已上报平台'
+                          : isMerchantCaughtUp
+                              ? '已回复，等待顾客确认'
+                              : (remaining <= 0
+                                  ? '处理时间已超时'
+                                  : '剩余 ${_formatCountdown(remaining)}'),
                   style: TextStyle(
                     fontSize: 12.sp,
                     color: isStopped ? Colors.grey : cdColor,
-                    fontWeight:
-                        isUrgent ? FontWeight.bold : FontWeight.normal,
+                    fontWeight: isUrgent ? FontWeight.bold : FontWeight.normal,
                   ),
                 ),
                 const Spacer(),
@@ -645,8 +750,7 @@ class _ComplaintNotificationsPageState
                   ),
                 ),
                 SizedBox(width: 2.w),
-                Icon(Icons.chevron_right,
-                    size: 16.sp, color: Colors.grey[400]),
+                Icon(Icons.chevron_right, size: 16.sp, color: Colors.grey[400]),
               ]),
             ),
           ],

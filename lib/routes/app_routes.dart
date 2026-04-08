@@ -32,6 +32,7 @@ import '../pages/qr_scanner/qr_scanner_page.dart';
 import '../pages/settings/violation_rules_page.dart';
 import '../pages/blacklist/blacklist_management_page.dart';
 import '../pages/complaint/complaint_notifications_page.dart';
+import '../pages/order/pending_orders_page.dart';
 
 class AppRoutes {
   // 路由名称
@@ -68,6 +69,7 @@ class AppRoutes {
   static const String violationRules = '/violation-rules';
   static const String blacklistManagement = '/blacklist-management';
   static const String complaintNotifications = '/complaint-notifications';
+  static const String pendingOrders = '/pending-orders';
 
   // 路由页面
   static final routes = [
@@ -209,6 +211,10 @@ class AppRoutes {
       page: () => ComplaintNotificationsPage(
         restaurantId: Get.arguments['restaurantId'],
       ),
+    ),
+    GetPage(
+      name: pendingOrders,
+      page: () => const PendingOrdersPage(),
     ),
   ];
 }

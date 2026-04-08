@@ -69,10 +69,11 @@ class _OrderListPageState extends State<OrderListPage>
   // 订单状态类型
   final List<String> _tabLabels = [
     '全部',
-    '待确认',
     '堂食未核销',
+    '待确认',
     '已确认',
     '未支付',
+    '已支付',
     '已完成',
     '已取消',
     '退款',
@@ -93,10 +94,9 @@ class _OrderListPageState extends State<OrderListPage>
     'total': 0,
     'pending': 0,
     'confirmed': 0,
-    'arrived': 0,
     'dine_in_pending': 0,
-    'dining': 0,
     'verifying': 0,
+    'paid': 0,
     'completed': 0,
     'cancelled': 0,
     'refund': 0,
@@ -115,6 +115,9 @@ class _OrderListPageState extends State<OrderListPage>
   // 已联系用户的退款订单ID集合（拨打电话后才能拒绝退款）
   final Set<int> _calledRefundOrders = {};
 
+  // 全局待处理订单数量（不受时间筛选影响）
+  int _globalPendingCount = 0;
+
   @override
   void initState() {
     super.initState();
@@ -131,8 +134,8 @@ class _OrderListPageState extends State<OrderListPage>
     // 监听标签切换，当切换到退款标签时重新加载数据（使用不同的筛选参数）
     _tabController.addListener(() {
       if (!_tabController.indexIsChanging) {
-        // 当切换到退款标签(index 9)或从退款标签切走时，需要重新加载数据
-        if (_tabController.index == 9 || _tabController.previousIndex == 9) {
+        // 当切换到退款标签(index 8)或从退款标签切走时，需要重新加载数据
+        if (_tabController.index == 8 || _tabController.previousIndex == 8) {
           _loadOrders();
         }
       }
@@ -204,6 +207,24 @@ class _OrderListPageState extends State<OrderListPage>
   Future<void> refreshOrdersFromWebSocket() async {
     print('📱 [订单页] 收到 MainPage 的刷新请求');
     await _loadOrders();
+  }
+
+  /// 加载全局待处理订单数量（跨时间，不受时间筛选影响）
+  Future<void> _loadGlobalPendingCount() async {
+    if (_restaurantId == null) return;
+    try {
+      final response = await _apiService.get(ApiConfig.pendingOrders);
+      if (response.statusCode == 200 && response.data['success'] == true) {
+        final data = response.data['data'];
+        if (mounted) {
+          setState(() {
+            _globalPendingCount = (data['total_pending'] as num?)?.toInt() ?? 0;
+          });
+        }
+      }
+    } catch (e) {
+      print('⚠️ [待处理] 加载全局待处理数量失败: $e');
+    }
   }
 
   /// 加载餐厅信息
@@ -320,18 +341,16 @@ class _OrderListPageState extends State<OrderListPage>
           _statistics = stats;
         });
 
-        // 更新徽标：显示需要处理的订单数量（待确认 + 已到店 + 堂食未核销 + 待退款）
+        // 更新徽标：显示需要处理的订单数量（待确认 + 堂食未核销 + 待退款）
         final pendingCount = stats['pending'] ?? 0;
-        final arrivedCount = stats['arrived'] ?? 0;
         final dineInPendingCount = stats['dine_in_pending'] ?? 0;
         final refundCount = stats['refund'] ?? 0;
-        final badgeCount =
-            pendingCount + arrivedCount + dineInPendingCount + refundCount;
+        final badgeCount = pendingCount + dineInPendingCount + refundCount;
 
         if (widget.badgeController != null) {
           widget.badgeController!.setOrderBadgeCount(badgeCount);
           print(
-              '✅ [订单页] 徽标已更新: $badgeCount (待确认: $pendingCount, 已到店: $arrivedCount, 堂食未核销: $dineInPendingCount, 待退款: $refundCount)');
+              '✅ [订单页] 徽标已更新: $badgeCount (待确认: $pendingCount, 堂食未核销: $dineInPendingCount, 待退款: $refundCount)');
         } else {
           print('⚠️ [订单页] badgeController 为 null，无法更新徽标');
         }
@@ -351,6 +370,8 @@ class _OrderListPageState extends State<OrderListPage>
         _isLoading = false;
       });
     }
+    // 同步刷新全局待处理数量（不受时间筛选影响）
+    _loadGlobalPendingCount();
   }
 
   /// 根据tab索引过滤订单
@@ -359,33 +380,29 @@ class _OrderListPageState extends State<OrderListPage>
       return _allOrders; // 全部
     } else if (tabIndex == 1) {
       return _allOrders
+          .where((order) => order['status'] == 'dine_in_pending')
+          .toList(); // 堂食未核销
+    } else if (tabIndex == 2) {
+      return _allOrders
           .where((order) => order['status'] == 'pending')
           .toList(); // 待确认
-    } else if (tabIndex == 2) {
+    } else if (tabIndex == 3) {
       return _allOrders
           .where((order) => order['status'] == 'confirmed')
           .toList(); // 已确认
-    } else if (tabIndex == 3) {
-      return _allOrders
-          .where((order) => order['status'] == 'arrived')
-          .toList(); // 已到店
     } else if (tabIndex == 4) {
       return _allOrders
-          .where((order) => order['status'] == 'dine_in_pending')
-          .toList(); // 堂食未核销
+          .where((order) => order['status'] == 'verifying')
+          .toList(); // 未支付
     } else if (tabIndex == 5) {
       return _allOrders
-          .where((order) => order['status'] == 'dining')
-          .toList(); // 就餐中
+          .where((order) => order['status'] == 'paid')
+          .toList(); // 已支付
     } else if (tabIndex == 6) {
-      return _allOrders
-          .where((order) => order['status'] == 'verifying')
-          .toList(); // 待支付
-    } else if (tabIndex == 7) {
       return _allOrders
           .where((order) => order['status'] == 'completed')
           .toList(); // 已完成
-    } else if (tabIndex == 8) {
+    } else if (tabIndex == 7) {
       // 已取消包含多种取消状态
       return _allOrders
           .where((order) =>
@@ -393,11 +410,13 @@ class _OrderListPageState extends State<OrderListPage>
               order['status'] == 'cancelled_by_merchant' ||
               order['status'] == 'cancelled_by_system')
           .toList();
-    } else {
+    } else if (tabIndex == 8) {
       // 退款：有pending退款申请的订单
       return _allOrders
           .where((order) => order['has_pending_refund'] == true)
           .toList();
+    } else {
+      return _allOrders;
     }
   }
 
@@ -408,14 +427,12 @@ class _OrderListPageState extends State<OrderListPage>
         return {'text': '待确认', 'color': const Color(0xFFFF9800)};
       case 'confirmed':
         return {'text': '已确认', 'color': const Color(0xFF4CAF50)};
-      case 'arrived':
-        return {'text': '已到店', 'color': const Color(0xFF2196F3)};
       case 'dine_in_pending':
         return {'text': '堂食未核销', 'color': const Color(0xFF43A047)};
-      case 'dining':
-        return {'text': '就餐中', 'color': const Color(0xFF9C27B0)};
       case 'verifying':
         return {'text': '待支付', 'color': const Color(0xFFFF6B35)};
+      case 'paid':
+        return {'text': '已支付', 'color': const Color(0xFF2196F3)};
       case 'completed':
         return {'text': '已完成', 'color': const Color(0xFF9E9E9E)};
       case 'cancelled_by_user':
@@ -1025,8 +1042,9 @@ class _OrderListPageState extends State<OrderListPage>
                             _cancelOrder(order);
                           },
                         ),
-                        // 撤销到店确认选项（仅对就餐中订单显示）
-                        if (order['status'] == 'dining')
+                        // 撤销到店确认选项（核销后的订单可撤销）
+                        if (order['status'] == 'verifying' ||
+                            order['status'] == 'paid')
                           _buildOptionItem(
                             icon: Icons.undo_outlined,
                             title: '撤销到店确认',
@@ -4581,10 +4599,6 @@ class _OrderListPageState extends State<OrderListPage>
         return Icons.schedule;
       case 'confirmed':
         return Icons.check_circle_outline;
-      case 'arrived':
-        return Icons.person_pin_circle;
-      case 'dining':
-        return Icons.restaurant;
       case 'verifying':
         return Icons.payment;
       case 'completed':
@@ -5593,11 +5607,21 @@ class _OrderListPageState extends State<OrderListPage>
   /// 获取指定标签的徽标数量
   int _getBadgeCountForTab(int index) {
     switch (index) {
+      case 0: // 全部：显示当前时间范围内的待处理总数
+        return (_statistics['pending'] ?? 0) +
+            (_statistics['dine_in_pending'] ?? 0) +
+            (_statistics['verifying'] ?? 0) +
+            (_statistics['paid'] ?? 0) +
+            (_statistics['refund'] ?? 0);
       case 1:
+        return _statistics['dine_in_pending'] ?? 0; // 堂食未核销
+      case 2:
         return _statistics['pending'] ?? 0; // 待确认
       case 4:
-        return _statistics['dine_in_pending'] ?? 0; // 堂食未核销
-      case 9:
+        return _statistics['verifying'] ?? 0; // 未支付（需发账单）
+      case 5:
+        return _statistics['paid'] ?? 0; // 已支付（需完成）
+      case 8:
         return _statistics['refund'] ?? 0; // 退款
       default:
         return 0;
@@ -5611,41 +5635,93 @@ class _OrderListPageState extends State<OrderListPage>
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0.5,
+        centerTitle: false,
         title: Text(
-          '订单管理2',
+          '订单管理',
           style: TextStyle(
             fontSize: 18.sp,
             fontWeight: FontWeight.w600,
             color: Colors.black87,
           ),
         ),
-        centerTitle: true,
         actions: [
-          // 右上角扫码按钮
-          Container(
-            margin: EdgeInsets.only(right: 16.w),
-            child: IconButton(
-              onPressed: () {
-                // 跳转到扫码到店页面
-                Get.toNamed(AppRoutes.qrScanner)?.then((_) => _loadOrders());
-              },
-              icon: Container(
-                padding: EdgeInsets.all(8.w),
+          // 待处理徽标按钮（全局跨时间统计，点击跳转待处理页面）
+          Center(
+            child: GestureDetector(
+              onTap: () => Get.toNamed(AppRoutes.pendingOrders)
+                  ?.then((_) => _loadOrders()),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2196F3).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8.r),
+                  color: _globalPendingCount > 0
+                      ? const Color(0xFFFF3B30).withOpacity(0.1)
+                      : const Color(0xFFF5F5F5),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: const Color(0xFF2196F3).withOpacity(0.3),
+                    color: _globalPendingCount > 0
+                        ? const Color(0xFFFF3B30).withOpacity(0.5)
+                        : Colors.grey.shade300,
                     width: 1,
                   ),
                 ),
-                child: Icon(
-                  Icons.qr_code_scanner,
-                  color: const Color(0xFF2196F3),
-                  size: 20.sp,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_globalPendingCount > 0) ...[
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.only(right: 4),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFFF3B30),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                    Text(
+                      _globalPendingCount > 0
+                          ? '待处理（$_globalPendingCount）'
+                          : '待处理',
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        fontWeight: FontWeight.w500,
+                        color: _globalPendingCount > 0
+                            ? const Color(0xFFFF3B30)
+                            : Colors.grey[600],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              tooltip: '扫码到店',
+            ),
+          ),
+          // 扫码按钮
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Center(
+              child: InkWell(
+                onTap: () => Get.toNamed(AppRoutes.qrScanner)
+                    ?.then((_) => _loadOrders()),
+                borderRadius: BorderRadius.circular(8.r),
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2196F3).withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8.r),
+                    border: Border.all(
+                      color: const Color(0xFF2196F3).withOpacity(0.3),
+                      width: 1,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.qr_code_scanner,
+                    color: const Color(0xFF2196F3),
+                    size: 20.sp,
+                  ),
+                ),
+              ),
             ),
           ),
         ],
@@ -6421,9 +6497,9 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 财务信息显示（仅在就餐中和待支付状态显示）
-                if (order['status'] == 'dining' ||
-                    order['status'] == 'verifying') ...[
+                // 财务信息显示（待支付和已支付状态显示）
+                if (order['status'] == 'verifying' ||
+                    order['status'] == 'paid') ...[
                   SizedBox(height: 12.h),
                   _buildFinancialInfo(order),
                 ],
@@ -6602,38 +6678,8 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 已到店状态显示加菜按钮（等待点菜）（需要订单管理权限）
-                if (order['status'] == 'arrived' &&
-                    PermissionHelper.canConfirmOrder()) ...[
-                  SizedBox(width: 8.w),
-                  ElevatedButton.icon(
-                    onPressed: () => _addDishes(order['id'], order['order_id']),
-                    icon: Icon(
-                      Icons.restaurant_menu,
-                      size: 18.sp,
-                      color: Colors.white,
-                    ),
-                    label: Text(
-                      '点菜',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: Colors.white,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4CAF50),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                      elevation: 0,
-                    ),
-                  ),
-                ],
-
-                // 就餐中状态显示加菜和核销按钮（需要订单管理权限）
-                if (order['status'] == 'dining' &&
+                // 已支付状态显示加菜和完成按钮（需要订单管理权限）
+                if (order['status'] == 'paid' &&
                     PermissionHelper.canConfirmOrder()) ...[
                   SizedBox(width: 8.w),
                   OutlinedButton.icon(
@@ -6702,60 +6748,8 @@ class _OrderListPageState extends State<OrderListPage>
                   ),
                 ],
 
-                // 已支付状态（verifying + 已结清）：显示加菜和完成按钮
+                // 待支付状态（verifying）：显示加菜和发送账单按钮
                 if (order['status'] == 'verifying' &&
-                    _isPaidFull &&
-                    PermissionHelper.canConfirmOrder()) ...[
-                  SizedBox(width: 8.w),
-                  OutlinedButton.icon(
-                    onPressed: () => _addDishes(order['id'], order['order_id']),
-                    icon: Icon(
-                      Icons.add_circle_outline,
-                      size: 18.sp,
-                      color: const Color(0xFF2196F3),
-                    ),
-                    label: Text(
-                      '加菜',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: const Color(0xFF2196F3),
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFF2196F3)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                    ),
-                  ),
-                  SizedBox(width: 8.w),
-                  ElevatedButton(
-                    onPressed: () =>
-                        _completeOrder(order['id'], order['order_id']),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4CAF50),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      '完成',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-
-                // 待支付状态（verifying + 未结清）：显示加菜和发送账单按钮
-                if (order['status'] == 'verifying' &&
-                    !_isPaidFull &&
                     PermissionHelper.canConfirmOrder()) ...[
                   SizedBox(width: 8.w),
                   OutlinedButton.icon(
@@ -6968,7 +6962,7 @@ class _OrderListPageState extends State<OrderListPage>
 
                 // 无订单管理权限提示（只有在订单需要操作时显示）
                 if (!PermissionHelper.canConfirmOrder() &&
-                    ['pending', 'confirmed', 'arrived', 'dining', 'verifying']
+                    ['pending', 'confirmed', 'verifying', 'paid']
                         .contains(order['status'])) ...[
                   SizedBox(width: 8.w),
                   Container(

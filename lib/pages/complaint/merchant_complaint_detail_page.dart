@@ -47,6 +47,7 @@ class _MerchantComplaintDetailPageState
     'resolved': Color(0xFF2E7D32),
     'punished': Color(0xFFE53935),
     'rejected': Color(0xFF757575),
+    'platform_intervene': Color(0xFF1565C0),
   };
 
   static const Map<String, String> _statusLabels = {
@@ -55,6 +56,7 @@ class _MerchantComplaintDetailPageState
     'resolved': '已解决',
     'punished': '已被处理',
     'rejected': '已驳回',
+    'platform_intervene': '平台介入中',
   };
 
   @override
@@ -236,9 +238,8 @@ class _MerchantComplaintDetailPageState
                       ),
                       const Spacer(),
                       GestureDetector(
-                        onTap: isSubmitting
-                            ? null
-                            : () => Navigator.of(ctx).pop(),
+                        onTap:
+                            isSubmitting ? null : () => Navigator.of(ctx).pop(),
                         child: Icon(Icons.close_rounded,
                             size: 20.sp, color: Colors.grey[400]),
                       ),
@@ -248,8 +249,7 @@ class _MerchantComplaintDetailPageState
                 Divider(height: 1, color: Colors.grey[100]),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding:
-                        EdgeInsets.fromLTRB(16.w, 14.h, 16.w, kb + 14.h),
+                    padding: EdgeInsets.fromLTRB(16.w, 14.h, 16.w, kb + 14.h),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -362,9 +362,8 @@ class _MerchantComplaintDetailPageState
                                   final filename = img.name.isNotEmpty
                                       ? img.name
                                       : 'image_${DateTime.now().millisecondsSinceEpoch}.jpg';
-                                  final res =
-                                      await _apiService.uploadFileBytes(
-                                          ApiConfig.uploadFile, bytes, filename);
+                                  final res = await _apiService.uploadFileBytes(
+                                      ApiConfig.uploadFile, bytes, filename);
                                   final data = res.data['data'];
                                   final url = (data != null
                                           ? (data['url'] ?? '')
@@ -394,8 +393,7 @@ class _MerchantComplaintDetailPageState
                               height: 20,
                               child: CircularProgressIndicator(
                                   color: Colors.white, strokeWidth: 2))
-                          : Text(
-                              isPending ? '发送并标记已处理' : '发送回复',
+                          : Text(isPending ? '发送并标记已处理' : '发送回复',
                               style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 15.sp,
@@ -448,20 +446,19 @@ class _MerchantComplaintDetailPageState
     final status = (_complaint['status'] ?? 'pending').toString();
     final deadlineTs = (_complaint['deadline_ts'] ?? 0) as num;
     final createdTime = (_complaint['created_time'] ?? '').toString();
-    final followUps =
-        (_complaint['follow_ups'] as List?)?.cast<Map>() ?? [];
+    final followUps = (_complaint['follow_ups'] as List?)?.cast<Map>() ?? [];
     final merchantRepliesCount =
         ((_complaint['merchant_replies'] as List?) ?? []).length;
     final followUpCount = (_complaint['follow_up_count'] as int?) ?? 0;
     final userPhone = (_complaint['user_phone'] ?? '').toString();
-    final userPhoneMasked =
-        (_complaint['user_phone_masked'] ?? '').toString();
+    final userPhoneMasked = (_complaint['user_phone_masked'] ?? '').toString();
     final userName = (_complaint['user_name'] ?? '匿名用户').toString();
     final evidenceImages =
         (_complaint['evidence_images'] as List?)?.cast<String>() ?? [];
 
     final isMerchantCaughtUp =
         status == 'processing' && merchantRepliesCount > followUpCount;
+    final isPlatformIntervene = status == 'platform_intervene';
     final reasonColor = _reasonColors[reason] ?? const Color(0xFF8D6E63);
     final statusColor = _statusColors[status] ?? Colors.grey;
     final statusLabel = _statusLabels[status] ?? status;
@@ -469,13 +466,12 @@ class _MerchantComplaintDetailPageState
     final isOverdue = remaining <= 0;
     final isDone =
         status == 'resolved' || status == 'rejected' || status == 'punished';
-    final isStopped = isDone || isMerchantCaughtUp;
+    final isStopped = isDone || isMerchantCaughtUp || isPlatformIntervene;
     final cdColor = isStopped ? Colors.grey : _countdownColor(remaining);
     final isUrgent = !isStopped && remaining <= 600 && remaining > 0;
 
     // Build timeline items
-    final int baseFallbackTs =
-        (deadlineTs as num? ?? 0).toInt() - 30 * 60;
+    final int baseFallbackTs = (deadlineTs as num? ?? 0).toInt() - 30 * 60;
     final Map<String, dynamic>? complaintItem =
         (description.isNotEmpty || evidenceImages.isNotEmpty)
             ? {
@@ -488,8 +484,7 @@ class _MerchantComplaintDetailPageState
               }
             : null;
     final List<Map<String, dynamic>> thread = [];
-    final mrList =
-        (_complaint['merchant_replies'] as List?)?.cast<Map>() ?? [];
+    final mrList = (_complaint['merchant_replies'] as List?)?.cast<Map>() ?? [];
     if (mrList.isNotEmpty) {
       for (final mr in mrList) {
         thread.add({
@@ -546,8 +541,7 @@ class _MerchantComplaintDetailPageState
         title: Row(
           children: [
             Container(
-              padding:
-                  EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
               decoration: BoxDecoration(
                 color: reasonColor,
                 borderRadius: BorderRadius.circular(20),
@@ -560,13 +554,12 @@ class _MerchantComplaintDetailPageState
             ),
             SizedBox(width: 8.w),
             Container(
-              padding:
-                  EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
               decoration: BoxDecoration(
                 color: statusColor.withOpacity(0.12),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                    color: statusColor.withOpacity(0.4), width: 1),
+                border:
+                    Border.all(color: statusColor.withOpacity(0.4), width: 1),
               ),
               child: Text(statusLabel,
                   style: TextStyle(
@@ -577,8 +570,7 @@ class _MerchantComplaintDetailPageState
             if (isUrgent) ...[
               SizedBox(width: 6.w),
               Container(
-                padding:
-                    EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
                 decoration: BoxDecoration(
                   color: const Color(0xFFE53935),
                   borderRadius: BorderRadius.circular(12),
@@ -617,11 +609,113 @@ class _MerchantComplaintDetailPageState
           _statusCard(
             isDone: isDone,
             isStopped: isStopped,
+            isPlatformIntervene: isPlatformIntervene,
             isMerchantCaughtUp: isMerchantCaughtUp,
             isOverdue: isOverdue,
             cdColor: cdColor,
             remaining: remaining,
           ),
+          SizedBox(height: 12.h),
+
+          // ── 关联订单卡 ──
+          Builder(builder: (context) {
+            final rawOrderInfo = _complaint['order_info'];
+            if (rawOrderInfo == null) return const SizedBox.shrink();
+            final orderInfo = rawOrderInfo is Map
+                ? Map<String, dynamic>.from(rawOrderInfo)
+                : null;
+            if (orderInfo == null) return const SizedBox.shrink();
+            final oStatus = orderInfo['status_display']?.toString() ?? '';
+            final oAmount =
+                (orderInfo['final_amount'] as num?)?.toDouble() ?? 0.0;
+            final oCreated = orderInfo['created_at']?.toString() ?? '';
+            final oDishes = (orderInfo['dishes'] as List?)?.cast<Map>() ?? [];
+            return Column(children: [
+              SizedBox(height: 12.h),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: [
+                    BoxShadow(
+                        color: Colors.grey.withOpacity(0.08),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3))
+                  ],
+                ),
+                padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Icon(Icons.receipt_long_outlined,
+                          size: 15.sp, color: const Color(0xFFFF6B35)),
+                      SizedBox(width: 6.w),
+                      Text('关联订单',
+                          style: TextStyle(
+                              fontSize: 14.sp,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.black87)),
+                      const Spacer(),
+                      if (oStatus.isNotEmpty)
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 8.w, vertical: 3.h),
+                          decoration: BoxDecoration(
+                              color: const Color(0xFF1565C0).withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(10)),
+                          child: Text(oStatus,
+                              style: TextStyle(
+                                  fontSize: 11.sp,
+                                  color: const Color(0xFF1565C0))),
+                        ),
+                    ]),
+                    SizedBox(height: 10.h),
+                    if (oDishes.isNotEmpty)
+                      ...oDishes.map((d) => Padding(
+                            padding: EdgeInsets.only(bottom: 4.h),
+                            child: Row(children: [
+                              Text('· ${d['dish_name'] ?? ''}',
+                                  style: TextStyle(
+                                      fontSize: 13.sp, color: Colors.black87)),
+                              SizedBox(width: 6.w),
+                              Text('x${d['quantity'] ?? 1}',
+                                  style: TextStyle(
+                                      fontSize: 12.sp,
+                                      color: Colors.grey[500])),
+                              const Spacer(),
+                              Text(
+                                  '¥${((d['unit_price'] as num?) ?? 0).toStringAsFixed(2)}',
+                                  style: TextStyle(
+                                      fontSize: 12.sp,
+                                      color: Colors.grey[600])),
+                            ]),
+                          )),
+                    Divider(height: 14.h, color: Colors.grey[100]),
+                    Row(children: [
+                      if (oCreated.isNotEmpty) ...[
+                        Icon(Icons.access_time,
+                            size: 12.sp, color: Colors.grey[400]),
+                        SizedBox(width: 4.w),
+                        Text(oCreated,
+                            style: TextStyle(
+                                fontSize: 12.sp, color: Colors.grey[500]))
+                      ],
+                      const Spacer(),
+                      Text('实付：',
+                          style: TextStyle(
+                              fontSize: 12.sp, color: Colors.grey[500])),
+                      Text('¥${oAmount.toStringAsFixed(2)}',
+                          style: TextStyle(
+                              fontSize: 14.sp,
+                              fontWeight: FontWeight.bold,
+                              color: const Color(0xFFFF6B35))),
+                    ]),
+                  ],
+                ),
+              ),
+            ]);
+          }),
           SizedBox(height: 12.h),
 
           // ── 对话时间线卡 ──
@@ -637,8 +731,7 @@ class _MerchantComplaintDetailPageState
                       offset: const Offset(0, 3)),
                 ],
               ),
-              padding:
-                  EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -663,19 +756,16 @@ class _MerchantComplaintDetailPageState
                       decoration: BoxDecoration(
                         color: itemColor.withOpacity(0.06),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                            color: itemColor.withOpacity(0.2)),
+                        border: Border.all(color: itemColor.withOpacity(0.2)),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(itemIcon,
-                              size: 15.sp, color: itemColor),
+                          Icon(itemIcon, size: 15.sp, color: itemColor),
                           SizedBox(width: 8.w),
                           Expanded(
                             child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(children: [
                                   Text(itemLabel,
@@ -707,29 +797,24 @@ class _MerchantComplaintDetailPageState
                                     children: itemImages
                                         .map((url) => GestureDetector(
                                               onTap: () =>
-                                                  _showImageFullscreen(
-                                                      url),
+                                                  _showImageFullscreen(url),
                                               child: ClipRRect(
                                                 borderRadius:
-                                                    BorderRadius.circular(
-                                                        6.r),
+                                                    BorderRadius.circular(6.r),
                                                 child: Image.network(
                                                   url,
                                                   width: 72.w,
                                                   height: 72.w,
                                                   fit: BoxFit.cover,
-                                                  errorBuilder: (_,
-                                                          __, ___) =>
+                                                  errorBuilder: (_, __, ___) =>
                                                       Container(
                                                     width: 72.w,
                                                     height: 72.w,
-                                                    color: Colors
-                                                        .grey[200],
+                                                    color: Colors.grey[200],
                                                     child: const Icon(
                                                         Icons
                                                             .broken_image_outlined,
-                                                        color:
-                                                            Colors.grey),
+                                                        color: Colors.grey),
                                                   ),
                                                 ),
                                               ),
@@ -752,13 +837,12 @@ class _MerchantComplaintDetailPageState
           // ── 底部操作区 ──
           if (status == 'punished')
             Container(
-              padding:
-                  EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
               decoration: BoxDecoration(
                 color: const Color(0xFFE53935).withOpacity(0.08),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                    color: const Color(0xFFE53935).withOpacity(0.3)),
+                border:
+                    Border.all(color: const Color(0xFFE53935).withOpacity(0.3)),
               ),
               child: Row(children: [
                 const Icon(Icons.gavel_rounded,
@@ -769,6 +853,28 @@ class _MerchantComplaintDetailPageState
                       style: TextStyle(
                           fontSize: 13.sp,
                           color: const Color(0xFFE53935),
+                          fontWeight: FontWeight.w500)),
+                ),
+              ]),
+            )
+          else if (isPlatformIntervene)
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1565C0).withOpacity(0.07),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                    color: const Color(0xFF1565C0).withOpacity(0.25)),
+              ),
+              child: Row(children: [
+                const Icon(Icons.support_agent_outlined,
+                    size: 18, color: Color(0xFF1565C0)),
+                SizedBox(width: 10.w),
+                Expanded(
+                  child: Text('顾客不满意已上报平台，等待平台处理结果',
+                      style: TextStyle(
+                          fontSize: 13.sp,
+                          color: const Color(0xFF1565C0),
                           fontWeight: FontWeight.w500)),
                 ),
               ]),
@@ -784,8 +890,8 @@ class _MerchantComplaintDetailPageState
                 icon: Icon(Icons.reply_rounded, size: 18.sp),
                 label: Text(
                   status == 'pending' ? '回复并标记已处理' : '回复追诉',
-                  style: TextStyle(
-                      fontSize: 15.sp, fontWeight: FontWeight.w600),
+                  style:
+                      TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFFF6B35),
@@ -857,6 +963,7 @@ class _MerchantComplaintDetailPageState
   Widget _statusCard({
     required bool isDone,
     required bool isStopped,
+    required bool isPlatformIntervene,
     required bool isMerchantCaughtUp,
     required bool isOverdue,
     required Color cdColor,
@@ -865,7 +972,9 @@ class _MerchantComplaintDetailPageState
     return Container(
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
       decoration: BoxDecoration(
-        color: isStopped ? Colors.grey.withOpacity(0.06) : cdColor.withOpacity(0.08),
+        color: isStopped
+            ? Colors.grey.withOpacity(0.06)
+            : cdColor.withOpacity(0.08),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
             color: isStopped
@@ -878,7 +987,9 @@ class _MerchantComplaintDetailPageState
               ? Icons.check_circle_outline
               : isMerchantCaughtUp
                   ? Icons.hourglass_disabled_outlined
-                  : (isOverdue ? Icons.timer_off_outlined : Icons.timer_outlined),
+                  : (isOverdue
+                      ? Icons.timer_off_outlined
+                      : Icons.timer_outlined),
           size: 18.sp,
           color: cdColor,
         ),
@@ -886,9 +997,11 @@ class _MerchantComplaintDetailPageState
         Text(
           isDone
               ? '已处理完毕'
-              : isMerchantCaughtUp
-                  ? '已回复，等待顾客确认'
-                  : (isOverdue ? '处理时间已超时' : '剩余处理时间：'),
+              : isPlatformIntervene
+                  ? '顾客不满意，已上报平台'
+                  : isMerchantCaughtUp
+                      ? '已回复，等待顾客确认'
+                      : (isOverdue ? '处理时间已超时' : '剩余处理时间：'),
           style: TextStyle(
               fontSize: 13.sp,
               color: isStopped ? Colors.grey : cdColor,
