@@ -248,10 +248,18 @@ class _MainPageState extends State<MainPage> {
     final finalAmount = (data['final_amount'] ?? 0.0) is num
         ? (data['final_amount'] as num).toDouble()
         : 0.0;
+    final remainingAmount = (data['remaining_amount'] ?? 0.0) is num
+        ? (data['remaining_amount'] as num).toDouble()
+        : 0.0;
+    final newStatus = (data['new_status'] ?? 'paid').toString();
+    final isFullyPaid = newStatus == 'paid' || remainingAmount <= 0.01;
     final rawItems = data['items'];
     final List<Map<String, dynamic>> items = (rawItems is List)
         ? rawItems.whereType<Map<String, dynamic>>().toList()
         : [];
+
+    // 播放支付提示音
+    _wsService.playPaymentSound();
 
     showDialog(
       context: context,
@@ -271,13 +279,16 @@ class _MainPageState extends State<MainPage> {
                 width: double.infinity,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF43A047), Color(0xFF1B5E20)],
+                    colors: isFullyPaid
+                        ? const [Color(0xFF43A047), Color(0xFF1B5E20)]
+                        : const [Color(0xFFFF7043), Color(0xFFE64A19)],
                   ),
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(20)),
                 ),
                 child: Row(
                   children: [
@@ -296,9 +307,9 @@ class _MainPageState extends State<MainPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            '用户已全额付款',
-                            style: TextStyle(
+                          Text(
+                            isFullyPaid ? '用户已全额付款' : '用户已支付部分款项',
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -306,7 +317,9 @@ class _MainPageState extends State<MainPage> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '$customerName 已完成全额结账',
+                            isFullyPaid
+                                ? '$customerName 已完成全额结账'
+                                : '$customerName 已付 ¥${paidAmount.toStringAsFixed(2)}，剩余 ¥${remainingAmount.toStringAsFixed(2)}',
                             style: TextStyle(
                               color: Colors.white.withOpacity(0.85),
                               fontSize: 13,
@@ -518,12 +531,17 @@ class _MainPageState extends State<MainPage> {
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 12),
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFE8F5E9), Color(0xFFF1F8E9)],
+                          gradient: LinearGradient(
+                            colors: isFullyPaid
+                                ? const [Color(0xFFE8F5E9), Color(0xFFF1F8E9)]
+                                : const [Color(0xFFFFF8E1), Color(0xFFFFF3E0)],
                           ),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                              color: const Color(0xFFA5D6A7), width: 1),
+                              color: isFullyPaid
+                                  ? const Color(0xFFA5D6A7)
+                                  : const Color(0xFFFFCC80),
+                              width: 1),
                         ),
                         child: Column(
                           children: [
@@ -540,13 +558,26 @@ class _MainPageState extends State<MainPage> {
                               const SizedBox(height: 8),
                             ],
                             _amountRow(
-                              label: '实收金额',
+                              label: isFullyPaid ? '实收金额' : '本次支付',
                               value: '¥${paidAmount.toStringAsFixed(2)}',
                               labelColor: Colors.grey[700]!,
-                              valueColor: const Color(0xFF2E7D32),
+                              valueColor: isFullyPaid
+                                  ? const Color(0xFF2E7D32)
+                                  : const Color(0xFFE65100),
                               valueFontSize: 22,
                               bold: true,
                             ),
+                            if (!isFullyPaid && remainingAmount > 0.01) ...[
+                              const SizedBox(height: 8),
+                              _amountRow(
+                                label: '剩余待付',
+                                value: '¥${remainingAmount.toStringAsFixed(2)}',
+                                labelColor: Colors.orange[700]!,
+                                valueColor: Colors.orange[800]!,
+                                valueFontSize: 16,
+                                bold: true,
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -565,7 +596,9 @@ class _MainPageState extends State<MainPage> {
                   child: ElevatedButton(
                     onPressed: () => Navigator.of(ctx).pop(),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF43A047),
+                      backgroundColor: isFullyPaid
+                          ? const Color(0xFF43A047)
+                          : const Color(0xFFE65100),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),

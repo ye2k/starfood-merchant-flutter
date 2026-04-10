@@ -342,6 +342,24 @@ class PermissionHelper {
       mapping['edit_member_benefit'] = enabled;
     }
 
+    // 到店验证 -> scan_checkin
+    if (backendPerms.containsKey('scan_checkin')) {
+      final enabled = backendPerms['scan_checkin']['enabled'] ?? false;
+      mapping['scan_checkin'] = enabled;
+    }
+
+    // 预订限制 -> edit_violation_rules
+    if (backendPerms.containsKey('violation_rules')) {
+      final enabled = backendPerms['violation_rules']['enabled'] ?? false;
+      mapping['edit_violation_rules'] = enabled;
+    }
+
+    // 黑名单管理 -> manage_blacklist
+    if (backendPerms.containsKey('blacklist_management')) {
+      final enabled = backendPerms['blacklist_management']['enabled'] ?? false;
+      mapping['manage_blacklist'] = enabled;
+    }
+
     return mapping;
   }
 

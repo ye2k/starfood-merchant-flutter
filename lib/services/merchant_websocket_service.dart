@@ -196,6 +196,15 @@ class MerchantWebSocketService {
     }
   }
 
+  /// 播放支付完成提示音（公开方法，供 MainPage 调用）
+  Future<void> playPaymentSound() async {
+    try {
+      await _audioPlayer.play(AssetSource('audio/dingdan.wav'));
+    } catch (e) {
+      print('❌ [商家WS] 播放支付提示音失败: $e');
+    }
+  }
+
   /// 停止新订单提示音重复播放
   void _stopNewOrderSoundReminder() {
     if (_soundReminderTimer != null) {

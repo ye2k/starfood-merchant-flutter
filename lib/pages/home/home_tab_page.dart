@@ -955,11 +955,13 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
               case 'edit_member_benefit':
                 return PermissionHelper.canEditMemberBenefit();
               case 'scan_checkin':
-                return true; // 扫码到店功能对所有商家用户开放
+                return PermissionHelper.hasPermission('scan_checkin'); // 到店验证权限
               case 'edit_violation_rules':
-                return PermissionHelper.isOwner(); // 违约规则设置仅店长可用
+                return PermissionHelper.hasPermission(
+                    'edit_violation_rules'); // 预订限制权限
               case 'manage_blacklist':
-                return PermissionHelper.isOwner(); // 黑名单管理仅店长可用
+                return PermissionHelper.hasPermission(
+                    'manage_blacklist'); // 黑名单管理权限
               default:
                 return true;
             }

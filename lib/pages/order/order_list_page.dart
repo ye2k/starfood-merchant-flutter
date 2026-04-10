@@ -115,6 +115,9 @@ class _OrderListPageState extends State<OrderListPage>
   // 已联系用户的退款订单ID集合（拨打电话后才能拒绝退款）
   final Set<int> _calledRefundOrders = {};
 
+  // 已展开菜品列表的订单ID集合
+  final Set<int> _expandedDishOrders = {};
+
   // 全局待处理订单数量（不受时间筛选影响）
   int _globalPendingCount = 0;
 
@@ -1523,7 +1526,7 @@ class _OrderListPageState extends State<OrderListPage>
                 SizedBox(height: 8.h),
 
                 Text(
-                  '核销成功',
+                  '核销成功1',
                   style: TextStyle(
                     fontSize: 18.sp,
                     color: Colors.green,
@@ -1961,89 +1964,223 @@ class _OrderListPageState extends State<OrderListPage>
   }
 
   /// 完成订单
-  Future<void> _completeOrder(int reservationId, String orderId) async {
+  Future<void> _completeOrder(
+      int reservationId, String orderId, Map<String, dynamic> order) async {
     try {
+      final bookingDate = (order['booking_date'] ?? '').toString();
+      final bookingTime = (order['booking_time'] ?? '').toString();
+      final guestCount = order['guest_count'] ?? 0;
+      final dishes = (order['dishes'] as List?) ?? [];
+      final dishNames = dishes
+          .map((d) => (d['dish_name'] ?? '').toString())
+          .where((name) => name.isNotEmpty)
+          .toList();
+      final previewDishNames = dishNames.take(2).join('、');
+      final dishSummary = dishNames.isEmpty
+          ? '暂无菜品信息'
+          : dishNames.length <= 2
+              ? previewDishNames
+              : '$previewDishNames 等${dishNames.length}道';
+
       showDialog(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => Dialog(
+          insetPadding: EdgeInsets.symmetric(horizontal: 28.w),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12.r),
+            borderRadius: BorderRadius.circular(20.r),
           ),
-          title: Text(
-            '完成订单',
-            style: TextStyle(
-              fontSize: 18.sp,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '确认完成此订单？',
-                style: TextStyle(
-                  fontSize: 14.sp,
-                  color: Colors.grey[600],
+          child: Container(
+            padding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 16.h),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 56.w,
+                  height: 56.w,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF66BB6A), Color(0xFF43A047)],
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.task_alt,
+                    color: Colors.white,
+                    size: 30.sp,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(
-                '取消',
-                style: TextStyle(
-                  fontSize: 14.sp,
-                  color: Colors.grey[600],
+                SizedBox(height: 14.h),
+                Text(
+                  '完成订单',
+                  style: TextStyle(
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.black87,
+                  ),
                 ),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.of(context).pop();
-
-                // 显示加载提示
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Row(
-                      children: [
-                        SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Colors.white,
+                SizedBox(height: 8.h),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[100],
+                    borderRadius: BorderRadius.circular(8.r),
+                  ),
+                  child: Text(
+                    '订单号：$orderId',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.sp,
+                      color: Colors.grey[700],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                SizedBox(height: 12.h),
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.all(10.w),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF7F8FA),
+                    borderRadius: BorderRadius.circular(10.r),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.schedule,
+                              size: 14.sp, color: Colors.grey[600]),
+                          SizedBox(width: 6.w),
+                          Expanded(
+                            child: Text(
+                              '$bookingDate $bookingTime',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: Colors.grey[700],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                        ),
-                        SizedBox(width: 12.w),
-                        const Text('正在完成订单...'),
-                      ],
-                    ),
-                    duration: const Duration(seconds: 2),
+                        ],
+                      ),
+                      SizedBox(height: 6.h),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(Icons.restaurant_menu,
+                              size: 14.sp, color: Colors.grey[600]),
+                          SizedBox(width: 6.w),
+                          Expanded(
+                            child: Text(
+                              '$guestCount人 ｜ $dishSummary',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                color: Colors.grey[700],
+                                height: 1.35,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                );
+                ),
+                SizedBox(height: 8.h),
+                Text(
+                  '确认完成此订单？完成后将不可回退',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.sp,
+                    color: Colors.grey[500],
+                  ),
+                ),
+                SizedBox(height: 18.h),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.symmetric(vertical: 12.h),
+                          side: BorderSide(color: Colors.grey[300]!),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                        ),
+                        child: Text(
+                          '取消',
+                          style: TextStyle(
+                            fontSize: 15.sp,
+                            color: Colors.grey[700],
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 10.w),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () async {
+                          Navigator.of(context).pop();
 
-                // 调用API完成订单 - 将订单状态改为completed
-                await _updateOrderStatus(reservationId, 'complete');
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF4CAF50),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8.r),
+                          // 显示加载提示
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 12.w),
+                                  const Text('正在完成订单...'),
+                                ],
+                              ),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+
+                          // 调用API完成订单 - 将订单状态改为completed
+                          await _updateOrderStatus(reservationId, 'complete');
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF4CAF50),
+                          padding: EdgeInsets.symmetric(vertical: 12.h),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: Text(
+                          '确定完成',
+                          style: TextStyle(
+                            fontSize: 15.sp,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              child: Text(
-                '确定',
-                style: TextStyle(
-                  fontSize: 14.sp,
-                  color: Colors.white,
-                ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       );
     } catch (e) {
@@ -2248,6 +2385,176 @@ class _OrderListPageState extends State<OrderListPage>
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// 构建紧凑菜品列表（文本形式 + 展开/折叠）
+  Widget _buildCompactDishList(Map<String, dynamic> order) {
+    final dishes = order['dishes'] as List;
+    final orderId = order['id'] as int;
+    final isExpanded = _expandedDishOrders.contains(orderId);
+    final totalCount = dishes.length;
+    const int previewCount = 3;
+    final showExpand = totalCount > previewCount;
+    final displayDishes =
+        isExpanded ? dishes : dishes.take(previewCount).toList();
+
+    // 计算菜品总数量
+    int totalQuantity = 0;
+    for (var dish in dishes) {
+      totalQuantity += (dish['quantity'] as int? ?? 1);
+    }
+
+    return Container(
+      padding: EdgeInsets.all(10.w),
+      decoration: BoxDecoration(
+        color: Colors.grey[50],
+        borderRadius: BorderRadius.circular(8.r),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 菜品标题行：图标 + 总数概览
+          Row(
+            children: [
+              Icon(Icons.restaurant_menu, size: 14.sp, color: Colors.grey[600]),
+              SizedBox(width: 6.w),
+              Text(
+                '菜品 $totalCount 种 · 共 $totalQuantity 份',
+                style: TextStyle(
+                  fontSize: 12.sp,
+                  color: Colors.grey[600],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 6.h),
+          // 菜品行列表
+          ...displayDishes.map((dish) {
+            final name = dish['dish_name'] ?? '未知菜品';
+            final qty = dish['quantity'] ?? 1;
+            final price = (dish['unit_price'] ?? 0).toDouble();
+            final specs = (dish['specifications'] ?? '').toString();
+            final remarks = (dish['remarks'] ?? '').toString();
+            final subInfo = [
+              if (specs.isNotEmpty) specs,
+              if (remarks.isNotEmpty) remarks,
+            ].join(' · ');
+
+            return Padding(
+              padding: EdgeInsets.only(bottom: 4.h),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 小圆点装饰
+                  Padding(
+                    padding: EdgeInsets.only(top: 5.h, right: 6.w),
+                    child: Container(
+                      width: 5.w,
+                      height: 5.w,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFF6B35),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  // 菜品名（左对齐，自动截断）
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          style: TextStyle(
+                            fontSize: 13.sp,
+                            color: Colors.black87,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (subInfo.isNotEmpty)
+                          Text(
+                            subInfo,
+                            style: TextStyle(
+                              fontSize: 11.sp,
+                              color: Colors.grey[500],
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
+                  ),
+                  // 数量（居中）
+                  SizedBox(
+                    width: 40.w,
+                    child: Text(
+                      '×$qty',
+                      style: TextStyle(
+                        fontSize: 13.sp,
+                        color: Colors.grey[700],
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  // 单价（右对齐）
+                  SizedBox(
+                    width: 60.w,
+                    child: Text(
+                      '¥${price.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        color: const Color(0xFFFF6B35),
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+          // 展开/折叠按钮
+          if (showExpand)
+            GestureDetector(
+              onTap: () {
+                setState(() {
+                  if (isExpanded) {
+                    _expandedDishOrders.remove(orderId);
+                  } else {
+                    _expandedDishOrders.add(orderId);
+                  }
+                });
+              },
+              child: Padding(
+                padding: EdgeInsets.only(top: 4.h),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      isExpanded ? '收起' : '展开全部 $totalCount 个菜品',
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        color: const Color(0xFF2196F3),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    Icon(
+                      isExpanded
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      size: 16.sp,
+                      color: const Color(0xFF2196F3),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -3131,211 +3438,58 @@ class _OrderListPageState extends State<OrderListPage>
   // ✅ 已提取到 TableSelectionDialog.showTableSelectionDialog
   // 原 _showTableSelectionDialog 方法已移动到公用组件中
 
-  /// 核销订单（需要验证手机尾号）
-  void _verifyOrder(int reservationId, String orderId, String phoneNumber) {
-    final verifyCodeController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (context) => Dialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16.r),
+  /// 堂食未核销：到店验证（与首页快捷功能「到店验证」流程完全一致）
+  Future<void> _handleDineInVerify() async {
+    final result =
+        await VerificationDialogs.showVerificationAndTableFlow(context);
+    if (result == null || !result.verified) return;
+
+    try {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('正在确认到店...'),
+          duration: Duration(seconds: 30),
         ),
-        child: Container(
-          padding: EdgeInsets.all(24.w),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 图标
-              Container(
-                width: 56.w,
-                height: 56.w,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.verified_outlined,
-                  size: 32.sp,
-                  color: const Color(0xFFFF6B35),
-                ),
-              ),
-              SizedBox(height: 16.h),
+      );
 
-              // 标题
-              Text(
-                '核销结账',
-                style: TextStyle(
-                  fontSize: 20.sp,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              SizedBox(height: 8.h),
+      final response = await _apiService.post(
+        ApiConfig.confirmArrival,
+        data: {
+          'verification_code': result.verificationCode,
+          'table_name': result.selectedTable,
+          'confirmed_by': 'merchant',
+        },
+      );
 
-              // 订单编号
-              Container(
-                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-                decoration: BoxDecoration(
-                  color: Colors.grey[100],
-                  borderRadius: BorderRadius.circular(6.r),
-                ),
-                child: Text(
-                  '订单编号：$orderId',
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: Colors.grey[700],
-                    fontFamily: 'monospace',
-                  ),
-                ),
-              ),
-              SizedBox(height: 20.h),
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
-              // 提示文字
-              Column(
-                children: [
-                  Text(
-                    '请输入用户手机号后四位进行核销',
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.grey[600],
-                    ),
-                  ),
-                  SizedBox(height: 8.h),
-                  Text(
-                    '核销成功后用户将在APP内完成支付',
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: Colors.orange[700],
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 16.h),
-
-              // 输入框
-              TextField(
-                controller: verifyCodeController,
-                keyboardType: TextInputType.number,
-                maxLength: 4,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 24.sp,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 8.w,
-                ),
-                decoration: InputDecoration(
-                  hintText: '****',
-                  hintStyle: TextStyle(
-                    color: Colors.grey[300],
-                    letterSpacing: 8.w,
-                  ),
-                  counterText: '',
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 16.w,
-                    vertical: 16.h,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12.r),
-                    borderSide: BorderSide(color: Colors.grey[300]!),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12.r),
-                    borderSide: const BorderSide(
-                      color: Color(0xFFFF6B35),
-                      width: 2,
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(height: 24.h),
-
-              // 按钮组
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context),
-                      style: OutlinedButton.styleFrom(
-                        padding: EdgeInsets.symmetric(vertical: 14.h),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10.r),
-                        ),
-                        side: BorderSide(color: Colors.grey[300]!),
-                      ),
-                      child: Text(
-                        '取消',
-                        style: TextStyle(
-                          fontSize: 15.sp,
-                          color: Colors.grey[700],
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 12.w),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        final code = verifyCodeController.text.trim();
-                        if (code.length != 4) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: const Text('请输入四位数字'),
-                              backgroundColor: Colors.red,
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8.r),
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-
-                        // 验证手机号后四位
-                        final lastFour =
-                            phoneNumber.substring(phoneNumber.length - 4);
-                        if (code != lastFour) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: const Text('手机号后四位不正确'),
-                              backgroundColor: Colors.red,
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8.r),
-                              ),
-                            ),
-                          );
-                          return;
-                        }
-
-                        Navigator.pop(context);
-                        // 核销成功，完成订单
-                        await _updateOrderStatus(reservationId, 'complete');
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF6B35),
-                        padding: EdgeInsets.symmetric(vertical: 14.h),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10.r),
-                        ),
-                      ),
-                      child: Text(
-                        '确认核销结账',
-                        style: TextStyle(
-                          fontSize: 15.sp,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+      if (response.data['success'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result.selectedTable != null
+                ? '到店确认成功！桌号：${result.selectedTable}'
+                : '到店确认成功！'),
+            backgroundColor: const Color(0xFF4CAF50),
           ),
+        );
+        await _loadOrders();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(response.data['message'] ?? '到店确认失败'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('网络错误，请重试'),
+          backgroundColor: Colors.red,
         ),
-      ),
-    );
+      );
+    }
   }
 
   /// 加菜功能：跳转到菜品选择页面
@@ -4218,7 +4372,8 @@ class _OrderListPageState extends State<OrderListPage>
                     // 顾客姓名（带尾号）
                     _buildDetailRow(
                       '顾客姓名',
-                      '${order['customer_name'] ?? '匿名用户'} (尾号 ${(order['customer_phone'] ?? '').length >= 4 ? (order['customer_phone'] ?? '').substring((order['customer_phone'] ?? '').length - 4) : '****'})',
+                      // '${order['customer_name'] ?? '匿名用户'} (尾号 ${(order['customer_phone'] ?? '').length >= 4 ? (order['customer_phone'] ?? '').substring((order['customer_phone'] ?? '').length - 4) : '****'})',
+                      '${order['customer_name'] ?? '匿名用户'} ',
                     ),
 
                     // 联系电话（可点击）
@@ -4310,6 +4465,32 @@ class _OrderListPageState extends State<OrderListPage>
                               ),
                             ],
                           ),
+                        ),
+                      ],
+                      // 应实付合计（有折扣时显示）
+                      if (_hasDiscount(order) &&
+                          order['final_amount'] != null) ...[
+                        SizedBox(height: 8.h),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '应实付合计',
+                              style: TextStyle(
+                                fontSize: 14.sp,
+                                fontWeight: FontWeight.w600,
+                                color: const Color(0xFF2C3E50),
+                              ),
+                            ),
+                            Text(
+                              '¥${(order['final_amount'] ?? 0).toDouble().toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.bold,
+                                color: const Color(0xFF2C3E50),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                       // 佣金（平台收取3%）
@@ -6134,868 +6315,750 @@ class _OrderListPageState extends State<OrderListPage>
         ? {'text': '已支付', 'color': const Color(0xFF4CAF50)}
         : _getStatusInfo(orderStatus);
 
-    return Container(
-      margin: EdgeInsets.only(bottom: 12.h),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 顶部：订单编号和状态
-          Container(
-            padding: EdgeInsets.all(12.w),
-            decoration: BoxDecoration(
-              color: Colors.grey[50],
-              borderRadius: BorderRadius.vertical(top: Radius.circular(12.r)),
+    return GestureDetector(
+      onTap: () => _viewOrderDetail(order),
+      child: Container(
+        margin: EdgeInsets.only(bottom: 12.h),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12.r),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 2),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          order['order_id'] ?? '未知订单',
-                          style: TextStyle(
-                            fontSize: 13.sp,
-                            color: Colors.grey[700],
-                            fontWeight: FontWeight.w500,
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 顶部：订单编号和状态
+            Container(
+              padding: EdgeInsets.all(12.w),
+              decoration: BoxDecoration(
+                color: Colors.grey[50],
+                borderRadius: BorderRadius.vertical(top: Radius.circular(12.r)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            order['order_id'] ?? '未知订单',
+                            style: TextStyle(
+                              fontSize: 13.sp,
+                              color: Colors.grey[700],
+                              fontWeight: FontWeight.w500,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
                           ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
+                        ),
+                        SizedBox(width: 8.w),
+                        // 订单类型标签
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 8.w, vertical: 2.h),
+                          decoration: BoxDecoration(
+                            color: (order['order_type'] == 'immediate'
+                                    ? const Color(0xFF4CAF50)
+                                    : const Color(0xFFFF9800))
+                                .withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(10.r),
+                          ),
+                          child: Text(
+                            order['order_type_display'] ??
+                                (order['order_type'] == 'immediate'
+                                    ? '立即就餐'
+                                    : '预约'),
+                            // '立即就餐',
+                            style: TextStyle(
+                              fontSize: 11.sp,
+                              color: order['order_type'] == 'immediate'
+                                  ? const Color(0xFF4CAF50)
+                                  : const Color(0xFFFF9800),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // 退款标记
+                      if (order['has_pending_refund'] == true) ...[
+                        Container(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 8.w, vertical: 4.h),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE91E63).withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12.r),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.currency_exchange,
+                                size: 12.sp,
+                                color: const Color(0xFFE91E63),
+                              ),
+                              SizedBox(width: 4.w),
+                              Text(
+                                '退款申请',
+                                style: TextStyle(
+                                  fontSize: 11.sp,
+                                  color: const Color(0xFFE91E63),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: 6.w),
+                      ],
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 4.h),
+                        decoration: BoxDecoration(
+                          color: statusInfo['color'].withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        child: Text(
+                          statusInfo['text'],
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: statusInfo['color'],
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      // 在已确认状态旁边显示更多按钮
+                      // if (order['status'] == 'confirmed' ||
+                      //     order['status'] == 'arrived') ...[
+                      SizedBox(width: 6.w),
+                      GestureDetector(
+                        onTap: () => _showMoreOptionsBottomSheet(order),
+                        child: Container(
+                          padding: EdgeInsets.all(6.w),
+                          decoration: BoxDecoration(
+                            color: Colors.grey[100],
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.more_horiz,
+                            size: 16.sp,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                      ),
+                      // ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            // 订单信息
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 顾客信息（姓名+尾号+电话图标）
+                  Row(
+                    children: [
+                      Icon(Icons.person_outline,
+                          size: 20.sp, color: Colors.grey[600]),
+                      SizedBox(width: 8.w),
+                      Expanded(
+                        child: Text(
+                          // '${order['customer_name'] ?? '匿名用户'} (尾号 ${(order['customer_phone'] ?? '').length >= 4 ? (order['customer_phone'] ?? '').substring((order['customer_phone'] ?? '').length - 4) : '****'})',
+                          '${order['customer_name'] ?? '匿名用户'}',
+                          style: TextStyle(
+                            fontSize: 16.sp,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
                         ),
                       ),
                       SizedBox(width: 8.w),
-                      // 订单类型标签
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 8.w, vertical: 2.h),
-                        decoration: BoxDecoration(
-                          color: (order['order_type'] == 'immediate'
-                                  ? const Color(0xFF4CAF50)
-                                  : const Color(0xFFFF9800))
-                              .withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(10.r),
-                        ),
-                        child: Text(
-                          order['order_type_display'] ??
-                              (order['order_type'] == 'immediate'
-                                  ? '立即就餐'
-                                  : '预约'),
-                          // '立即就餐',
-                          style: TextStyle(
-                            fontSize: 11.sp,
-                            color: order['order_type'] == 'immediate'
-                                ? const Color(0xFF4CAF50)
-                                : const Color(0xFFFF9800),
-                            fontWeight: FontWeight.w500,
+                      GestureDetector(
+                        onTap: () =>
+                            _makePhoneCall(order['customer_phone'] ?? ''),
+                        child: Container(
+                          padding: EdgeInsets.all(6.w),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4CAF50).withOpacity(0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.phone_outlined,
+                            size: 20.sp,
+                            color: const Color(0xFF4CAF50),
                           ),
                         ),
                       ),
                     ],
                   ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 退款标记
-                    if (order['has_pending_refund'] == true) ...[
+
+                  SizedBox(height: 8.h),
+
+                  // 时间 + 用餐人数（合并为一行）
+                  Row(
+                    children: [
+                      Icon(Icons.access_time,
+                          size: 16.sp, color: Colors.grey[500]),
+                      SizedBox(width: 4.w),
+                      Text(
+                        '${order['booking_date'] ?? ''} ${order['booking_time'] ?? ''}',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                      Container(
+                        margin: EdgeInsets.symmetric(horizontal: 8.w),
+                        width: 1,
+                        height: 12.h,
+                        color: Colors.grey[300],
+                      ),
+                      Icon(Icons.people_outline,
+                          size: 16.sp, color: Colors.grey[500]),
+                      SizedBox(width: 4.w),
+                      Text(
+                        '${order['guest_count'] ?? 0}人',
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // 退款菜品提示（有退款申请时显示）
+                  if (order['has_pending_refund'] == true &&
+                      order['pending_refund'] != null) ...[
+                    if (order['pending_refund']['refund_dishes'] != null &&
+                        (order['pending_refund']['refund_dishes'] as List)
+                            .isNotEmpty) ...[
+                      SizedBox(height: 6.h),
                       Container(
                         padding: EdgeInsets.symmetric(
                             horizontal: 8.w, vertical: 4.h),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE91E63).withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12.r),
+                          color: const Color(0xFFE91E63).withOpacity(0.06),
+                          borderRadius: BorderRadius.circular(6.r),
                         ),
                         child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              Icons.currency_exchange,
-                              size: 12.sp,
-                              color: const Color(0xFFE91E63),
-                            ),
-                            SizedBox(width: 4.w),
-                            Text(
-                              '退款申请',
-                              style: TextStyle(
-                                fontSize: 11.sp,
-                                color: const Color(0xFFE91E63),
-                                fontWeight: FontWeight.w600,
+                            Icon(Icons.currency_exchange,
+                                size: 14.sp, color: const Color(0xFFE91E63)),
+                            SizedBox(width: 6.w),
+                            Expanded(
+                              child: Text(
+                                '退款：${_formatRefundDishes(order['pending_refund']['refund_dishes'])}',
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  color: const Color(0xFFE91E63),
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      SizedBox(width: 6.w),
                     ],
+                  ],
+
+                  // 菜品预览（紧凑文本列表 + 展开/折叠）
+                  if (order['dishes'] != null &&
+                      (order['dishes'] as List).isNotEmpty) ...[
+                    SizedBox(height: 10.h),
+                    _buildCompactDishList(order),
+                  ],
+
+                  // 财务信息显示（待支付和已支付状态显示）
+                  if (order['status'] == 'verifying' ||
+                      order['status'] == 'paid') ...[
+                    SizedBox(height: 12.h),
+                    _buildFinancialInfo(order),
+                  ],
+
+                  // 备注（如果有）
+                  if ((order['note'] ?? '').toString().isNotEmpty) ...[
+                    SizedBox(height: 12.h),
                     Container(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 4.h),
+                      padding: EdgeInsets.all(12.w),
                       decoration: BoxDecoration(
-                        color: statusInfo['color'].withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12.r),
-                      ),
-                      child: Text(
-                        statusInfo['text'],
-                        style: TextStyle(
-                          fontSize: 12.sp,
-                          color: statusInfo['color'],
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    // 在已确认状态旁边显示更多按钮
-                    // if (order['status'] == 'confirmed' ||
-                    //     order['status'] == 'arrived') ...[
-                    SizedBox(width: 6.w),
-                    GestureDetector(
-                      onTap: () => _showMoreOptionsBottomSheet(order),
-                      child: Container(
-                        padding: EdgeInsets.all(6.w),
-                        decoration: BoxDecoration(
-                          color: Colors.grey[100],
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.more_horiz,
-                          size: 16.sp,
-                          color: Colors.grey[600],
-                        ),
-                      ),
-                    ),
-                    // ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          // 订单信息
-          Padding(
-            padding: EdgeInsets.all(16.w),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 顾客信息（姓名+尾号+电话图标）
-                Row(
-                  children: [
-                    Icon(Icons.person_outline,
-                        size: 20.sp, color: Colors.grey[600]),
-                    SizedBox(width: 8.w),
-                    Expanded(
-                      child: Text(
-                        '${order['customer_name'] ?? '匿名用户'} (尾号 ${(order['customer_phone'] ?? '').length >= 4 ? (order['customer_phone'] ?? '').substring((order['customer_phone'] ?? '').length - 4) : '****'})',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 8.w),
-                    GestureDetector(
-                      onTap: () =>
-                          _makePhoneCall(order['customer_phone'] ?? ''),
-                      child: Container(
-                        padding: EdgeInsets.all(6.w),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF4CAF50).withOpacity(0.1),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          Icons.phone_outlined,
-                          size: 20.sp,
-                          color: const Color(0xFF4CAF50),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                SizedBox(height: 12.h),
-
-                // 预约时间
-                Row(
-                  children: [
-                    Icon(Icons.access_time,
-                        size: 20.sp, color: Colors.grey[600]),
-                    SizedBox(width: 8.w),
-                    Text(
-                      '${order['booking_date'] ?? ''} ${order['booking_time'] ?? ''}',
-                      style: TextStyle(
-                        fontSize: 15.sp,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ],
-                ),
-
-                // 退款申请时间（有退款申请时显示）
-                if (order['has_pending_refund'] == true &&
-                    order['pending_refund'] != null) ...[
-                  // SizedBox(height: 8.h),
-                  // Row(
-                  //   children: [
-                  //     Icon(Icons.currency_exchange,
-                  //         size: 20.sp, color: const Color(0xFFE91E63)),
-                  //     SizedBox(width: 8.w),
-                  //     Text(
-                  //       '退款申请: ${order['pending_refund']['created_at'] ?? ''}',
-                  //       style: TextStyle(
-                  //         fontSize: 15.sp,
-                  //         color: const Color(0xFFE91E63),
-                  //         fontWeight: FontWeight.w500,
-                  //       ),
-                  //     ),
-                  //   ],
-                  // ),
-                  // 退款菜品
-                  if (order['pending_refund']['refund_dishes'] != null &&
-                      (order['pending_refund']['refund_dishes'] as List)
-                          .isNotEmpty) ...[
-                    SizedBox(height: 6.h),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.restaurant_menu,
-                            size: 20.sp, color: const Color(0xFFE91E63)),
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: Text(
-                            '退款菜品：${_formatRefundDishes(order['pending_refund']['refund_dishes'])}',
-                            style: TextStyle(
-                              fontSize: 14.sp,
-                              color: const Color(0xFFE91E63),
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
-
-                SizedBox(height: 12.h),
-
-                // 用餐人数
-                Row(
-                  children: [
-                    Icon(Icons.people_outline,
-                        size: 20.sp, color: Colors.grey[600]),
-                    SizedBox(width: 8.w),
-                    Text(
-                      '${order['guest_count'] ?? 0}人',
-                      style: TextStyle(
-                        fontSize: 15.sp,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ],
-                ),
-
-                // 菜品预览（如果有）
-                if (order['dishes'] != null &&
-                    (order['dishes'] as List).isNotEmpty) ...[
-                  SizedBox(height: 12.h),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // 菜品列表（最多显示3个）
-                      ...(order['dishes'] as List).take(3).map((dish) {
-                        return Container(
-                          width: 60.w,
-                          margin: EdgeInsets.only(right: 12.w),
-                          child: Column(
-                            children: [
-                              // 菜品图标
-                              Container(
-                                width: 50.w,
-                                height: 50.w,
-                                decoration: BoxDecoration(
-                                  color: Colors.grey[300],
-                                  borderRadius: BorderRadius.circular(8.r),
-                                ),
-                                child: Icon(
-                                  Icons.restaurant,
-                                  size: 24.sp,
-                                  color: Colors.grey[600],
-                                ),
-                              ),
-                              SizedBox(height: 4.h),
-                              // 菜品名称
-                              Text(
-                                dish['dish_name'] ?? '',
-                                style: TextStyle(
-                                  fontSize: 11.sp,
-                                  color: Colors.grey[800],
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                              ),
-                              // 数量
-                              Text(
-                                '× ${dish['quantity'] ?? 1} 份',
-                                style: TextStyle(
-                                  fontSize: 10.sp,
-                                  color: Colors.grey[600],
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-
-                      // 显示还有更多菜品
-                      if ((order['dishes'] as List).length > 3)
-                        Container(
-                          width: 60.w,
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 50.w,
-                                height: 50.w,
-                                decoration: BoxDecoration(
-                                  color: Colors.grey[200],
-                                  borderRadius: BorderRadius.circular(8.r),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    '+${(order['dishes'] as List).length - 3}',
-                                    style: TextStyle(
-                                      fontSize: 16.sp,
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.grey[700],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              SizedBox(height: 4.h),
-                              Text(
-                                '更多',
-                                style: TextStyle(
-                                  fontSize: 11.sp,
-                                  color: Colors.grey[600],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-
-                // 财务信息显示（待支付和已支付状态显示）
-                if (order['status'] == 'verifying' ||
-                    order['status'] == 'paid') ...[
-                  SizedBox(height: 12.h),
-                  _buildFinancialInfo(order),
-                ],
-
-                // 备注（如果有）
-                if ((order['note'] ?? '').toString().isNotEmpty) ...[
-                  SizedBox(height: 12.h),
-                  Container(
-                    padding: EdgeInsets.all(12.w),
-                    decoration: BoxDecoration(
-                      color: Colors.orange[50],
-                      borderRadius: BorderRadius.circular(8.r),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.note_outlined,
-                            size: 16.sp, color: Colors.orange[700]),
-                        SizedBox(width: 8.w),
-                        Expanded(
-                          child: Text(
-                            order['note'] ?? '',
-                            style: TextStyle(
-                              fontSize: 13.sp,
-                              color: Colors.orange[900],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                // 备注指示器（如果有）
-                if ((order['user_remark'] ?? '').toString().isNotEmpty ||
-                    (order['merchant_remark'] ?? '').toString().isNotEmpty) ...[
-                  SizedBox(height: 8.h),
-                  Row(
-                    children: [
-                      if ((order['user_remark'] ?? '').toString().isNotEmpty)
-                        GestureDetector(
-                          onTap: () => _viewOrderDetailWithUserRemark(order),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 8.w, vertical: 4.h),
-                            decoration: BoxDecoration(
-                              color: Colors.red[50],
-                              borderRadius: BorderRadius.circular(12.r),
-                              border: Border.all(
-                                  color: Colors.red[200]!, width: 0.5),
-                            ),
-                            child: Text(
-                              '有用户备注!',
-                              style: TextStyle(
-                                fontSize: 12.sp,
-                                color: Colors.red[700],
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ),
-                      if ((order['user_remark'] ?? '').toString().isNotEmpty &&
-                          (order['merchant_remark'] ?? '')
-                              .toString()
-                              .isNotEmpty)
-                        SizedBox(width: 8.w),
-                      if ((order['merchant_remark'] ?? '')
-                          .toString()
-                          .isNotEmpty)
-                        GestureDetector(
-                          onTap: () => _showMerchantRemarkBottomSheet(order),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 8.w, vertical: 4.h),
-                            decoration: BoxDecoration(
-                              color: Colors.red[50],
-                              borderRadius: BorderRadius.circular(12.r),
-                              border: Border.all(
-                                  color: Colors.red[200]!, width: 0.5),
-                            ),
-                            child: Text(
-                              '有商家备注!',
-                              style: TextStyle(
-                                fontSize: 12.sp,
-                                color: Colors.red[700],
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          // 操作按钮
-          Container(
-            padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8.w,
-              runSpacing: 8.h,
-              children: [
-                // 查看详情按钮
-                OutlinedButton(
-                  onPressed: () => _viewOrderDetail(order),
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: Colors.grey[300]!),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8.r),
-                    ),
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                  ),
-                  child: Text(
-                    '查看详情',
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.black87,
-                    ),
-                  ),
-                ),
-
-                // 已确认状态显示加菜和到店按钮（需要订单管理权限）
-                if (order['status'] == 'confirmed' &&
-                    PermissionHelper.canConfirmOrder()) ...[
-                  SizedBox(width: 8.w),
-                  OutlinedButton.icon(
-                    onPressed: () => _addDishes(order['id'], order['order_id']),
-                    icon: Icon(
-                      Icons.add_circle_outline,
-                      size: 18.sp,
-                      color: const Color(0xFF2196F3),
-                    ),
-                    label: Text(
-                      '加菜',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: const Color(0xFF2196F3),
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFF2196F3)),
-                      shape: RoundedRectangleBorder(
+                        color: Colors.orange[50],
                         borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                    ),
-                  ),
-                  SizedBox(width: 8.w),
-                  ElevatedButton(
-                    onPressed: () async => await _arriveOrder(
-                      order['id'],
-                      order['order_id'],
-                      order,
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2196F3),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      '到店',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-
-                // 已支付状态显示加菜和完成按钮（需要订单管理权限）
-                if (order['status'] == 'paid' &&
-                    PermissionHelper.canConfirmOrder()) ...[
-                  SizedBox(width: 8.w),
-                  OutlinedButton.icon(
-                    onPressed: () => _addDishes(order['id'], order['order_id']),
-                    icon: Icon(
-                      Icons.add_circle_outline,
-                      size: 18.sp,
-                      color: const Color(0xFF2196F3),
-                    ),
-                    label: Text(
-                      '加菜',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: const Color(0xFF2196F3),
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFF2196F3)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                    ),
-                  ),
-                  SizedBox(width: 8.w),
-                  // 智能显示按钮：优先检查是否已结清 - 强制状态更新
-                  StatefulBuilder(
-                    builder: (context, setState) {
-                      return _buildActionButton(order);
-                    },
-                  ),
-                ],
-
-                // 堂食未核销状态显示核销按钮（需要订单管理权限）
-                if (order['status'] == 'dine_in_pending' &&
-                    PermissionHelper.canConfirmOrder()) ...[
-                  SizedBox(width: 8.w),
-                  ElevatedButton.icon(
-                    onPressed: () => _verifyOrder(
-                      order['id'],
-                      order['order_id'],
-                      order['customer_phone'] ?? '',
-                    ),
-                    icon: Icon(
-                      Icons.how_to_reg,
-                      size: 18.sp,
-                      color: Colors.white,
-                    ),
-                    label: Text(
-                      '核销',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: Colors.white,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF43A047),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                      elevation: 0,
-                    ),
-                  ),
-                ],
-
-                // 待支付状态（verifying）：显示加菜和发送账单按钮
-                if (order['status'] == 'verifying' &&
-                    PermissionHelper.canConfirmOrder()) ...[
-                  SizedBox(width: 8.w),
-                  OutlinedButton.icon(
-                    onPressed: () => _addDishes(order['id'], order['order_id']),
-                    icon: Icon(
-                      Icons.add_circle_outline,
-                      size: 18.sp,
-                      color: const Color(0xFF2196F3),
-                    ),
-                    label: Text(
-                      '加菜',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: const Color(0xFF2196F3),
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFF2196F3)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                    ),
-                  ),
-                  SizedBox(width: 8.w),
-                  ElevatedButton.icon(
-                    onPressed: () => _resendBillNotification(order),
-                    icon: const Icon(Icons.send, size: 18),
-                    label: Text(
-                      '发送账单',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: Colors.white,
-                      ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF6B35),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                      elevation: 0,
-                    ),
-                  ),
-                ],
-
-                // 待确认状态显示操作按钮（需要订单管理权限）
-                if (order['status'] == 'pending' &&
-                    PermissionHelper.canConfirmOrder()) ...[
-                  SizedBox(width: 8.w),
-                  OutlinedButton(
-                    onPressed: () =>
-                        _rejectOrder(order['id'], order['order_id']),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFFF5252)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                    ),
-                    child: Text(
-                      '拒绝',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: const Color(0xFFFF5252),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: 8.w),
-                  ElevatedButton(
-                    onPressed: () =>
-                        _confirmOrder(order['id'], order['order_id']),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4CAF50),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
-                      ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
-                      elevation: 0,
-                    ),
-                    child: Text(
-                      '确认',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-
-                // 退款审核按钮（有退款申请时显示）
-                if (order['has_pending_refund'] == true &&
-                    PermissionHelper.canConfirmOrder()) ...[
-                  // 联系用户按钮
-                  GestureDetector(
-                    onTap: () => _makeRefundPhoneCall(
-                      order['id'] as int,
-                      order['customer_phone'] ?? '',
-                    ),
-                    child: Container(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                      decoration: BoxDecoration(
-                        color: _calledRefundOrders.contains(order['id'] as int)
-                            ? const Color(0xFF4CAF50).withOpacity(0.1)
-                            : Colors.orange[50],
-                        borderRadius: BorderRadius.circular(8.r),
-                        border: Border.all(
-                          color:
-                              _calledRefundOrders.contains(order['id'] as int)
-                                  ? const Color(0xFF4CAF50)
-                                  : Colors.orange[400]!,
-                          width: 1,
-                        ),
                       ),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                            _calledRefundOrders.contains(order['id'] as int)
-                                ? Icons.phone_in_talk
-                                : Icons.phone_outlined,
-                            size: 16.sp,
-                            color:
-                                _calledRefundOrders.contains(order['id'] as int)
-                                    ? const Color(0xFF4CAF50)
-                                    : Colors.orange[700],
-                          ),
-                          SizedBox(width: 4.w),
-                          Text(
-                            _calledRefundOrders.contains(order['id'] as int)
-                                ? '已联系'
-                                : '联系用户',
-                            style: TextStyle(
-                              fontSize: 13.sp,
-                              color: _calledRefundOrders
-                                      .contains(order['id'] as int)
-                                  ? const Color(0xFF4CAF50)
-                                  : Colors.orange[700],
-                              fontWeight: FontWeight.w500,
+                          Icon(Icons.note_outlined,
+                              size: 16.sp, color: Colors.orange[700]),
+                          SizedBox(width: 8.w),
+                          Expanded(
+                            child: Text(
+                              order['note'] ?? '',
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: Colors.orange[900],
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ),
-                  // 拒绝退款（拨打电话后才可点击）
-                  Tooltip(
-                    message: _calledRefundOrders.contains(order['id'] as int)
-                        ? ''
-                        : '请先联系用户确认后再拒绝',
-                    child: OutlinedButton(
-                      onPressed:
-                          _calledRefundOrders.contains(order['id'] as int)
-                              ? () => _rejectRefund(order)
-                              : null,
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(
-                          color:
-                              _calledRefundOrders.contains(order['id'] as int)
-                                  ? const Color(0xFFFF5252)
-                                  : Colors.grey[300]!,
+                  ],
+
+                  // 备注指示器（如果有）
+                  if ((order['user_remark'] ?? '').toString().isNotEmpty ||
+                      (order['merchant_remark'] ?? '')
+                          .toString()
+                          .isNotEmpty) ...[
+                    SizedBox(height: 8.h),
+                    Row(
+                      children: [
+                        if ((order['user_remark'] ?? '').toString().isNotEmpty)
+                          GestureDetector(
+                            onTap: () => _viewOrderDetailWithUserRemark(order),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: 8.w, vertical: 4.h),
+                              decoration: BoxDecoration(
+                                color: Colors.red[50],
+                                borderRadius: BorderRadius.circular(12.r),
+                                border: Border.all(
+                                    color: Colors.red[200]!, width: 0.5),
+                              ),
+                              child: Text(
+                                '有用户备注!',
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  color: Colors.red[700],
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        if ((order['user_remark'] ?? '')
+                                .toString()
+                                .isNotEmpty &&
+                            (order['merchant_remark'] ?? '')
+                                .toString()
+                                .isNotEmpty)
+                          SizedBox(width: 8.w),
+                        if ((order['merchant_remark'] ?? '')
+                            .toString()
+                            .isNotEmpty)
+                          GestureDetector(
+                            onTap: () => _showMerchantRemarkBottomSheet(order),
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: 8.w, vertical: 4.h),
+                              decoration: BoxDecoration(
+                                color: Colors.red[50],
+                                borderRadius: BorderRadius.circular(12.r),
+                                border: Border.all(
+                                    color: Colors.red[200]!, width: 0.5),
+                              ),
+                              child: Text(
+                                '有商家备注!',
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  color: Colors.red[700],
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            // 分割线
+            Divider(height: 1, thickness: 0.5, color: Colors.grey[200]),
+
+            // 操作按钮
+            Container(
+              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8.w,
+                runSpacing: 8.h,
+                children: [
+                  // 已确认状态显示加菜和到店按钮（需要订单管理权限）
+                  if (order['status'] == 'confirmed' &&
+                      PermissionHelper.canConfirmOrder()) ...[
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _addDishes(order['id'], order['order_id']),
+                      label: Text(
+                        '加菜',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: const Color(0xFF2196F3),
                         ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFF2196F3)),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8.r),
                         ),
                         padding: EdgeInsets.symmetric(
                             horizontal: 12.w, vertical: 8.h),
-                        backgroundColor:
-                            _calledRefundOrders.contains(order['id'] as int)
-                                ? null
-                                : Colors.grey[100],
+                      ),
+                    ),
+                    ElevatedButton(
+                      onPressed: () async => await _arriveOrder(
+                        order['id'],
+                        order['order_id'],
+                        order,
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF2196F3),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 16.w, vertical: 8.h),
+                        elevation: 0,
                       ),
                       child: Text(
-                        '拒绝退款',
+                        '到店',
                         style: TextStyle(
                           fontSize: 14.sp,
-                          color:
-                              _calledRefundOrders.contains(order['id'] as int)
-                                  ? const Color(0xFFFF5252)
-                                  : Colors.grey[400],
+                          color: Colors.white,
                         ),
                       ),
                     ),
-                  ),
-                  ElevatedButton(
-                    onPressed: () => _approveRefund(order),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4CAF50),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
+                  ],
+
+                  // 已支付状态显示加菜和完成按钮（需要订单管理权限）
+                  if (order['status'] == 'paid' &&
+                      PermissionHelper.canConfirmOrder()) ...[
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _addDishes(order['id'], order['order_id']),
+                      // icon: Icon(
+                      //   Icons.add_circle_outline,
+                      //   size: 18.sp,
+                      //   color: const Color(0xFF2196F3),
+                      // ),
+                      label: Text(
+                        '加菜',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: const Color(0xFF2196F3),
+                        ),
                       ),
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                      elevation: 0,
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFF2196F3)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                      ),
                     ),
-                    child: Text(
-                      '同意退款',
-                      style: TextStyle(
-                        fontSize: 14.sp,
+                    // 智能显示按钮：优先检查是否已结清 - 强制状态更新
+                    StatefulBuilder(
+                      builder: (context, setState) {
+                        return _buildActionButton(order);
+                      },
+                    ),
+                  ],
+
+                  // 堂食未核销状态显示核销按钮（需要订单管理权限）
+                  if (order['status'] == 'dine_in_pending' &&
+                      PermissionHelper.canConfirmOrder()) ...[
+                    ElevatedButton.icon(
+                      onPressed: () => _handleDineInVerify(),
+                      icon: Icon(
+                        Icons.how_to_reg,
+                        size: 18.sp,
                         color: Colors.white,
                       ),
-                    ),
-                  ),
-                ],
-
-                // 无订单管理权限提示（只有在订单需要操作时显示）
-                if (!PermissionHelper.canConfirmOrder() &&
-                    ['pending', 'confirmed', 'verifying', 'paid']
-                        .contains(order['status'])) ...[
-                  SizedBox(width: 8.w),
-                  Container(
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                    decoration: BoxDecoration(
-                      color: Colors.orange[50],
-                      borderRadius: BorderRadius.circular(8.r),
-                      border: Border.all(color: Colors.orange[200]!, width: 1),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 16.sp,
-                          color: Colors.orange[700],
+                      label: Text(
+                        '核销',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.white,
                         ),
-                        SizedBox(width: 4.w),
-                        Text(
-                          '无操作权限',
-                          style: TextStyle(
-                            fontSize: 12.sp,
-                            color: Colors.orange[700],
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF43A047),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 16.w, vertical: 8.h),
+                        elevation: 0,
+                      ),
+                    ),
+                  ],
+
+                  // 待支付状态（verifying）：显示加菜和发送账单按钮
+                  if (order['status'] == 'verifying' &&
+                      PermissionHelper.canConfirmOrder()) ...[
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          _addDishes(order['id'], order['order_id']),
+                      // icon: Icon(
+                      //   Icons.add_circle_outline,
+                      //   size: 18.sp,
+                      //   color: const Color(0xFF2196F3),
+                      // ),
+                      label: Text(
+                        '加菜',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: const Color(0xFF2196F3),
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFF2196F3)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: () => _resendBillNotification(order),
+                      // icon: const Icon(Icons.send, size: 18),
+                      label: Text(
+                        '发送账单',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.white,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF6B35),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                        elevation: 0,
+                      ),
+                    ),
+                  ],
+
+                  // 待确认状态显示操作按钮（需要订单管理权限）
+                  if (order['status'] == 'pending' &&
+                      PermissionHelper.canConfirmOrder()) ...[
+                    OutlinedButton(
+                      onPressed: () =>
+                          _rejectOrder(order['id'], order['order_id']),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFFFF5252)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 16.w, vertical: 8.h),
+                      ),
+                      child: Text(
+                        '拒绝',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: const Color(0xFFFF5252),
+                        ),
+                      ),
+                    ),
+                    ElevatedButton(
+                      onPressed: () =>
+                          _confirmOrder(order['id'], order['order_id']),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4CAF50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 16.w, vertical: 8.h),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        '确认',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  // 退款审核按钮（有退款申请时显示）
+                  if (order['has_pending_refund'] == true &&
+                      PermissionHelper.canConfirmOrder()) ...[
+                    // 联系用户按钮
+                    GestureDetector(
+                      onTap: () => _makeRefundPhoneCall(
+                        order['id'] as int,
+                        order['customer_phone'] ?? '',
+                      ),
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                        decoration: BoxDecoration(
+                          color:
+                              _calledRefundOrders.contains(order['id'] as int)
+                                  ? const Color(0xFF4CAF50).withOpacity(0.1)
+                                  : Colors.orange[50],
+                          borderRadius: BorderRadius.circular(8.r),
+                          border: Border.all(
+                            color:
+                                _calledRefundOrders.contains(order['id'] as int)
+                                    ? const Color(0xFF4CAF50)
+                                    : Colors.orange[400]!,
+                            width: 1,
                           ),
                         ),
-                      ],
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _calledRefundOrders.contains(order['id'] as int)
+                                  ? Icons.phone_in_talk
+                                  : Icons.phone_outlined,
+                              size: 16.sp,
+                              color: _calledRefundOrders
+                                      .contains(order['id'] as int)
+                                  ? const Color(0xFF4CAF50)
+                                  : Colors.orange[700],
+                            ),
+                            SizedBox(width: 4.w),
+                            Text(
+                              _calledRefundOrders.contains(order['id'] as int)
+                                  ? '已联系'
+                                  : '联系用户',
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: _calledRefundOrders
+                                        .contains(order['id'] as int)
+                                    ? const Color(0xFF4CAF50)
+                                    : Colors.orange[700],
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
+                    // 拒绝退款（拨打电话后才可点击）
+                    Tooltip(
+                      message: _calledRefundOrders.contains(order['id'] as int)
+                          ? ''
+                          : '请先联系用户确认后再拒绝',
+                      child: OutlinedButton(
+                        onPressed:
+                            _calledRefundOrders.contains(order['id'] as int)
+                                ? () => _rejectRefund(order)
+                                : null,
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(
+                            color:
+                                _calledRefundOrders.contains(order['id'] as int)
+                                    ? const Color(0xFFFF5252)
+                                    : Colors.grey[300]!,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 12.w, vertical: 8.h),
+                          backgroundColor:
+                              _calledRefundOrders.contains(order['id'] as int)
+                                  ? null
+                                  : Colors.grey[100],
+                        ),
+                        child: Text(
+                          '拒绝退款',
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color:
+                                _calledRefundOrders.contains(order['id'] as int)
+                                    ? const Color(0xFFFF5252)
+                                    : Colors.grey[400],
+                          ),
+                        ),
+                      ),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => _approveRefund(order),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF4CAF50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        '同意退款',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ],
+
+                  // 无订单管理权限提示（只有在订单需要操作时显示）
+                  if (!PermissionHelper.canConfirmOrder() &&
+                      ['pending', 'confirmed', 'verifying', 'paid']
+                          .contains(order['status'])) ...[
+                    SizedBox(width: 8.w),
+                    Container(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
+                      decoration: BoxDecoration(
+                        color: Colors.orange[50],
+                        borderRadius: BorderRadius.circular(8.r),
+                        border:
+                            Border.all(color: Colors.orange[200]!, width: 1),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 16.sp,
+                            color: Colors.orange[700],
+                          ),
+                          SizedBox(width: 4.w),
+                          Text(
+                            '无操作权限',
+                            style: TextStyle(
+                              fontSize: 12.sp,
+                              color: Colors.orange[700],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -7023,7 +7086,7 @@ class _OrderListPageState extends State<OrderListPage>
       return ElevatedButton(
         key: ValueKey(
             'complete_${order['order_id']}_${order['final_amount']}_${order['paid_amount']}'),
-        onPressed: () => _completeOrder(order['id'], order['order_id']),
+        onPressed: () => _completeOrder(order['id'], order['order_id'], order),
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFF4CAF50), // 绿色表示完成
           shape: RoundedRectangleBorder(
@@ -7053,7 +7116,7 @@ class _OrderListPageState extends State<OrderListPage>
           'action_${order['order_id']}_${order['final_amount']}_${order['paid_amount']}_${actionButton?.toString()}'),
       onPressed: () {
         if (isComplete) {
-          _completeOrder(order['id'], order['order_id']);
+          _completeOrder(order['id'], order['order_id'], order);
         } else {
           _sendBill(order['id'], order['order_id']);
         }

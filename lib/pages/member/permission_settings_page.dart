@@ -63,6 +63,26 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
       'color': Colors.purple,
       // 'recommendPath': '首页 > 快捷功能 > 会员优惠',
     },
+    'reservation_config': {
+      'icon': Icons.event_available,
+      'color': Colors.teal,
+      // 'recommendPath': '首页 > 快捷功能 > 设置预约',
+    },
+    'scan_checkin': {
+      'icon': Icons.verified_user,
+      'color': Colors.blue,
+      // 'recommendPath': '首页 > 快捷功能 > 到店验证',
+    },
+    'violation_rules': {
+      'icon': Icons.rule,
+      'color': Colors.redAccent,
+      // 'recommendPath': '首页 > 快捷功能 > 预订限制',
+    },
+    'blacklist_management': {
+      'icon': Icons.block,
+      'color': Colors.blueGrey,
+      // 'recommendPath': '首页 > 快捷功能 > 黑名单管理',
+    },
   };
 
   @override
@@ -1047,7 +1067,7 @@ class _PermissionSettingsPageState extends State<PermissionSettingsPage> {
                         ),
                         SizedBox(width: 12.w),
                         Text(
-                          '选择身份2：',
+                          '选择身份3：',
                           style: TextStyle(
                             fontSize: 14.sp,
                             fontWeight: FontWeight.w500,

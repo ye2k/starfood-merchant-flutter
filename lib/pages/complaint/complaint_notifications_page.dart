@@ -1,4 +1,5 @@
 ﻿import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
@@ -87,38 +88,41 @@ class _ComplaintNotificationsPageState
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 18.h),
+          padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 16.h),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 52.w,
-                height: 52.w,
+                width: 48.w,
+                height: 48.w,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFF3B30).withOpacity(0.1),
+                  color: const Color(0xFFFF6B35).withOpacity(0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(Icons.warning_amber_rounded,
-                    size: 30.sp, color: const Color(0xFFFF3B30)),
+                    size: 28.sp, color: const Color(0xFFFF6B35)),
               ),
-              SizedBox(height: 14.h),
+              SizedBox(height: 12.h),
               Text(
-                '⚠️ 投诉紧急提醒',
+                '投诉紧急提醒',
                 style: TextStyle(
-                    fontSize: 16.sp,
+                    fontSize: 15.sp,
                     fontWeight: FontWeight.bold,
-                    color: const Color(0xFFFF3B30)),
+                    color: const Color(0xFFFF6B35)),
               ),
               SizedBox(height: 10.h),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 13.sp,
-                    color: const Color(0xFF555555),
-                    height: 1.5),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: 120.h),
+                child: SingleChildScrollView(
+                  child: Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                        fontSize: 12.sp, color: Colors.black87, height: 1.5),
+                  ),
+                ),
               ),
-              SizedBox(height: 20.h),
+              SizedBox(height: 16.h),
               Row(
                 children: [
                   Expanded(
@@ -139,13 +143,12 @@ class _ComplaintNotificationsPageState
                     child: ElevatedButton(
                       onPressed: () {
                         Navigator.pop(ctx);
-                        // 找到对应投诉并打开详情
                         final complaint = _complaints.firstWhereOrNull(
                             (c) => c['report_id'] == reportId);
                         if (complaint != null) _openDetail(complaint);
                       },
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF3B30),
+                        backgroundColor: const Color(0xFFFF6B35),
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
@@ -213,6 +216,221 @@ class _ComplaintNotificationsPageState
               if (idx != -1) _complaints[idx] = updated;
             });
           },
+        ),
+      ),
+    );
+  }
+
+  void _showTestPicker(String type) {
+    final List<Map<String, dynamic>> candidates;
+    final String title;
+    final String emptyMsg;
+    if (type == 'punishment') {
+      candidates = _complaints
+          .where((c) => c['status'] == 'platform_intervene')
+          .toList();
+      title = '选择要立即触发惩罚的投诉';
+      emptyMsg = '当前没有【平台介入中】状态的投诉';
+    } else {
+      candidates = _complaints.where((c) => c['status'] == 'pending').toList();
+      title = '选择要推送5分钟警告的投诉';
+      emptyMsg = '当前没有【待处理】状态的投诉';
+    }
+
+    if (candidates.isEmpty) {
+      _showSnack(emptyMsg);
+      return;
+    }
+
+    showModalBottomSheet(
+      context: context,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(16.r))),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(height: 12.h),
+            Container(
+                width: 40.w,
+                height: 4.h,
+                decoration: BoxDecoration(
+                    color: Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2))),
+            SizedBox(height: 12.h),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16.w),
+              child: Text(title,
+                  style:
+                      TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600)),
+            ),
+            SizedBox(height: 8.h),
+            ...candidates.map((c) {
+              final reason =
+                  (c['reason_display'] ?? c['reason'] ?? '未知').toString();
+              final reportId = c['report_id'];
+              final time = (c['created_time'] ?? '').toString();
+              return ListTile(
+                leading: CircleAvatar(
+                  radius: 16.r,
+                  backgroundColor: const Color(0xFFFF6B35).withOpacity(0.12),
+                  child: Icon(Icons.receipt_long_outlined,
+                      size: 16.sp, color: const Color(0xFFFF6B35)),
+                ),
+                title: Text('$reason  #$reportId',
+                    style: TextStyle(
+                        fontSize: 13.sp, fontWeight: FontWeight.w500)),
+                subtitle: Text(time,
+                    style: TextStyle(fontSize: 11.sp, color: Colors.grey)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  if (type == 'punishment') {
+                    _testTriggerPunishment(reportId);
+                  } else {
+                    _test5minWarning(reportId);
+                  }
+                },
+              );
+            }),
+            SizedBox(height: 8.h),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _testTriggerPunishment(dynamic reportId) async {
+    try {
+      final res = await _apiService.post(
+        ApiConfig.testTriggerPunishment,
+        data: {'report_id': reportId},
+      );
+      final msg = (res.data['message'] ?? '操作完成').toString();
+      final logs = (res.data['logs'] as List?)?.cast<String>() ?? [];
+      final detail = logs.isNotEmpty ? logs.join('\n') : msg;
+      _showTestResultDialog(success: true, title: '惩罚测试完成', detail: detail);
+      _loadComplaints();
+    } on DioException catch (e) {
+      final body = e.response?.data;
+      final errMsg = (body is Map ? body['message'] : null)?.toString() ??
+          e.message ??
+          '未知错误';
+      final tb = (body is Map ? body['traceback'] : null)?.toString() ?? '';
+      _showTestResultDialog(
+          success: false,
+          title: '惩罚测试失败',
+          detail: errMsg + (tb.isNotEmpty ? '\n\n$tb' : ''));
+    } catch (e) {
+      _showTestResultDialog(
+          success: false, title: '惩罚测试失败', detail: e.toString());
+    }
+  }
+
+  Future<void> _test5minWarning(dynamic reportId) async {
+    try {
+      final res = await _apiService.post(
+        ApiConfig.testComplaint5minWarning,
+        data: {'report_id': reportId},
+      );
+      final remaining = (res.data['remaining_seconds'] as num?)?.toInt() ?? 0;
+      final complaint =
+          _complaints.firstWhereOrNull((c) => c['report_id'] == reportId);
+      final reason =
+          (complaint?['reason_display'] ?? complaint?['reason'] ?? '未知')
+              .toString();
+      final mins = remaining ~/ 60;
+      final secs = remaining % 60;
+      final warnMsg = remaining > 0
+          ? '投诉【$reason】处理时间仅剩 $mins 分 $secs 秒，请立即处理！'
+          : '投诉【$reason】处理时间已到，请立即处理！';
+      _showUrgentWarning(warnMsg, reportId);
+    } on DioException catch (e) {
+      final body = e.response?.data;
+      final errMsg = (body is Map ? body['message'] : null)?.toString() ??
+          e.message ??
+          '未知错误';
+      _showTestResultDialog(success: false, title: '5分钟警告推送失败', detail: errMsg);
+    } catch (e) {
+      _showTestResultDialog(
+          success: false, title: '5分钟警告推送失败', detail: e.toString());
+    }
+  }
+
+  void _showTestResultDialog(
+      {required bool success, required String title, required String detail}) {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20.w, 24.h, 20.w, 16.h),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48.w,
+                height: 48.w,
+                decoration: BoxDecoration(
+                  color: (success
+                          ? const Color(0xFF2E7D32)
+                          : const Color(0xFFE53935))
+                      .withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  success ? Icons.check_circle_outline : Icons.error_outline,
+                  size: 28.sp,
+                  color: success
+                      ? const Color(0xFF2E7D32)
+                      : const Color(0xFFE53935),
+                ),
+              ),
+              SizedBox(height: 12.h),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15.sp,
+                  fontWeight: FontWeight.bold,
+                  color: success
+                      ? const Color(0xFF2E7D32)
+                      : const Color(0xFFE53935),
+                ),
+              ),
+              SizedBox(height: 10.h),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: 200.h),
+                child: SingleChildScrollView(
+                  child: Text(
+                    detail,
+                    style: TextStyle(
+                        fontSize: 12.sp, color: Colors.black87, height: 1.5),
+                  ),
+                ),
+              ),
+              SizedBox(height: 16.h),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: success
+                        ? const Color(0xFF2E7D32)
+                        : const Color(0xFFE53935),
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10.r)),
+                    padding: EdgeInsets.symmetric(vertical: 10.h),
+                  ),
+                  child: Text('知道了',
+                      style: TextStyle(
+                          fontSize: 14.sp, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -328,6 +546,41 @@ class _ComplaintNotificationsPageState
           ],
         ],
       ),
+      actions: [
+        PopupMenuButton<String>(
+          icon: Icon(Icons.science_outlined,
+              color: Colors.grey[600], size: 22.sp),
+          tooltip: '测试工具',
+          onSelected: (value) {
+            if (value == 'punishment') _showTestPicker('punishment');
+            if (value == 'warning') _showTestPicker('warning');
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(
+              value: 'punishment',
+              child: Row(
+                children: [
+                  Icon(Icons.gavel,
+                      color: const Color(0xFFE53935), size: 18.sp),
+                  SizedBox(width: 8.w),
+                  Text('测试：立即触发惩罚', style: TextStyle(fontSize: 13.sp)),
+                ],
+              ),
+            ),
+            PopupMenuItem(
+              value: 'warning',
+              child: Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded,
+                      color: const Color(0xFFFF6B35), size: 18.sp),
+                  SizedBox(width: 8.w),
+                  Text('测试：5分钟警告推送', style: TextStyle(fontSize: 13.sp)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
