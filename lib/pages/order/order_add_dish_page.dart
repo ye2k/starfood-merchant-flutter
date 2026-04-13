@@ -176,7 +176,7 @@ class _OrderAddDishPageState extends State<OrderAddDishPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          '选择加菜',
+          '选择加菜2',
           style: TextStyle(
             fontSize: 18.sp,
             fontWeight: FontWeight.w600,
