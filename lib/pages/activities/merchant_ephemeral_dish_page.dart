@@ -626,8 +626,7 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
   final TextEditingController _limitCtrl = TextEditingController(text: '1');
   bool _isSubmitting = false;
 
-  // 限制模式: both=时间+数量, time_only=只限时间, stock_only=只限数量
-  String _limitMode = 'both';
+  String _limitMode = 'time_only';
 
   @override
   void dispose() {
@@ -695,8 +694,7 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
                   SizedBox(height: 10.h),
                   _buildLimitModeSelector(),
                   SizedBox(height: 20.h),
-                  // 有库存限制时显示库存输入
-                  if (_limitMode == 'both' || _limitMode == 'stock_only') ...[
+                  if (_limitMode == 'stock_only') ...[
                     _buildSectionTitle('活动库存', Icons.inventory_2),
                     SizedBox(height: 10.h),
                     _buildStockInput(),
@@ -743,8 +741,7 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
                       hint: '请先选择开始时间',
                     ),
                   ],
-                  // 有时间限制时显示结束时间
-                  if (_limitMode == 'both' || _limitMode == 'time_only') ...[
+                  if (_limitMode == 'time_only') ...[
                     SizedBox(height: 20.h),
                     _buildSectionTitle('上架结束时间', Icons.stop),
                     SizedBox(height: 6.h),
@@ -807,12 +804,6 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
     const Color purple = Color(0xFF9B59B6);
     final modes = [
       {
-        'key': 'both',
-        'label': '时间+数量',
-        'icon': Icons.all_inclusive,
-        'desc': '谁先触发谁结束'
-      },
-      {
         'key': 'time_only',
         'label': '只限时间',
         'icon': Icons.schedule,
@@ -834,7 +825,6 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
             onTap: () {
               setState(() {
                 _limitMode = key;
-                // 切换模式时清除不需要的字段
                 if (key == 'time_only') _stockCtrl.clear();
                 if (key == 'stock_only') _endDateTime = null;
               });
@@ -1146,9 +1136,8 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
       return;
     }
 
-    // 根据模式校验库存
     int? stock;
-    final bool needStock = _limitMode == 'both' || _limitMode == 'stock_only';
+    final bool needStock = _limitMode == 'stock_only';
     if (needStock) {
       final stockStr = _stockCtrl.text.trim();
       if (stockStr.isEmpty) {
@@ -1178,11 +1167,9 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
       return;
     }
 
-    // 根据模式校验结束时间
     int? endTs;
-    final bool needEndTime = _limitMode == 'both' || _limitMode == 'time_only';
+    final bool needEndTime = _limitMode == 'time_only';
     if (_limitMode == 'stock_only') {
-      // 只限数量模式：自动设定 endTime = startTime + 21 天
       final autoEnd = _startDateTime!.add(const Duration(days: 21));
       endTs = (autoEnd.millisecondsSinceEpoch / 1000).round();
     } else if (needEndTime) {
