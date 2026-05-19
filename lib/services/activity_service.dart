@@ -234,7 +234,7 @@ class ActivityService {
     }
   }
 
-  /// 创建昙花一现活动（stock和endTime可选，至少一个有值）
+  /// 创建昙花一现活动（stock和endTime必填，限时限量同时生效）
   Future<Response> createEphemeralDishActivity({
     required int dishId,
     required int startTime,

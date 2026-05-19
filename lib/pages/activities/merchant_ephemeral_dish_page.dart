@@ -626,8 +626,6 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
   final TextEditingController _limitCtrl = TextEditingController(text: '1');
   bool _isSubmitting = false;
 
-  String _limitMode = 'time_only';
-
   @override
   void dispose() {
     _stockCtrl.dispose();
@@ -690,16 +688,10 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
                   SizedBox(height: 10.h),
                   _buildDishSelector(),
                   SizedBox(height: 20.h),
-                  _buildSectionTitle('限制模式', Icons.tune),
+                  _buildSectionTitle('活动库存', Icons.inventory_2),
                   SizedBox(height: 10.h),
-                  _buildLimitModeSelector(),
+                  _buildStockInput(),
                   SizedBox(height: 20.h),
-                  if (_limitMode == 'stock_only') ...[
-                    _buildSectionTitle('活动库存', Icons.inventory_2),
-                    SizedBox(height: 10.h),
-                    _buildStockInput(),
-                    SizedBox(height: 20.h),
-                  ],
                   _buildSectionTitle('每人限购', Icons.person_outline),
                   SizedBox(height: 10.h),
                   _buildLimitInput(),
@@ -714,7 +706,7 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
                         _startDateTime = dt;
                         // 结束时间超出新范围时自动重置
                         if (_endDateTime != null) {
-                          final maxEnd = dt.add(const Duration(days: 21));
+                          final maxEnd = dt.add(const Duration(days: 60));
                           if (_endDateTime!.isAfter(maxEnd) ||
                               !_endDateTime!.isAfter(dt)) {
                             _endDateTime = null;
@@ -723,46 +715,24 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
                       });
                     },
                   ),
-                  // 只限数量时自动设置21天结束时间（只读展示）
-                  if (_limitMode == 'stock_only') ...[
-                    SizedBox(height: 20.h),
-                    _buildSectionTitle('上架结束时间', Icons.stop),
-                    SizedBox(height: 6.h),
-                    Text(
-                      '只限数量模式下，系统自动设定结束时间为开始时间 + 21 天',
-                      style:
-                          TextStyle(fontSize: 11.sp, color: Colors.grey[500]),
-                    ),
-                    SizedBox(height: 6.h),
-                    _buildReadonlyDateTimeDisplay(
-                      value: _startDateTime != null
-                          ? _startDateTime!.add(const Duration(days: 21))
-                          : null,
-                      hint: '请先选择开始时间',
-                    ),
-                  ],
-                  if (_limitMode == 'time_only') ...[
-                    SizedBox(height: 20.h),
-                    _buildSectionTitle('上架结束时间', Icons.stop),
-                    SizedBox(height: 6.h),
-                    Text(
-                      _startDateTime != null
-                          ? '可选范围：开始时间 ~ 开始时间+21天（最长21天）'
-                          : '请先选择开始时间',
-                      style:
-                          TextStyle(fontSize: 11.sp, color: Colors.grey[500]),
-                    ),
-                    SizedBox(height: 6.h),
-                    _buildDateTimePicker(
-                      value: _endDateTime,
-                      hint: '选择活动结束时间（最多21天）',
-                      firstDate:
-                          _startDateTime?.add(const Duration(minutes: 1)),
-                      lastDate: _startDateTime?.add(const Duration(days: 21)),
-                      enabled: _startDateTime != null,
-                      onPick: (dt) => setState(() => _endDateTime = dt),
-                    ),
-                  ],
+                  SizedBox(height: 20.h),
+                  _buildSectionTitle('上架结束时间', Icons.stop),
+                  SizedBox(height: 6.h),
+                  Text(
+                    _startDateTime != null
+                        ? '可选范围：开始时间 ~ 开始时间+60天（最长60天）'
+                        : '请先选择开始时间',
+                    style: TextStyle(fontSize: 11.sp, color: Colors.grey[500]),
+                  ),
+                  SizedBox(height: 6.h),
+                  _buildDateTimePicker(
+                    value: _endDateTime,
+                    hint: '选择活动结束时间（最多60天）',
+                    firstDate: _startDateTime?.add(const Duration(minutes: 1)),
+                    lastDate: _startDateTime?.add(const Duration(days: 60)),
+                    enabled: _startDateTime != null,
+                    onPick: (dt) => setState(() => _endDateTime = dt),
+                  ),
                   SizedBox(height: 32.h),
                   _buildSubmitButton(),
                   SizedBox(height: 20.h),
@@ -797,75 +767,6 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildLimitModeSelector() {
-    const Color purple = Color(0xFF9B59B6);
-    final modes = [
-      {
-        'key': 'time_only',
-        'label': '只限时间',
-        'icon': Icons.schedule,
-        'desc': '到时间自动结束'
-      },
-      {
-        'key': 'stock_only',
-        'label': '只限数量',
-        'icon': Icons.inventory_2,
-        'desc': '售罄自动结束'
-      },
-    ];
-    return Row(
-      children: modes.map((m) {
-        final key = m['key'] as String;
-        final isSelected = _limitMode == key;
-        return Expanded(
-          child: GestureDetector(
-            onTap: () {
-              setState(() {
-                _limitMode = key;
-                if (key == 'time_only') _stockCtrl.clear();
-                if (key == 'stock_only') _endDateTime = null;
-              });
-            },
-            child: Container(
-              margin: EdgeInsets.symmetric(horizontal: 4.w),
-              padding: EdgeInsets.symmetric(vertical: 10.h),
-              decoration: BoxDecoration(
-                color: isSelected ? purple.withOpacity(0.1) : Colors.grey[50],
-                borderRadius: BorderRadius.circular(8.r),
-                border: Border.all(
-                  color: isSelected ? purple : Colors.grey[300]!,
-                  width: isSelected ? 2 : 1,
-                ),
-              ),
-              child: Column(
-                children: [
-                  Icon(m['icon'] as IconData,
-                      size: 20.w,
-                      color: isSelected ? purple : Colors.grey[500]),
-                  SizedBox(height: 4.h),
-                  Text(
-                    m['label'] as String,
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      fontWeight:
-                          isSelected ? FontWeight.bold : FontWeight.normal,
-                      color: isSelected ? purple : Colors.grey[700],
-                    ),
-                  ),
-                  SizedBox(height: 2.h),
-                  Text(
-                    m['desc'] as String,
-                    style: TextStyle(fontSize: 9.sp, color: Colors.grey[500]),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }).toList(),
     );
   }
 
@@ -1136,19 +1037,15 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
       return;
     }
 
-    int? stock;
-    final bool needStock = _limitMode == 'stock_only';
-    if (needStock) {
-      final stockStr = _stockCtrl.text.trim();
-      if (stockStr.isEmpty) {
-        Fluttertoast.showToast(msg: '请输入活动库存');
-        return;
-      }
-      stock = int.tryParse(stockStr);
-      if (stock == null || stock <= 0) {
-        Fluttertoast.showToast(msg: '库存必须是大于0的整数');
-        return;
-      }
+    final stockStr = _stockCtrl.text.trim();
+    if (stockStr.isEmpty) {
+      Fluttertoast.showToast(msg: '请输入活动库存');
+      return;
+    }
+    final stock = int.tryParse(stockStr);
+    if (stock == null || stock <= 0) {
+      Fluttertoast.showToast(msg: '库存必须是大于0的整数');
+      return;
     }
 
     final limitStr = _limitCtrl.text.trim();
@@ -1157,7 +1054,7 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
       Fluttertoast.showToast(msg: '每人限购必须大于0');
       return;
     }
-    if (stock != null && perCustomerLimit > stock) {
+    if (perCustomerLimit > stock) {
       Fluttertoast.showToast(msg: '每人限购不能超过活动库存');
       return;
     }
@@ -1167,26 +1064,23 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
       return;
     }
 
-    int? endTs;
-    final bool needEndTime = _limitMode == 'time_only';
-    if (_limitMode == 'stock_only') {
-      final autoEnd = _startDateTime!.add(const Duration(days: 21));
-      endTs = (autoEnd.millisecondsSinceEpoch / 1000).round();
-    } else if (needEndTime) {
-      if (_endDateTime == null) {
-        Fluttertoast.showToast(msg: '请选择结束时间');
-        return;
-      }
-      if (!_endDateTime!.isAfter(_startDateTime!)) {
-        Fluttertoast.showToast(msg: '结束时间必须晚于开始时间');
-        return;
-      }
-      if (_endDateTime!.isBefore(DateTime.now())) {
-        Fluttertoast.showToast(msg: '结束时间不能是过去的时间');
-        return;
-      }
-      endTs = (_endDateTime!.millisecondsSinceEpoch / 1000).round();
+    if (_endDateTime == null) {
+      Fluttertoast.showToast(msg: '请选择结束时间');
+      return;
     }
+    if (!_endDateTime!.isAfter(_startDateTime!)) {
+      Fluttertoast.showToast(msg: '结束时间必须晚于开始时间');
+      return;
+    }
+    if (_endDateTime!.isBefore(DateTime.now())) {
+      Fluttertoast.showToast(msg: '结束时间不能是过去的时间');
+      return;
+    }
+    if (_endDateTime!.isAfter(_startDateTime!.add(const Duration(days: 60)))) {
+      Fluttertoast.showToast(msg: '结束时间不能超过开始时间后60天');
+      return;
+    }
+    final endTs = (_endDateTime!.millisecondsSinceEpoch / 1000).round();
 
     setState(() => _isSubmitting = true);
     try {
