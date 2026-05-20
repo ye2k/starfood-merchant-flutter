@@ -377,19 +377,7 @@ class _MerchantEphemeralDishPageState extends State<MerchantEphemeralDishPage> {
     final startTime = activity['start_time'] as int? ?? 0;
     final endTime = activity['end_time'] as int? ?? 0;
 
-    // 限制模式标签
-    String limitLabel;
-    IconData limitIcon;
-    if (limitType == 'time_only') {
-      limitLabel = '只限时间';
-      limitIcon = Icons.schedule;
-    } else if (limitType == 'stock_only') {
-      limitLabel = '只限数量';
-      limitIcon = Icons.inventory_2;
-    } else {
-      limitLabel = '时间+数量';
-      limitIcon = Icons.all_inclusive;
-    }
+    final showLimitTag = limitType == 'both';
 
     return GestureDetector(
       onTap: () => Navigator.push(
@@ -427,27 +415,29 @@ class _MerchantEphemeralDishPageState extends State<MerchantEphemeralDishPage> {
                     ),
                   ),
                 ),
-                // 限制模式标签
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
-                  margin: EdgeInsets.only(right: 6.w),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(10.r),
+                if (showLimitTag)
+                  Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
+                    margin: EdgeInsets.only(right: 6.w),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(10.r),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.all_inclusive,
+                            size: 10.w, color: Colors.blue),
+                        SizedBox(width: 2.w),
+                        Text('时间+数量',
+                            style: TextStyle(
+                                fontSize: 9.sp,
+                                color: Colors.blue,
+                                fontWeight: FontWeight.w500)),
+                      ],
+                    ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(limitIcon, size: 10.w, color: Colors.blue),
-                      SizedBox(width: 2.w),
-                      Text(limitLabel,
-                          style: TextStyle(
-                              fontSize: 9.sp,
-                              color: Colors.blue,
-                              fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-                ),
                 Container(
                   padding:
                       EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
@@ -761,7 +751,7 @@ class _CreateActivitySheetState extends State<_CreateActivitySheet> {
           SizedBox(width: 8.w),
           Expanded(
             child: Text(
-              '活动开始后将无法修改任何参数。每道菜品一生只能参与一次，请谨慎设置。',
+              '每道菜仅能参与一次活动，请谨慎配置。',
               style: TextStyle(fontSize: 13.sp, color: Colors.amber[800]),
             ),
           ),

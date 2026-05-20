@@ -813,32 +813,6 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         'permission': 'access_member_management', // 需要成员管理权限
       },
       {
-        'icon': Icons.card_membership,
-        'label': '会员优惠',
-        'onTap': () async {
-          // 从SharedPreferences获取餐厅信息
-          try {
-            final prefs = await SharedPreferences.getInstance();
-            final restaurantInfoStr = prefs.getString('selected_restaurant');
-
-            if (restaurantInfoStr != null) {
-              final restaurantInfo = jsonDecode(restaurantInfoStr);
-              final restaurantId = restaurantInfo['id'];
-              print('📍 [会员优惠] 使用餐厅ID: $restaurantId');
-
-              // 进入会员优惠展示页面（先查看，再编辑）
-              Get.to(() => MemberBenefitPage(restaurantId: restaurantId));
-            } else {
-              Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
-            }
-          } catch (e) {
-            print('❌ [会员优惠] 获取餐厅信息失败: $e');
-            Fluttertoast.showToast(msg: '获取餐厅信息失败');
-          }
-        },
-        'permission': 'edit_member_benefit', // 需要会员优惠编辑权限
-      },
-      {
         'icon': Icons.verified_user,
         'label': '到店验证',
         'onTap': () async {
