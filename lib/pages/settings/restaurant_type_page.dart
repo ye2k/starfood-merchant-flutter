@@ -13,7 +13,7 @@ class RestaurantTypePage extends StatelessWidget {
   static const Map<String, String> typeNameMap = {
     'michelin': '米其林餐厅',
     'banquet': '酒宴',
-    'localfood': '当地传承美食',
+    'localfood': '当地老字号美食',
     'outdoor': '户外餐厅',
     'nightsnack': '深夜美食',
     'normal': '餐厅',

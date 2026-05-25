@@ -80,7 +80,7 @@ class _ApplicationRejectedPageState extends State<ApplicationRejectedPage> {
     'contact_invalid': '联系方式无效',
     'shop_phone_invalid': '店铺电话无效',
 
-    // 当地传承美食专属问题
+    // 当地老字号美食专属问题
     'operating_years_invalid': '经营年限信息无效',
     'name_change_desc_insufficient': '更换店名简述不充分',
     'relocation_desc_insufficient': '搬迁位置简述不充分',

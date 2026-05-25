@@ -60,7 +60,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   // 米其林餐厅专属字段
   String? _selectedMichelinLevel; // 米其林星级
 
-  // 当地传承美食专属字段
+  // 当地老字号美食专属字段
   final TextEditingController _operatingYearsController =
       TextEditingController(); // 经营年限
   bool _hasChangedName = false; // 是否更换店名
@@ -410,7 +410,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
       // 米其林星级
       _selectedMichelinLevel = data['michelin_star_level'];
 
-      // 当地传承美食字段
+      // 当地老字号美食字段
       _operatingYearsController.text =
           data['local_food_years']?.toString() ?? '';
       _hasChangedName = data['has_changed_name'] ?? false;
@@ -575,7 +575,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
       'michelinrestaurants': '米其林',
       'fastfoodrestaurant': '简餐',
       'banquetrestaurant': '宴席酒楼',
-      'localfoodrestaurant': '当地传承美食',
+      'localfoodrestaurant': '当地老字号美食',
       'outdoorsrestaurant': '户外特色餐饮',
       'nightsnackrestaurant': '夜宵美食',
     };
@@ -585,7 +585,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   /// 反向映射餐厅类型到附加分类标签（model名称 → 中文标签）
   String? _reverseMapTypeToCategory(String modelName) {
     const map = {
-      'localfoodrestaurant': '传承美食',
+      'localfoodrestaurant': '老字号美食',
       'outdoorsrestaurant': '户外',
       'nightsnackrestaurant': '深夜美食',
       'banquetrestaurant': '酒宴',
@@ -946,7 +946,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         _buildMultiSelectField(
           label: '餐厅附加分类（可多选）',
           selectedItems: _selectedAdditionalCategories,
-          items: ['传承美食', '户外', '深夜美食', '酒宴'],
+          items: ['老字号美食', '户外', '深夜美食', '酒宴'],
           fieldName: 'additional_categories', // 🆕 添加字段名
           onChanged: (value) {
             setState(() {
@@ -954,8 +954,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
                 _selectedAdditionalCategories.remove(value);
               } else {
                 _selectedAdditionalCategories.add(value);
-                // 如果添加了"传承美食"，滚动到历史痕迹照片位置
-                if (value == '传承美食') {
+                // 如果添加了"老字号美食"，滚动到历史痕迹照片位置
+                if (value == '老字号美食') {
                   _scrollToKey(_historicalTracesKey);
                 }
               }
@@ -1047,7 +1047,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           ),
         ],
 
-        if (_selectedAdditionalCategories.contains('传承美食')) ...[
+        if (_selectedAdditionalCategories.contains('老字号美食')) ...[
           SizedBox(height: 8.h),
 
           // 经营年限
@@ -1143,7 +1143,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
             key: _historicalTracesKey,
             child: _buildScrollableImagesUpload(
               title: '历史痕迹照片',
-              description: '上传能体现餐厅历史传承的照片，如老照片、奖状、报道等（至少1张，最多9张）',
+              description: '上传能体现餐厅历史老字号的照片，如老照片、奖状、报道等（至少1张，最多9张）',
               images: _historicalTraceImages,
               maxCount: 9,
               uploadedUrlsPrefix: 'historical_', // 🆕 传递已上传图片的URL前缀
@@ -4604,8 +4604,8 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           }
         }
 
-        // 当地传承美食额外验证
-        if (_selectedCategory == '当地传承美食') {
+        // 当地老字号美食额外验证
+        if (_selectedCategory == '当地老字号美食') {
           if (_operatingYearsController.text.trim().isEmpty) {
             Fluttertoast.showToast(msg: '请输入经营年限');
             return false;
@@ -4981,7 +4981,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   // 映射附加分类（中文）到附加餐厅类型（model名称）
   List<String> _mapAdditionalCategoriesToTypes(List<String> categories) {
     const categoryToTypeMap = {
-      '传承美食': 'localfoodrestaurant',
+      '老字号美食': 'localfoodrestaurant',
       '户外': 'outdoorsrestaurant',
       '深夜美食': 'nightsnackrestaurant',
       '酒宴': 'banquetrestaurant',

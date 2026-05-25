@@ -199,10 +199,10 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
               print('     ⭐ 米其林: ${restaurant['michelin_level']}');
             }
 
-            // 如果有传承年份，显示出来
+            // 如果有老字号年份，显示出来
             if (restaurant['heritage_years'] != null &&
                 restaurant['heritage_years'] > 0) {
-              print('     🏛️  传承: ${restaurant['heritage_years']}年');
+              print('     🏛️  老字号: ${restaurant['heritage_years']}年');
             }
 
             print('');
