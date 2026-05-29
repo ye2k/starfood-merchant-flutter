@@ -14,6 +14,7 @@ import '../pages/order/order_list_page.dart';
 import '../pages/shop/shop_info_page.dart';
 import '../pages/shop/business_status_page.dart';
 import '../pages/shop/business_hours_page.dart';
+import '../pages/shop/store_tags_page.dart';
 import '../pages/data/data_page.dart';
 import '../pages/settings/settings_page.dart';
 import '../pages/dish/dish_list_page.dart';
@@ -70,6 +71,7 @@ class AppRoutes {
   static const String blacklistManagement = '/blacklist-management';
   static const String complaintNotifications = '/complaint-notifications';
   static const String pendingOrders = '/pending-orders';
+  static const String storeTags = '/store-tags';
 
   // 路由页面
   static final routes = [
@@ -215,6 +217,10 @@ class AppRoutes {
     GetPage(
       name: pendingOrders,
       page: () => const PendingOrdersPage(),
+    ),
+    GetPage(
+      name: storeTags,
+      page: () => const StoreTagsPage(),
     ),
   ];
 }

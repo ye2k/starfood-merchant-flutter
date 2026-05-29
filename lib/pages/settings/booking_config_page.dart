@@ -25,7 +25,6 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
   Map<String, dynamic>? _configData;
 
   // 控制器
-  final _maxAdvanceDaysController = TextEditingController();
   final _depositRateController = TextEditingController();
 
   // 时段组列表
@@ -48,7 +47,6 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
 
   @override
   void dispose() {
-    _maxAdvanceDaysController.dispose();
     _depositRateController.dispose();
     super.dispose();
   }
@@ -76,14 +74,12 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
           // 基础配置
           _configData = {
             'is_active': config['is_active'] ?? true,
-            'max_advance_days': config['max_advance_days'] ?? 7,
+            'max_advance_days': config['max_advance_days'] ?? 365,
             'deposit_rate': (config['deposit_rate'] ?? 0.10).toDouble(),
             'party_sizes': List<String>.from(
                 config['party_sizes'] ?? ['2位', '3位', '4位', '5位', '6位']),
           };
 
-          _maxAdvanceDaysController.text =
-              _configData!['max_advance_days'].toString();
           _depositRateController.text =
               ((_configData!['deposit_rate'] as double) * 100)
                   .toStringAsFixed(0);
@@ -118,11 +114,10 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
         _serviceOptions = [ServiceOption(name: '无需赠礼', description: '普通预约')];
         _configData = {
           'is_active': true,
-          'max_advance_days': 7,
+          'max_advance_days': 365,
           'deposit_rate': 0.10,
           'party_sizes': ['2位', '3位', '4位', '5位', '6位', '8位', '10位'],
         };
-        _maxAdvanceDaysController.text = '7';
         _depositRateController.text = '10';
         _isLoading = false;
       });
@@ -299,12 +294,6 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
                   _buildPartySizeCard(),
                   SizedBox(height: 12.h),
 
-                  // 座位配置
-                  _buildSeatsCard(),
-                  SizedBox(height: 12.h),
-
-                  // 服务配置
-                  _buildServicesCard(),
                   SizedBox(height: 20.h),
                 ],
               ),
@@ -347,23 +336,13 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
                 ),
                 Divider(height: 24.h, thickness: 1),
 
-                // 最多提前预订天数
-                _buildTextFieldItem(
-                  label: '最多提前预订天数',
-                  controller: _maxAdvanceDaysController,
-                  suffix: '天',
-                  keyboardType: TextInputType.number,
-                  hint: '例如：7',
-                ),
-                SizedBox(height: 16.h),
-
                 // 定金比例
                 _buildTextFieldItem(
                   label: '定金比例',
                   controller: _depositRateController,
                   suffix: '%',
                   keyboardType: TextInputType.number,
-                  hint: '例如：10',
+                  hint: '0-50',
                 ),
               ],
             ),
@@ -1850,28 +1829,16 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
     if (_isSaving) return;
 
     // 验证数据
-    final maxDays = int.tryParse(_maxAdvanceDaysController.text);
     final depositRate = int.tryParse(_depositRateController.text);
 
-    if (maxDays == null || maxDays < 1) {
-      Fluttertoast.showToast(msg: '请输入有效的提前预订天数');
-      return;
-    }
-
-    if (depositRate == null || depositRate < 0 || depositRate > 100) {
-      Fluttertoast.showToast(msg: '定金比例必须在0-100之间');
+    if (depositRate == null || depositRate < 0 || depositRate > 50) {
+      Fluttertoast.showToast(msg: '定金比例必须在0-50之间');
       return;
     }
 
     // 验证时段组
     if (_timeSlotGroups.isEmpty) {
       Fluttertoast.showToast(msg: '请至少添加一个可预订时段');
-      return;
-    }
-
-    // 验证座位区域
-    if (_seatAreas.isEmpty) {
-      Fluttertoast.showToast(msg: '请至少添加一个座位区域');
       return;
     }
 
@@ -1888,12 +1855,10 @@ class _BookingConfigPageState extends State<BookingConfigPage> {
       // 构建请求数据
       final requestData = {
         'is_active': _configData!['is_active'] ?? true,
-        'max_advance_days': maxDays,
+        'max_advance_days': 365,
         'deposit_rate': depositRate / 100,
         'party_sizes': partySizes,
         'available_times': _buildAvailableTimesData(),
-        'seats': _buildSeatsData(),
-        'services': _buildServicesData(),
       };
 
       // 调用API保存配置

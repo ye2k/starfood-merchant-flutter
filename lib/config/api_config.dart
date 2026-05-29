@@ -1,12 +1,12 @@
 class ApiConfig {
   // 基础URL - 根据环境切换
   // static const String baseUrl = 'http://127.0.0.1:8000';
-  static const baseUrl = 'http://192.168.1.12:8002/api/v1';
-  // static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+  static const baseUrl = 'http://192.168.1.103:8002/api/v1';
+  // static const baseUrl = 'http://192.168.1.103:8002/api/v1';
 
   // WebSocket URL - 商家端订单通知
-  // static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
-  static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
+  // static const String websocketUrl = 'ws://192.168.1.103:8002/ws';
+  static const String websocketUrl = 'ws://192.168.1.103:8002/ws';
   // 认证相关API - 复用用户端接口
   static const String merchantLogin = '/user/login/'; // 密码登录
   static const String merchantPhoneLogin = '/user/login/'; // 手机验证码登录（复用登录接口）
@@ -45,6 +45,7 @@ class ApiConfig {
   static const String violationRules = '/merchant/violation-rule/'; // 违约规则设置
   static const String violationRulesPreview =
       '/merchant/violation-rule/preview/'; // 违约规则预览
+  static const String storeTags = '/merchant/store-tags/'; // 店铺搜索标签
 
   // 投诉管理相关
   static const String merchantComplaints =
@@ -78,6 +79,12 @@ class ApiConfig {
       '/merchant/reservations/add-dishes/'; // 添加菜品
   static const String resendBillNotification =
       '/merchant/reservations/resend-bill/'; // 重新发送账单通知
+  static const String merchantCreateScanOrder =
+      '/merchant/scan-orders/create/'; // 商家创建扫码支付订单
+  static String merchantScanOrderStatus(String orderId) =>
+      '/merchant/scan-orders/$orderId/status/'; // 商家扫码支付订单状态
+  static String merchantMarkScanOrderPaid(String orderId) =>
+      '/merchant/scan-orders/$orderId/mark-paid/'; // 测试标记扫码订单已支付
   static const String verifyArrivalCode =
       '/merchant/reservations/verify-arrival/'; // 验证到店码
   static const String confirmArrival =

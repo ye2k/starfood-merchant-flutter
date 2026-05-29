@@ -77,6 +77,7 @@ class _OrderListPageState extends State<OrderListPage>
     '已完成',
     '已取消',
     '退款',
+    '商家创建',
   ];
 
   // 加载状态
@@ -100,6 +101,7 @@ class _OrderListPageState extends State<OrderListPage>
     'completed': 0,
     'cancelled': 0,
     'refund': 0,
+    'merchant_created': 0,
   };
 
   // 时间筛选相关状态
@@ -417,6 +419,10 @@ class _OrderListPageState extends State<OrderListPage>
       // 退款：有pending退款申请的订单
       return _allOrders
           .where((order) => order['has_pending_refund'] == true)
+          .toList();
+    } else if (tabIndex == 9) {
+      return _allOrders
+          .where((order) => order['is_merchant_created'] == true)
           .toList();
     } else {
       return _allOrders;
@@ -5804,6 +5810,8 @@ class _OrderListPageState extends State<OrderListPage>
         return _statistics['paid'] ?? 0; // 已支付（需完成）
       case 8:
         return _statistics['refund'] ?? 0; // 退款
+      case 9:
+        return _statistics['merchant_created'] ?? 0; // 商家创建
       default:
         return 0;
     }
@@ -6314,6 +6322,10 @@ class _OrderListPageState extends State<OrderListPage>
     final statusInfo = _isPaidFull
         ? {'text': '已支付', 'color': const Color(0xFF4CAF50)}
         : _getStatusInfo(orderStatus);
+    if (order['is_merchant_created'] == true && orderStatus == 'paid') {
+      statusInfo['text'] = '用户已支付';
+      statusInfo['color'] = const Color(0xFF4CAF50);
+    }
 
     return GestureDetector(
       onTap: () => _viewOrderDetail(order),
@@ -6700,8 +6712,19 @@ class _OrderListPageState extends State<OrderListPage>
                 spacing: 8.w,
                 runSpacing: 8.h,
                 children: [
+                  if (order['is_merchant_created'] == true &&
+                      order['status'] == 'paid' &&
+                      PermissionHelper.canConfirmOrder()) ...[
+                    StatefulBuilder(
+                      builder: (context, setState) {
+                        return _buildActionButton(order);
+                      },
+                    ),
+                  ],
+
                   // 已确认状态显示加菜和到店按钮（需要订单管理权限）
-                  if (order['status'] == 'confirmed' &&
+                  if (order['is_merchant_created'] != true &&
+                      order['status'] == 'confirmed' &&
                       PermissionHelper.canConfirmOrder()) ...[
                     OutlinedButton.icon(
                       onPressed: () =>
@@ -6748,7 +6771,8 @@ class _OrderListPageState extends State<OrderListPage>
                   ],
 
                   // 已支付状态显示加菜和完成按钮（需要订单管理权限）
-                  if (order['status'] == 'paid' &&
+                  if (order['is_merchant_created'] != true &&
+                      order['status'] == 'paid' &&
                       PermissionHelper.canConfirmOrder()) ...[
                     OutlinedButton.icon(
                       onPressed: () =>
@@ -6812,7 +6836,8 @@ class _OrderListPageState extends State<OrderListPage>
                   ],
 
                   // 待支付状态（verifying）：显示加菜和发送账单按钮
-                  if (order['status'] == 'verifying' &&
+                  if (order['is_merchant_created'] != true &&
+                      order['status'] == 'verifying' &&
                       PermissionHelper.canConfirmOrder()) ...[
                     OutlinedButton.icon(
                       onPressed: () =>

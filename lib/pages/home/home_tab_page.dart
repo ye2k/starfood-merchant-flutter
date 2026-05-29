@@ -9,6 +9,7 @@ import '../../config/api_config.dart';
 import '../settings/booking_config_display_page.dart';
 import '../shop/business_status_page.dart';
 import '../member/member_benefit_display_page.dart';
+import '../order/merchant_create_order_page.dart';
 import '../../widgets/skeleton_loader.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
@@ -769,6 +770,12 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         'permission': 'edit_dish_price', // 需要菜品编辑权限
       },
       {
+        'icon': Icons.qr_code_2,
+        'label': '商家创建订单',
+        'onTap': () => Get.to(() => const MerchantCreateOrderPage()),
+        'permission': 'edit_dish_price',
+      },
+      {
         'icon': Icons.event_available,
         'label': '设置预约',
         'onTap': () async {
@@ -901,6 +908,14 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         'permission': 'edit_violation_rules', // 需要违约规则编辑权限
       },
       {
+        'icon': Icons.local_offer,
+        'label': '添加标签',
+        'onTap': () {
+          Get.toNamed(AppRoutes.storeTags);
+        },
+        'permission': 'manage_store_tags',
+      },
+      {
         'icon': Icons.block,
         'label': '黑名单管理',
         'onTap': () {
@@ -933,6 +948,9 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
               case 'edit_violation_rules':
                 return PermissionHelper.hasPermission(
                     'edit_violation_rules'); // 预订限制权限
+              case 'manage_store_tags':
+                return PermissionHelper.hasPermission(
+                    'manage_store_tags'); // 店铺标签管理权限
               case 'manage_blacklist':
                 return PermissionHelper.hasPermission(
                     'manage_blacklist'); // 黑名单管理权限

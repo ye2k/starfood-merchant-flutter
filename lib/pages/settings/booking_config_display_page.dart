@@ -49,18 +49,12 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
         setState(() {
           _configData = {
             'is_active': config['is_active'] ?? false,
-            'max_advance_days': config['max_advance_days'] ?? 7,
+            'max_advance_days': config['max_advance_days'] ?? 365,
             'deposit_rate': (config['deposit_rate'] ?? 0.10).toDouble(),
           };
 
           // 解析时段组
           _timeSlotGroups = _parseTimeSlotGroups(config['available_times']);
-
-          // 解析座位区域
-          _seatAreas = _parseSeatAreas(config['seats']);
-
-          // 解析服务选项
-          _serviceOptions = _parseServiceOptions(config['services']);
 
           // 解析人数选项
           _partySizes = List<String>.from(
@@ -315,18 +309,6 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
           _buildPartySizeCard(),
           SizedBox(height: 12.h),
 
-          // 座位配置卡片
-          if (_seatAreas.isNotEmpty) ...[
-            _buildSeatsCard(),
-            SizedBox(height: 12.h),
-          ],
-
-          // 服务配置卡片
-          if (_serviceOptions.isNotEmpty) ...[
-            _buildServicesCard(),
-            SizedBox(height: 12.h),
-          ],
-
           SizedBox(height: 60.h), // 底部按钮空间
         ],
       ),
@@ -421,12 +403,6 @@ class _BookingConfigDisplayPageState extends State<BookingConfigDisplayPage> {
       title: '基础配置',
       icon: Icons.settings,
       children: [
-        _buildDisplayItem(
-          icon: Icons.calendar_today,
-          label: '最多提前预订',
-          value: '${_configData!['max_advance_days']} 天',
-        ),
-        Divider(height: 20.h, color: Colors.grey[200]),
         _buildDisplayItem(
           icon: Icons.payments,
           label: '定金比例',
