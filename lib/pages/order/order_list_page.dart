@@ -119,6 +119,7 @@ class _OrderListPageState extends State<OrderListPage>
 
   // 已展开菜品列表的订单ID集合
   final Set<int> _expandedDishOrders = {};
+  final Set<String> _expandedCombos = {};
 
   // 全局待处理订单数量（不受时间筛选影响）
   int _globalPendingCount = 0;
@@ -2396,20 +2397,55 @@ class _OrderListPageState extends State<OrderListPage>
     );
   }
 
+  List<Map<String, dynamic>> _groupDishes(List<dynamic> dishesInfo) {
+    List<Map<String, dynamic>> grouped = [];
+    Map<String, dynamic>? currentCombo;
+
+    for (var raw in dishesInfo) {
+      if (raw == null) continue;
+      final dish = Map<String, dynamic>.from(raw as Map);
+      final String remarks = (dish['remarks'] ?? '').toString();
+
+      if (remarks.contains('套餐内菜品') || remarks.contains('套餐内默认菜品')) {
+        if (currentCombo != null) {
+          if (currentCombo['sub_dishes'] == null) {
+            currentCombo['sub_dishes'] = [];
+          }
+          (currentCombo['sub_dishes'] as List).add(dish);
+        } else {
+          grouped.add(dish);
+        }
+      } else {
+        dish['sub_dishes'] = [];
+        grouped.add(dish);
+        final String dishRemarks = (dish['remarks'] ?? '').toString();
+        final bool isMealSet =
+            dishRemarks.contains('套餐:') || dish['is_meal_set'] == true;
+        if (isMealSet) {
+          currentCombo = dish;
+        } else {
+          currentCombo = null;
+        }
+      }
+    }
+    return grouped;
+  }
+
   /// 构建紧凑菜品列表（文本形式 + 展开/折叠）
   Widget _buildCompactDishList(Map<String, dynamic> order) {
-    final dishes = order['dishes'] as List;
+    final rawDishes = order['dishes'] as List? ?? [];
+    final groupedDishes = _groupDishes(rawDishes);
     final orderId = order['id'] as int;
     final isExpanded = _expandedDishOrders.contains(orderId);
-    final totalCount = dishes.length;
+    final totalCount = groupedDishes.length;
     const int previewCount = 3;
     final showExpand = totalCount > previewCount;
     final displayDishes =
-        isExpanded ? dishes : dishes.take(previewCount).toList();
+        isExpanded ? groupedDishes : groupedDishes.take(previewCount).toList();
 
     // 计算菜品总数量
     int totalQuantity = 0;
-    for (var dish in dishes) {
+    for (var dish in rawDishes) {
       totalQuantity += (dish['quantity'] as int? ?? 1);
     }
 
@@ -2439,8 +2475,16 @@ class _OrderListPageState extends State<OrderListPage>
           ),
           SizedBox(height: 6.h),
           // 菜品行列表
-          ...displayDishes.map((dish) {
-            final name = dish['dish_name'] ?? '未知菜品';
+          ...displayDishes.asMap().entries.map((entry) {
+            final index = entry.key;
+            final dish = entry.value;
+            final subDishes = dish['sub_dishes'] as List<dynamic>? ?? [];
+            final bool isMealSet = subDishes.isNotEmpty;
+            final String uniqueKey = "${orderId}_$index";
+            final bool isComboExpanded = _expandedCombos.contains(uniqueKey);
+
+            final name =
+                "${dish['dish_name'] ?? '未知菜品'}${isMealSet ? '（已替换）' : ''}";
             final qty = dish['quantity'] ?? 1;
             final price = (dish['unit_price'] ?? 0).toDouble();
             final specs = (dish['specifications'] ?? '').toString();
@@ -2451,76 +2495,206 @@ class _OrderListPageState extends State<OrderListPage>
             ].join(' · ');
 
             return Padding(
-              padding: EdgeInsets.only(bottom: 4.h),
-              child: Row(
+              padding: EdgeInsets.only(bottom: 6.h),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 小圆点装饰
-                  Padding(
-                    padding: EdgeInsets.only(top: 5.h, right: 6.w),
-                    child: Container(
-                      width: 5.w,
-                      height: 5.w,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFFF6B35),
-                        shape: BoxShape.circle,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 小圆点装饰
+                      Padding(
+                        padding: EdgeInsets.only(top: 5.h, right: 6.w),
+                        child: Container(
+                          width: 5.w,
+                          height: 5.w,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFFF6B35),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  // 菜品名（左对齐，自动截断）
-                  Expanded(
-                    flex: 5,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          name,
+                      // 菜品名（左对齐，自动截断）
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              style: TextStyle(
+                                fontSize: 13.sp,
+                                color: Colors.black87,
+                                fontWeight: isMealSet
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (subInfo.isNotEmpty)
+                              Text(
+                                subInfo,
+                                style: TextStyle(
+                                  fontSize: 11.sp,
+                                  color: Colors.grey[500],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                      ),
+                      // 数量（居中）
+                      SizedBox(
+                        width: 40.w,
+                        child: Text(
+                          '×$qty',
                           style: TextStyle(
                             fontSize: 13.sp,
-                            color: Colors.black87,
+                            color: Colors.grey[700],
+                            fontWeight: FontWeight.w500,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
                         ),
-                        if (subInfo.isNotEmpty)
+                      ),
+                      // 单价（右对齐）
+                      SizedBox(
+                        width: 60.w,
+                        child: Text(
+                          '¥${price.toStringAsFixed(2)}',
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            color: const Color(0xFFFF6B35),
+                            fontWeight: FontWeight.w500,
+                          ),
+                          textAlign: TextAlign.right,
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  // 折叠展开套餐详情
+                  if (isMealSet) ...[
+                    SizedBox(height: 4.h),
+                    Padding(
+                      padding: EdgeInsets.only(left: 11.w),
+                      child: Row(
+                        children: [
                           Text(
-                            subInfo,
+                            '已替换（${subDishes.length}项）',
                             style: TextStyle(
                               fontSize: 11.sp,
-                              color: Colors.grey[500],
+                              color: Colors.grey[600],
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                      ],
-                    ),
-                  ),
-                  // 数量（居中）
-                  SizedBox(
-                    width: 40.w,
-                    child: Text(
-                      '×$qty',
-                      style: TextStyle(
-                        fontSize: 13.sp,
-                        color: Colors.grey[700],
-                        fontWeight: FontWeight.w500,
+                          const Spacer(),
+                          GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                if (isComboExpanded) {
+                                  _expandedCombos.remove(uniqueKey);
+                                } else {
+                                  _expandedCombos.add(uniqueKey);
+                                }
+                              });
+                            },
+                            child: Row(
+                              children: [
+                                Text(
+                                  isComboExpanded ? '收起详情' : '▼ 查看替换详情',
+                                  style: TextStyle(
+                                    fontSize: 11.sp,
+                                    color: const Color(0xFF2196F3),
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Icon(
+                                  isComboExpanded
+                                      ? Icons.keyboard_arrow_up
+                                      : Icons.keyboard_arrow_down,
+                                  size: 14.sp,
+                                  color: const Color(0xFF2196F3),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
-                      textAlign: TextAlign.center,
                     ),
-                  ),
-                  // 单价（右对齐）
-                  SizedBox(
-                    width: 60.w,
-                    child: Text(
-                      '¥${price.toStringAsFixed(2)}',
-                      style: TextStyle(
-                        fontSize: 12.sp,
-                        color: const Color(0xFFFF6B35),
-                        fontWeight: FontWeight.w500,
+                    if (isComboExpanded) ...[
+                      SizedBox(height: 6.h),
+                      Container(
+                        width: double.infinity,
+                        margin: EdgeInsets.only(left: 11.w),
+                        padding: EdgeInsets.all(8.w),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[100],
+                          borderRadius: BorderRadius.circular(6.r),
+                          border: Border.all(color: Colors.grey[200]!),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '原套餐',
+                              style: TextStyle(
+                                fontSize: 11.sp,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black54,
+                              ),
+                            ),
+                            SizedBox(height: 2.h),
+                            Text(
+                              dish['dish_name'] ?? '未知套餐',
+                              style: TextStyle(
+                                fontSize: 12.sp,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            SizedBox(height: 8.h),
+                            Text(
+                              '替换后',
+                              style: TextStyle(
+                                fontSize: 11.sp,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black54,
+                              ),
+                            ),
+                            SizedBox(height: 2.h),
+                            ...subDishes.map((sub) {
+                              return Padding(
+                                padding: EdgeInsets.symmetric(vertical: 2.h),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 4.w,
+                                      height: 4.w,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFFFF6B35),
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    SizedBox(width: 6.w),
+                                    Expanded(
+                                      child: Text(
+                                        "${sub['dish_name'] ?? '未知菜品'}${sub['specifications'] != null && sub['specifications'].toString().isNotEmpty ? ' (${sub['specifications']})' : ''} x${sub['quantity'] ?? 1}",
+                                        style: TextStyle(
+                                          fontSize: 12.sp,
+                                          color: Colors.grey[800],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ],
+                        ),
                       ),
-                      textAlign: TextAlign.right,
-                    ),
-                  ),
+                    ],
+                  ],
                 ],
               ),
             );
