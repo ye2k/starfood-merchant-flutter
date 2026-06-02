@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 
-import '../../config/api_config.dart';
-import '../../services/api_service.dart';
 import '../../services/dish_service.dart';
+import 'merchant_payment_qr_page.dart';
 
 class MerchantCreateOrderPage extends StatefulWidget {
   const MerchantCreateOrderPage({super.key});
@@ -16,13 +15,12 @@ class MerchantCreateOrderPage extends StatefulWidget {
 
 class _MerchantCreateOrderPageState extends State<MerchantCreateOrderPage> {
   final DishService _dishService = DishService();
-  final ApiService _apiService = ApiService();
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _tableOrUserController = TextEditingController();
   final TextEditingController _remarkController = TextEditingController();
 
   bool _isLoading = true;
-  bool _isCreating = false;
+  bool _isNavigating = false;
   String? _selectedCategoryId;
 
   List<Map<String, dynamic>> _categories = [];
@@ -141,40 +139,33 @@ class _MerchantCreateOrderPageState extends State<MerchantCreateOrderPage> {
     });
   }
 
-  Future<void> _createOrder() async {
+  Future<void> _goToPaymentQrPage() async {
     if (_selectedCount == 0) {
       Fluttertoast.showToast(msg: '请先选择菜品');
       return;
     }
-    if (_isCreating) return;
-    setState(() => _isCreating = true);
+    if (_isNavigating) return;
+    setState(() => _isNavigating = true);
+
     try {
-      final response = await _apiService.post(
-        ApiConfig.merchantCreateScanOrder,
-        data: {
-          'table_or_user': _tableOrUserController.text.trim(),
-          'remark': _remarkController.text.trim(),
-          'items': _selectedItems
-              .map((item) => {
-                    'dish_id': item['dish_id'],
-                    'quantity': item['quantity'],
-                  })
-              .toList(),
-        },
+      final result = await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => MerchantPaymentQrPage(
+            tableOrUser: _tableOrUserController.text.trim(),
+            remark: _remarkController.text.trim(),
+            items: _selectedItems,
+            totalAmount: _totalAmount,
+          ),
+        ),
       );
-      if (response.data['code'] == 200) {
-        Fluttertoast.showToast(msg: '订单已创建，用户已支付');
-        if (mounted) {
-          Navigator.pop(context, true);
-        }
-      } else {
-        Fluttertoast.showToast(msg: response.data['message'] ?? '创建订单失败');
+
+      if (result == true && mounted) {
+        Navigator.pop(context, true);
       }
-    } catch (e) {
-      Fluttertoast.showToast(msg: '创建订单失败：$e');
     } finally {
       if (mounted) {
-        setState(() => _isCreating = false);
+        setState(() => _isNavigating = false);
       }
     }
   }
@@ -531,13 +522,13 @@ class _MerchantCreateOrderPageState extends State<MerchantCreateOrderPage> {
               width: 164.w,
               height: 48.h,
               child: ElevatedButton(
-                onPressed: _isCreating ? null : _createOrder,
+                onPressed: _isNavigating ? null : _goToPaymentQrPage,
                 style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFFFFB21A),
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(24.r))),
-                child: _isCreating
+                child: _isNavigating
                     ? SizedBox(
                         width: 18.w,
                         height: 18.w,

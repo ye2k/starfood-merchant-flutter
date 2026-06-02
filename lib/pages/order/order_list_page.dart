@@ -2804,6 +2804,540 @@ class _OrderListPageState extends State<OrderListPage>
     }
   }
 
+  Widget _buildQuickDiscountButton(String text, VoidCallback onPressed) {
+    return SizedBox(
+      width: 72.w,
+      height: 36.h,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: EdgeInsets.zero,
+          side: const BorderSide(color: Color(0xFFFFECE6)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8.r),
+          ),
+          backgroundColor: const Color(0xFFFFFBF9),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 13.sp,
+            color: Colors.black87,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDashedLine() {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final boxWidth = constraints.constrainWidth();
+        const dashWidth = 4.0;
+        final dashHeight = 1.0;
+        final dashCount = (boxWidth / (2 * dashWidth)).floor();
+        return Flex(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          direction: Axis.horizontal,
+          children: List.generate(dashCount, (_) {
+            return SizedBox(
+              width: dashWidth,
+              height: dashHeight,
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: Colors.grey[200]),
+              ),
+            );
+          }),
+        );
+      },
+    );
+  }
+
+  /// 修改账单（调整订单金额）
+  Future<void> _adjustBillAmount(Map<String, dynamic> order) async {
+    final BuildContext outerContext = context;
+    final double totalAmount = (order['total_amount'] ?? 0.0).toDouble();
+    final double currentFinalAmount = (order['final_amount'] ?? 0.0).toDouble();
+    final double paidAmount = (order['paid_amount'] ?? 0.0).toDouble();
+    final String orderId = order['order_id'] ?? '';
+
+    final TextEditingController finalAmountController =
+        TextEditingController(text: currentFinalAmount.toStringAsFixed(2));
+    final TextEditingController discountController = TextEditingController();
+    final TextEditingController reasonController = TextEditingController();
+
+    String adjustmentType = 'manual'; // manual, discount, rounding
+    bool isSubmitting = false;
+
+    await showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            void updateFinalAmountByDiscount(String value) {
+              final rate = double.tryParse(value);
+              if (rate != null && rate > 0 && rate <= 10) {
+                final calculated = totalAmount * (rate / 10.0);
+                finalAmountController.text = calculated.toStringAsFixed(2);
+                adjustmentType = 'discount';
+              }
+            }
+
+            void applyQuickDiscount(double rate) {
+              setDialogState(() {
+                discountController.text = rate.toStringAsFixed(1);
+                updateFinalAmountByDiscount(rate.toStringAsFixed(1));
+              });
+            }
+
+            Widget buildSectionHeader(String text) {
+              return Row(
+                children: [
+                  Container(
+                    width: 3.w,
+                    height: 14.h,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFF6B35),
+                      borderRadius: BorderRadius.circular(1.5.r),
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+                  Text(
+                    text,
+                    style: TextStyle(
+                      fontSize: 13.sp,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ],
+              );
+            }
+
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16.r),
+              ),
+              titlePadding: EdgeInsets.fromLTRB(20.w, 20.h, 20.w, 10.h),
+              contentPadding: EdgeInsets.symmetric(horizontal: 20.w),
+              actionsPadding: EdgeInsets.fromLTRB(20.w, 16.h, 20.w, 20.h),
+              title: Row(
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(6.w),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFFECE6),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.edit_note,
+                      color: const Color(0xFFFF6B35),
+                      size: 22.sp,
+                    ),
+                  ),
+                  SizedBox(width: 8.w),
+                  Text(
+                    '修改账单金额',
+                    style: TextStyle(
+                      fontSize: 17.sp,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+                  const Spacer(),
+                  GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Container(
+                      padding: EdgeInsets.all(4.w),
+                      decoration: BoxDecoration(
+                        color: Colors.grey[100],
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.close,
+                        color: Colors.grey[600],
+                        size: 16.sp,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(height: 10.h),
+                    // Bill Info Summary Card
+                    Container(
+                      padding: EdgeInsets.all(12.w),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12.r),
+                        border: Border.all(
+                            color: const Color(0xFFFFECE6).withOpacity(0.5),
+                            width: 1.2),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Text('原价合计',
+                                      style: TextStyle(
+                                          fontSize: 13.sp,
+                                          color: Colors.grey[600],
+                                          fontWeight: FontWeight.w500)),
+                                  SizedBox(width: 4.w),
+                                  Icon(Icons.info_outline,
+                                      size: 14.sp, color: Colors.grey[400]),
+                                ],
+                              ),
+                              Text('¥${totalAmount.toStringAsFixed(2)}',
+                                  style: TextStyle(
+                                      fontSize: 14.sp,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black87)),
+                            ],
+                          ),
+                          Padding(
+                            padding: EdgeInsets.symmetric(vertical: 10.h),
+                            child: _buildDashedLine(),
+                          ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('已收金额',
+                                  style: TextStyle(
+                                      fontSize: 13.sp,
+                                      color: Colors.grey[600],
+                                      fontWeight: FontWeight.w500)),
+                              Text('¥${paidAmount.toStringAsFixed(2)}',
+                                  style: TextStyle(
+                                      fontSize: 14.sp,
+                                      fontWeight: FontWeight.bold,
+                                      color: const Color(0xFF4CAF50))),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: 16.h),
+
+                    // Manual amount input
+                    buildSectionHeader('最终应收金额 (元)'),
+                    SizedBox(height: 8.h),
+                    TextField(
+                      controller: finalAmountController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (value) {
+                        if (discountController.text.isNotEmpty) {
+                          setDialogState(() {
+                            discountController.clear();
+                            adjustmentType = 'manual';
+                          });
+                        }
+                      },
+                      decoration: InputDecoration(
+                        prefixText: '¥ ',
+                        prefixStyle: TextStyle(
+                          fontSize: 16.sp,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFFFF6B35),
+                        ),
+                        contentPadding: EdgeInsets.symmetric(
+                            horizontal: 16.w, vertical: 12.h),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide: const BorderSide(
+                              color: Color(0xFFFFECE6), width: 1.5),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide: const BorderSide(
+                              color: Color(0xFFFFECE6), width: 1.5),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide: const BorderSide(
+                              color: Color(0xFFFF6B35), width: 1.5),
+                        ),
+                      ),
+                      style: TextStyle(
+                        fontSize: 16.sp,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFFFF6B35),
+                      ),
+                    ),
+                    SizedBox(height: 16.h),
+
+                    // Discount rate input
+                    buildSectionHeader('快捷打折 (折，例如9折输入9, 8.5折输入8.5)'),
+                    SizedBox(height: 8.h),
+                    TextField(
+                      controller: discountController,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (value) {
+                        setDialogState(() {
+                          updateFinalAmountByDiscount(value);
+                        });
+                      },
+                      decoration: InputDecoration(
+                        hintText: '不打折留空',
+                        hintStyle:
+                            TextStyle(fontSize: 13.sp, color: Colors.grey[400]),
+                        contentPadding: EdgeInsets.symmetric(
+                            horizontal: 16.w, vertical: 12.h),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide:
+                              BorderSide(color: Colors.grey[200]!, width: 1.5),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide:
+                              BorderSide(color: Colors.grey[200]!, width: 1.5),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide: const BorderSide(
+                              color: Color(0xFFFF6B35), width: 1.5),
+                        ),
+                      ),
+                      style: TextStyle(fontSize: 14.sp, color: Colors.black87),
+                    ),
+                    SizedBox(height: 12.h),
+
+                    // Quick Discount Buttons Row
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _buildQuickDiscountButton(
+                            '9.5 折', () => applyQuickDiscount(9.5)),
+                        _buildQuickDiscountButton(
+                            '9.0 折', () => applyQuickDiscount(9.0)),
+                        _buildQuickDiscountButton(
+                            '8.5 折', () => applyQuickDiscount(8.5)),
+                        _buildQuickDiscountButton(
+                            '8.0 折', () => applyQuickDiscount(8.0)),
+                      ],
+                    ),
+                    SizedBox(height: 16.h),
+
+                    // Reason input
+                    buildSectionHeader('修改原因'),
+                    SizedBox(height: 8.h),
+                    TextField(
+                      controller: reasonController,
+                      maxLength: 50,
+                      decoration: InputDecoration(
+                        hintText: '如：抹零、商家活动优惠等',
+                        hintStyle:
+                            TextStyle(fontSize: 13.sp, color: Colors.grey[400]),
+                        contentPadding: EdgeInsets.symmetric(
+                            horizontal: 16.w, vertical: 12.h),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide:
+                              BorderSide(color: Colors.grey[200]!, width: 1.5),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide:
+                              BorderSide(color: Colors.grey[200]!, width: 1.5),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                          borderSide: const BorderSide(
+                              color: Color(0xFFFF6B35), width: 1.5),
+                        ),
+                      ),
+                      style: TextStyle(fontSize: 14.sp, color: Colors.black87),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 44.h,
+                        child: OutlinedButton(
+                          onPressed: isSubmitting
+                              ? null
+                              : () => Navigator.pop(context),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(
+                                color: Colors.grey[200]!, width: 1.5),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12.r),
+                            ),
+                          ),
+                          child: Text(
+                            '取消',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              color: Colors.grey[600],
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: 16.w),
+                    Expanded(
+                      child: SizedBox(
+                        height: 44.h,
+                        child: ElevatedButton(
+                          onPressed: isSubmitting
+                              ? null
+                              : () async {
+                                  final double? newFinalAmount =
+                                      double.tryParse(
+                                          finalAmountController.text);
+                                  if (newFinalAmount == null) {
+                                    ScaffoldMessenger.of(outerContext)
+                                        .showSnackBar(
+                                      const SnackBar(
+                                          content: Text('请输入有效的最终金额')),
+                                    );
+                                    return;
+                                  }
+
+                                  if (newFinalAmount < 0) {
+                                    ScaffoldMessenger.of(outerContext)
+                                        .showSnackBar(
+                                      const SnackBar(
+                                          content: Text('最终金额不能小于0')),
+                                    );
+                                    return;
+                                  }
+
+                                  if (newFinalAmount > totalAmount) {
+                                    ScaffoldMessenger.of(outerContext)
+                                        .showSnackBar(
+                                      SnackBar(content: Text('最终金额不能高于订单原价')),
+                                    );
+                                    return;
+                                  }
+
+                                  if (newFinalAmount < paidAmount) {
+                                    ScaffoldMessenger.of(outerContext)
+                                        .showSnackBar(
+                                      SnackBar(content: Text('最终金额不能小于已收金额')),
+                                    );
+                                    return;
+                                  }
+
+                                  setDialogState(() {
+                                    isSubmitting = true;
+                                  });
+
+                                  try {
+                                    final response = await _apiService.post(
+                                      ApiConfig
+                                          .merchantReservationsAdjustAmount,
+                                      data: {
+                                        'order_id': orderId,
+                                        'final_amount': newFinalAmount,
+                                        'adjustment_type': adjustmentType,
+                                        'reason': reasonController.text
+                                                .trim()
+                                                .isNotEmpty
+                                            ? reasonController.text.trim()
+                                            : '商家手动调整',
+                                      },
+                                    );
+
+                                    if (response.data['success'] == true) {
+                                      ScaffoldMessenger.of(outerContext)
+                                          .showSnackBar(
+                                        const SnackBar(
+                                            content: Text('订单账单修改成功')),
+                                      );
+                                      Navigator.pop(context);
+                                      // 刷新列表
+                                      await _loadOrders();
+                                    } else {
+                                      ScaffoldMessenger.of(outerContext)
+                                          .showSnackBar(
+                                        SnackBar(
+                                            content: Text(
+                                                response.data['message'] ??
+                                                    '修改账单失败')),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    print('修改账单失败: $e');
+                                    String errMsg = '修改账单失败';
+                                    if (e.runtimeType
+                                        .toString()
+                                        .contains('DioException')) {
+                                      try {
+                                        dynamic dioError = e;
+                                        if (dioError.response != null &&
+                                            dioError.response.data != null &&
+                                            dioError.response.data['message'] !=
+                                                null) {
+                                          errMsg =
+                                              dioError.response.data['message'];
+                                        }
+                                      } catch (_) {}
+                                    }
+                                    ScaffoldMessenger.of(outerContext)
+                                        .showSnackBar(
+                                      SnackBar(content: Text(errMsg)),
+                                    );
+                                  } finally {
+                                    setDialogState(() {
+                                      isSubmitting = false;
+                                    });
+                                  }
+                                },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFF6B35),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12.r),
+                            ),
+                            elevation: 0,
+                          ),
+                          child: isSubmitting
+                              ? SizedBox(
+                                  width: 18.w,
+                                  height: 18.w,
+                                  child: const CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  '确定',
+                                  style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   /// 确认到店（分步骤流程）
   Future<void> _arriveOrder(
       int reservationId, String orderId, Map<String, dynamic> order) async {
@@ -7035,6 +7569,24 @@ class _OrderListPageState extends State<OrderListPage>
                         ),
                         padding: EdgeInsets.symmetric(
                             horizontal: 12.w, vertical: 8.h),
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => _adjustBillAmount(order),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Color(0xFFFF6B35)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8.r),
+                        ),
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 12.w, vertical: 8.h),
+                      ),
+                      child: Text(
+                        '修改账单',
+                        style: TextStyle(
+                          fontSize: 14.sp,
+                          color: const Color(0xFFFF6B35),
+                        ),
                       ),
                     ),
                     ElevatedButton.icon(
