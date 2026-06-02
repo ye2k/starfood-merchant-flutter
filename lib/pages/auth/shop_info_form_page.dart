@@ -946,7 +946,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         _buildMultiSelectField(
           label: '餐厅附加分类（可多选）',
           selectedItems: _selectedAdditionalCategories,
-          items: ['老字号美食', '户外', '深夜美食', '酒宴'],
+          items: ['户外', '深夜美食', '酒宴'],
           fieldName: 'additional_categories', // 🆕 添加字段名
           onChanged: (value) {
             setState(() {
@@ -964,40 +964,40 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           isRequired: false,
         ),
 
-        SizedBox(height: 20.h),
-
-        // 预制菜类型
-        _buildDropdownField(
-          label: '预制菜类型',
-          value: _selectedPrefabricatedType,
-          hintText: '请选择预制菜使用情况',
-          fieldName: 'prefabricated_type', // 🆕 添加字段名
-          items: ['不显示', '非预制菜'],
-          onChanged: (value) {
-            setState(() {
-              _selectedPrefabricatedType = value;
-              // 切换选项时清除视频
-              if (value != '非预制菜') {
-                _nonPrefabricatedVideoProof = null;
-              }
-            });
-          },
-          isRequired: true,
-        ),
-
-        // 如果选择"非预制菜"，显示视频上传
-        if (_selectedPrefabricatedType == '非预制菜') ...[
-          SizedBox(height: 12.h),
-          _buildVideoUploadCard(
-            title: '非预制菜证明视频',
-            description: '请上传制作过程视频，证明未使用预制菜',
-            video: _nonPrefabricatedVideoProof,
-            onTap: () => _pickVideo((file) {
-              setState(() => _nonPrefabricatedVideoProof = file);
-            }),
-            isRequired: true,
-          ),
-        ],
+        // SizedBox(height: 20.h),
+        //
+        // // 预制菜类型
+        // _buildDropdownField(
+        //   label: '预制菜类型',
+        //   value: _selectedPrefabricatedType,
+        //   hintText: '请选择预制菜使用情况',
+        //   fieldName: 'prefabricated_type', // 🆕 添加字段名
+        //   items: ['不显示', '非预制菜'],
+        //   onChanged: (value) {
+        //     setState(() {
+        //       _selectedPrefabricatedType = value;
+        //       // 切换选项时清除视频
+        //       if (value != '非预制菜') {
+        //         _nonPrefabricatedVideoProof = null;
+        //       }
+        //     });
+        //   },
+        //   isRequired: true,
+        // ),
+        //
+        // // 如果选择"非预制菜"，显示视频上传
+        // if (_selectedPrefabricatedType == '非预制菜') ...[
+        //   SizedBox(height: 12.h),
+        //   _buildVideoUploadCard(
+        //     title: '非预制菜证明视频',
+        //     description: '请上传制作过程视频，证明未使用预制菜',
+        //     video: _nonPrefabricatedVideoProof,
+        //     onTap: () => _pickVideo((file) {
+        //       setState(() => _nonPrefabricatedVideoProof = file);
+        //     }),
+        //     isRequired: true,
+        //   ),
+        // ],
 
         // 人均价格
         _buildInputField(
@@ -4577,16 +4577,16 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           Fluttertoast.showToast(msg: '请选择餐厅分类');
           return false;
         }
-        if (_selectedPrefabricatedType == null) {
-          Fluttertoast.showToast(msg: '请选择预制菜类型');
-          return false;
-        }
-        // 如果选择"非预制菜"，必须上传证明视频
-        if (_selectedPrefabricatedType == '非预制菜' &&
-            _nonPrefabricatedVideoProof == null) {
-          Fluttertoast.showToast(msg: '请上传非预制菜证明视频');
-          return false;
-        }
+        // if (_selectedPrefabricatedType == null) {
+        //   Fluttertoast.showToast(msg: '请选择预制菜类型');
+        //   return false;
+        // }
+        // // 如果选择"非预制菜"，必须上传证明视频
+        // if (_selectedPrefabricatedType == '非预制菜' &&
+        //     _nonPrefabricatedVideoProof == null) {
+        //   Fluttertoast.showToast(msg: '请上传非预制菜证明视频');
+        //   return false;
+        // }
         if (_avgPriceController.text.trim().isEmpty) {
           Fluttertoast.showToast(msg: '请输入人均价格');
           return false;
@@ -4604,42 +4604,42 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
           }
         }
 
-        // 当地老字号美食额外验证
-        if (_selectedCategory == '当地老字号美食') {
-          if (_operatingYearsController.text.trim().isEmpty) {
-            Fluttertoast.showToast(msg: '请输入经营年限');
-            return false;
-          }
-          if (_hasChangedName &&
-              _nameChangeDescController.text.trim().isEmpty) {
-            Fluttertoast.showToast(msg: '请填写更换店名简述');
-            return false;
-          }
-          if (_hasRelocated && _relocationDescController.text.trim().isEmpty) {
-            Fluttertoast.showToast(msg: '请填写搬迁位置简述');
-            return false;
-          }
-          // 🆕 检查本地文件或已上传的URL
-          final hasHistoricalImages = _historicalTraceImages.isNotEmpty ||
-              _uploadedFileUrls.keys.any((key) =>
-                  key.startsWith('historical_') &&
-                  _uploadedFileUrls[key]!.isNotEmpty);
-
-          if (!hasHistoricalImages) {
-            Fluttertoast.showToast(msg: '请至少上传1张历史痕迹照片');
-            return false;
-          }
-
-          // 计算总数（本地文件 + 已上传的）
-          final historicalCount = _historicalTraceImages.length +
-              _uploadedFileUrls.keys
-                  .where((key) => key.startsWith('historical_'))
-                  .length;
-          if (historicalCount > 9) {
-            Fluttertoast.showToast(msg: '历史痕迹照片最多上传9张');
-            return false;
-          }
-        }
+        // 当地老字号美食额外验证 - 已按要求注释禁用
+        // if (_selectedCategory == '当地老字号美食') {
+        //   if (_operatingYearsController.text.trim().isEmpty) {
+        //     Fluttertoast.showToast(msg: '请输入经营年限');
+        //     return false;
+        //   }
+        //   if (_hasChangedName &&
+        //       _nameChangeDescController.text.trim().isEmpty) {
+        //     Fluttertoast.showToast(msg: '请填写更换店名简述');
+        //     return false;
+        //   }
+        //   if (_hasRelocated && _relocationDescController.text.trim().isEmpty) {
+        //     Fluttertoast.showToast(msg: '请填写搬迁位置简述');
+        //     return false;
+        //   }
+        //   // 🆕 检查本地文件或已上传的URL
+        //   final hasHistoricalImages = _historicalTraceImages.isNotEmpty ||
+        //       _uploadedFileUrls.keys.any((key) =>
+        //           key.startsWith('historical_') &&
+        //           _uploadedFileUrls[key]!.isNotEmpty);
+        //
+        //   if (!hasHistoricalImages) {
+        //     Fluttertoast.showToast(msg: '请至少上传1张历史痕迹照片');
+        //     return false;
+        //   }
+        //
+        //   // 计算总数（本地文件 + 已上传的）
+        //   final historicalCount = _historicalTraceImages.length +
+        //       _uploadedFileUrls.keys
+        //           .where((key) => key.startsWith('historical_'))
+        //           .length;
+        //   if (historicalCount > 9) {
+        //     Fluttertoast.showToast(msg: '历史痕迹照片最多上传9张');
+        //     return false;
+        //   }
+        // }
         break;
       case 1:
         // 验证营业执照
