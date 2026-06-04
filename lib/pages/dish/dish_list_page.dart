@@ -673,8 +673,39 @@ class _DishListPageState extends State<DishListPage>
           icon: Icons.add,
           label: '新建套餐',
           isHighlight: true,
-          onTap: () {
-            Get.toNamed(AppRoutes.mealSetAdd);
+          onTap: () async {
+            if (_allMealSets.isNotEmpty) {
+              // 自动拉取选中的配置直接进入
+              showDialog(
+                context: context,
+                barrierDismissible: false,
+                builder: (context) => const Center(
+                  child: CircularProgressIndicator(color: Color(0xFFFF6B35)),
+                ),
+              );
+              try {
+                final typeConfigs = await _dishService.getMealSetTypeConfigs();
+                if (mounted) Navigator.pop(context); // 关掉 Loading
+
+                final List<String> selectedNames = typeConfigs
+                    .where((cfg) => cfg['is_enabled'] == true)
+                    .map((cfg) => cfg['name'].toString())
+                    .toList();
+
+                if (selectedNames.isNotEmpty) {
+                  Get.toNamed(
+                    AppRoutes.mealSetAdd,
+                    arguments: {'selected_types': selectedNames},
+                  );
+                  return;
+                }
+              } catch (e) {
+                if (mounted) Navigator.pop(context); // 关掉 Loading
+                print('自动加载套餐配置异常: $e');
+              }
+            }
+
+            _showMealSetTypeSelectionDialog(context);
           },
         ),
       ],
@@ -802,7 +833,7 @@ class _DishListPageState extends State<DishListPage>
             SizedBox(height: 8.h),
             TextButton(
               onPressed: () {
-                Get.toNamed(AppRoutes.mealSetAdd);
+                _showMealSetTypeSelectionDialog(context);
               },
               child: const Text('立即添加'),
             ),
@@ -1239,6 +1270,251 @@ class _DishListPageState extends State<DishListPage>
     }
   }
 
+  void _showMealSetTypeSelectionDialog(BuildContext context) async {
+    // 显示加载 Loading 的 Dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: CircularProgressIndicator(color: Color(0xFFFF6B35)),
+      ),
+    );
+
+    List<Map<String, dynamic>> typeConfigs = [];
+    try {
+      typeConfigs = await _dishService.getMealSetTypeConfigs();
+      if (mounted) Navigator.pop(context); // 关掉 Loading
+    } catch (e) {
+      if (mounted) Navigator.pop(context); // 关掉 Loading
+      Fluttertoast.showToast(msg: '加载套餐分类配置失败: $e');
+      return;
+    }
+
+    if (typeConfigs.isEmpty) {
+      Fluttertoast.showToast(msg: '未获取到套餐分类数据');
+      return;
+    }
+
+    // 默认选中的套餐类别 ID 列表（is_enabled == true 的）
+    List<int> selectedIds = typeConfigs
+        .where((cfg) => cfg['is_enabled'] == true)
+        .map((cfg) => int.parse(cfg['id'].toString()))
+        .toList();
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              title: const Text(
+                '选择套餐类型',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '请至少选择 1 个，最多选择 3 个类型：',
+                      style: TextStyle(fontSize: 13, color: Colors.grey),
+                    ),
+                    const SizedBox(height: 12),
+                    ...typeConfigs.map((typeConfig) {
+                      final int typeId = int.parse(typeConfig['id'].toString());
+                      final String typeName = typeConfig['name'].toString();
+                      final isChecked = selectedIds.contains(typeId);
+
+                      return Container(
+                        margin: const EdgeInsets.symmetric(vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF9F9F9),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFEEEEEE)),
+                        ),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              activeColor: const Color(0xFFFF6B35),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              value: isChecked,
+                              onChanged: (val) {
+                                setDialogState(() {
+                                  if (val == true) {
+                                    if (selectedIds.length < 3) {
+                                      selectedIds.add(typeId);
+                                    } else {
+                                      Fluttertoast.showToast(
+                                          msg: '最多只能选择 3 个类型');
+                                    }
+                                  } else {
+                                    selectedIds.remove(typeId);
+                                  }
+                                });
+                              },
+                            ),
+                            Expanded(
+                              child: Text(
+                                typeName,
+                                style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.black87),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline_rounded,
+                                  color: Colors.redAccent, size: 20),
+                              onPressed: () async {
+                                bool confirmDelete = await showDialog<bool>(
+                                      context: context,
+                                      builder: (context) => AlertDialog(
+                                        title: const Text('确认删除类型'),
+                                        content: Text('确定要删除“$typeName”套餐类型吗？'),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context, false),
+                                            child: const Text('取消',
+                                                style: TextStyle(
+                                                    color: Colors.grey)),
+                                          ),
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.pop(context, true),
+                                            child: const Text('删除',
+                                                style: TextStyle(
+                                                    color: Colors.red)),
+                                          ),
+                                        ],
+                                      ),
+                                    ) ??
+                                    false;
+
+                                if (confirmDelete) {
+                                  try {
+                                    await _dishService
+                                        .deleteMealSetType(typeId);
+                                    Fluttertoast.showToast(msg: '删除成功');
+
+                                    final newConfigs = await _dishService
+                                        .getMealSetTypeConfigs();
+                                    setDialogState(() {
+                                      typeConfigs = newConfigs;
+                                      selectedIds.remove(typeId);
+                                    });
+                                  } catch (e) {
+                                    final errorMsg = e
+                                        .toString()
+                                        .replaceAll('Exception: ', '');
+                                    Fluttertoast.showToast(msg: errorMsg);
+                                  }
+                                }
+                              },
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('取消', style: TextStyle(color: Colors.grey)),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: selectedIds.isEmpty
+                        ? Colors.grey[300]
+                        : const Color(0xFFFF6B35),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  ),
+                  onPressed: selectedIds.isEmpty
+                      ? null
+                      : () async {
+                          // 显示提交 Loading
+                          showDialog(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (context) => const Center(
+                              child: CircularProgressIndicator(
+                                  color: Color(0xFFFF6B35)),
+                            ),
+                          );
+
+                          try {
+                            // 构造要提交的完整配置状态
+                            List<Map<String, dynamic>> submitConfigs =
+                                typeConfigs.map((cfg) {
+                              final int id = int.parse(cfg['id'].toString());
+                              return {
+                                'id': id,
+                                'is_enabled': selectedIds.contains(id),
+                              };
+                            }).toList();
+
+                            await _dishService
+                                .saveMealSetTypeConfigs(submitConfigs);
+
+                            if (context.mounted) {
+                              Navigator.pop(context); // 关掉提交 Loading
+                              Navigator.pop(context); // 关掉选择 Dialog
+                            }
+
+                            // 找出被选中的那些类型的名称，传递给新建套餐页面
+                            List<String> selectedNames = typeConfigs
+                                .where((cfg) => selectedIds
+                                    .contains(int.parse(cfg['id'].toString())))
+                                .map((cfg) => cfg['name'].toString())
+                                .toList();
+
+                            Get.toNamed(
+                              AppRoutes.mealSetAdd,
+                              arguments: {'selected_types': selectedNames},
+                            );
+                          } catch (e) {
+                            if (context.mounted)
+                              Navigator.pop(context); // 关掉提交 Loading
+                            Fluttertoast.showToast(msg: '保存选择失败：$e');
+                          }
+                        },
+                  child: Text(
+                    '确认并创建',
+                    style: TextStyle(
+                      color:
+                          selectedIds.isEmpty ? Colors.grey[600] : Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
   /// 编辑套餐
   void _editMealSet(Map<String, dynamic> mealSet) async {
     final result = await Get.toNamed(
@@ -1650,7 +1926,7 @@ class _DishListPageState extends State<DishListPage>
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () {
                   Navigator.pop(context);
-                  Get.toNamed(AppRoutes.mealSetAdd);
+                  _showMealSetTypeSelectionDialog(context);
                 },
               ),
               SizedBox(height: 16.h),

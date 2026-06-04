@@ -12,7 +12,7 @@ class RestaurantTypePage extends StatelessWidget {
   /// 餐厅类型代码到中文名称的映射
   static const Map<String, String> typeNameMap = {
     'michelin': '米其林餐厅',
-    'banquet': '酒宴',
+    'banquet': '酒楼',
     'localfood': '当地老字号美食',
     'outdoor': '户外餐厅',
     'nightsnack': '深夜美食',

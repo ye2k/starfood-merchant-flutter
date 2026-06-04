@@ -652,4 +652,89 @@ class DishService {
       throw Exception('更新失败：$e');
     }
   }
+
+  /// 获取套餐类型及商家的启用配置列表
+  Future<List<Map<String, dynamic>>> getMealSetTypeConfigs() async {
+    try {
+      print('📋 [套餐服务] 获取套餐类型及启用配置...');
+      final response =
+          await _apiService.get('/merchant/meal-sets/type-config/');
+      if (response.data['code'] == 200) {
+        final List list = response.data['data'] ?? [];
+        return List<Map<String, dynamic>>.from(list);
+      } else {
+        throw Exception(response.data['message'] ?? '获取配置失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [套餐服务] 获取配置失败: ${e.response?.data}');
+      throw Exception(e.response?.data?['message'] ?? '获取配置失败');
+    } catch (e) {
+      print('❌ [套餐服务] 获取配置异常: $e');
+      throw Exception('获取配置异常：$e');
+    }
+  }
+
+  /// 批量保存商家的套餐类别启用配置
+  Future<List<Map<String, dynamic>>> saveMealSetTypeConfigs(
+      List<Map<String, dynamic>> configs) async {
+    try {
+      print('📋 [套餐服务] 保存套餐类型启用配置: $configs');
+      final response = await _apiService.post(
+        '/merchant/meal-sets/type-config/',
+        data: {'configs': configs},
+      );
+      if (response.data['code'] == 200) {
+        final List list = response.data['data'] ?? [];
+        return List<Map<String, dynamic>>.from(list);
+      } else {
+        throw Exception(response.data['message'] ?? '保存配置失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [套餐服务] 保存配置失败: ${e.response?.data}');
+      throw Exception(e.response?.data?['message'] ?? '保存配置失败');
+    } catch (e) {
+      print('❌ [套餐服务] 保存配置异常: $e');
+      throw Exception('保存配置异常：$e');
+    }
+  }
+
+  /// 添加自定义套餐类别
+  Future<Map<String, dynamic>> addMealSetType(String name) async {
+    try {
+      print('📋 [套餐服务] 添加自定义套餐分类: $name');
+      final response = await _apiService.post(
+        '/merchant/meal-sets/types/',
+        data: {'name': name},
+      );
+      if (response.data['code'] == 200) {
+        return Map<String, dynamic>.from(response.data['data']);
+      } else {
+        throw Exception(response.data['message'] ?? '创建失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [套餐服务] 创建失败: ${e.response?.data}');
+      throw Exception(e.response?.data?['message'] ?? '创建失败');
+    } catch (e) {
+      print('❌ [套餐服务] 创建异常: $e');
+      throw Exception('创建异常：$e');
+    }
+  }
+
+  /// 删除自定义套餐类别
+  Future<void> deleteMealSetType(int typeId) async {
+    try {
+      print('📋 [套餐服务] 删除套餐分类 ID: $typeId');
+      final response =
+          await _apiService.delete('/merchant/meal-sets/types/$typeId/');
+      if (response.data['code'] != 200) {
+        throw Exception(response.data['message'] ?? '删除失败');
+      }
+    } on DioException catch (e) {
+      print('❌ [套餐服务] 删除失败: ${e.response?.data}');
+      throw Exception(e.response?.data?['message'] ?? '删除失败');
+    } catch (e) {
+      print('❌ [套餐服务] 删除异常: $e');
+      throw Exception('删除异常：$e');
+    }
+  }
 }

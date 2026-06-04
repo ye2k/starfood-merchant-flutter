@@ -18,7 +18,7 @@ class _StoreTagsPageState extends State<StoreTagsPage> {
   bool _isLoading = true;
   bool _isSaving = false;
   bool _isManagingTags = false;
-  int _maxSelected = 15;
+  int _maxSelected = 50;
   List<Map<String, dynamic>> _tags = [];
   final Set<int> _selectedTagIds = <int>{};
   String _searchKeyword = '';
@@ -45,7 +45,7 @@ class _StoreTagsPageState extends State<StoreTagsPage> {
         final tags = List<Map<String, dynamic>>.from(data['tags'] ?? []);
         final selectedIds = List<dynamic>.from(data['selected_tag_ids'] ?? []);
         setState(() {
-          _maxSelected = data['max_selected'] ?? 15;
+          _maxSelected = data['max_selected'] ?? 50;
           _tags = tags;
           _selectedTagIds
             ..clear()

@@ -576,7 +576,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
       'fastfoodrestaurant': '简餐',
       'banquetrestaurant': '宴席酒楼',
       'localfoodrestaurant': '当地老字号美食',
-      'outdoorsrestaurant': '户外特色餐饮',
+      // 'outdoorsrestaurant': '户外特色餐饮',
       'nightsnackrestaurant': '夜宵美食',
     };
     return map[backendValue];
@@ -586,9 +586,9 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   String? _reverseMapTypeToCategory(String modelName) {
     const map = {
       'localfoodrestaurant': '老字号美食',
-      'outdoorsrestaurant': '户外',
+      // 'outdoorsrestaurant': '户外',
       'nightsnackrestaurant': '深夜美食',
-      'banquetrestaurant': '酒宴',
+      'banquetrestaurant': '酒楼',
     };
     return map[modelName];
   }
@@ -946,7 +946,7 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
         _buildMultiSelectField(
           label: '餐厅附加分类（可多选）',
           selectedItems: _selectedAdditionalCategories,
-          items: ['户外', '深夜美食', '酒宴'],
+          items: [/* '户外', */ '深夜美食', '酒楼'],
           fieldName: 'additional_categories', // 🆕 添加字段名
           onChanged: (value) {
             setState(() {
@@ -4982,9 +4982,9 @@ class _ShopInfoFormPageState extends State<ShopInfoFormPage> {
   List<String> _mapAdditionalCategoriesToTypes(List<String> categories) {
     const categoryToTypeMap = {
       '老字号美食': 'localfoodrestaurant',
-      '户外': 'outdoorsrestaurant',
+      // '户外': 'outdoorsrestaurant',
       '深夜美食': 'nightsnackrestaurant',
-      '酒宴': 'banquetrestaurant',
+      '酒楼': 'banquetrestaurant',
     };
 
     return categories

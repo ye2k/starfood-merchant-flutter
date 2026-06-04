@@ -1086,7 +1086,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
   String _getRestaurantTypeNameByCode(String code) {
     const typeNameMap = {
       'michelin': '米其林餐厅',
-      'banquet': '酒宴',
+      'banquet': '酒楼',
       'localfood': '当地老字号美食',
       'outdoor': '户外餐厅',
       'nightsnack': '深夜美食',
@@ -1257,7 +1257,7 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
       case 'michelinrestaurants':
         return '米其林餐厅';
       case 'banquetrestaurant':
-        return '酒宴餐厅';
+        return '酒楼餐厅';
       case 'localfoodrestaurant':
         return '本地美食';
       case 'outdoorsrestaurant':
