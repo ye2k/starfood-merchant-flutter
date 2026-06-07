@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../../utils/permission_helper.dart';
 import '../../widgets/verification_dialogs.dart';
+import 'dish_analysis_page.dart';
 
 class HomeTabPage extends StatefulWidget {
   final Function({int? orderTabIndex})? onSwitchToOrderTab;
@@ -914,6 +915,14 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
           Get.toNamed(AppRoutes.storeTags);
         },
         'permission': 'manage_store_tags',
+      },
+      {
+        'icon': Icons.bar_chart_rounded,
+        'label': '菜品分析',
+        'onTap': () {
+          Get.to(() => const DishAnalysisPage());
+        },
+        'permission': 'view_marketing',
       },
       {
         'icon': Icons.block,

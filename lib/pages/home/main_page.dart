@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'home_tab_page.dart';
 import '../order/order_list_page.dart';
-import '../shop/shop_info_page.dart';
-import '../data/data_page.dart';
+import '../shop/store_tags_page.dart';
 import '../settings/settings_page.dart';
 import '../../controllers/notification_badge_controller.dart';
 import '../../services/merchant_websocket_service.dart';
@@ -44,6 +44,7 @@ class _MainPageState extends State<MainPage> {
   StreamSubscription? _verificationCompleteSubscription;
   StreamSubscription? _fullPaymentCompleteSubscription;
   StreamSubscription? _complaintSubscription;
+  StreamSubscription? _tagAuditSubscription;
 
   // API服务
   final ApiService _apiService = ApiService();
@@ -131,6 +132,19 @@ class _MainPageState extends State<MainPage> {
           print('🚨 [MainPage] 收到用户投诉事件: $data');
           _handleComplaint(data);
         });
+
+        // 监听标签审核通知事件
+        _tagAuditSubscription =
+            _wsService.tagAuditNotificationStream.listen((data) {
+          print('🎉 [MainPage] 收到标签审核通知事件: $data');
+          _showTagAuditPopup(
+            data['title'] ?? '🎉 您有1条新的审核结果',
+            data['content'] ?? '已审核通过',
+          );
+        });
+
+        // 刚上线/打开主页时，调用接口检查离线标签是否通过并弹出
+        _checkTagAuditStatusOnline();
 
         // 初始化徽标数量：延迟等待订单页面加载完成
         Future.delayed(const Duration(milliseconds: 1000), () {
@@ -762,12 +776,118 @@ class _MainPageState extends State<MainPage> {
     );
   }
 
+  Future<void> _checkTagAuditStatusOnline() async {
+    try {
+      final response =
+          await _apiService.get('${ApiConfig.storeTags}audit-status/');
+      if (response.data['code'] == 200) {
+        final data = response.data['data'];
+        if (data != null && data['has_unread'] == true) {
+          final list = List<dynamic>.from(data['notifications'] ?? []);
+          for (var item in list) {
+            _showTagAuditPopup(
+              item['title'] ?? '🎉 您有1条新的审核结果',
+              item['content'] ?? '已审核通过',
+            );
+          }
+        }
+      }
+    } catch (e) {
+      print('❌ [MainPage] 检查离线标签审核结果失败: $e');
+    }
+  }
+
+  void _showTagAuditPopup(String title, String content) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: Container(
+            width: 280.w,
+            padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 24.h),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16.r),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.15),
+                  blurRadius: 15,
+                  spreadRadius: 0,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.black87,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 12.h),
+                Text(
+                  content,
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: const Color(0xFF4CAF50), // 审核通过显示绿色，符合设计需求
+                    fontWeight: FontWeight.w500,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 24.h),
+                SizedBox(
+                  width: double.infinity,
+                  height: 40.h,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      Navigator.of(context).pop();
+                      // 跳转到标签页查看
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const StoreTagsPage(),
+                        ),
+                      );
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFFFB21A),
+                      foregroundColor: Colors.black,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8.r),
+                      ),
+                    ),
+                    child: Text(
+                      '查看',
+                      style: TextStyle(
+                        fontSize: 15.sp,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   void dispose() {
     _newOrderSubscription?.cancel();
     _verificationCompleteSubscription?.cancel();
     _fullPaymentCompleteSubscription?.cancel();
     _complaintSubscription?.cancel();
+    _tagAuditSubscription?.cancel();
     _wsService.dispose();
     _badgeController.dispose();
     super.dispose();

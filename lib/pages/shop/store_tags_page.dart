@@ -4,6 +4,7 @@ import 'package:fluttertoast/fluttertoast.dart';
 
 import '../../config/api_config.dart';
 import '../../services/api_service.dart';
+import 'apply_new_tag_page.dart';
 
 class StoreTagsPage extends StatefulWidget {
   const StoreTagsPage({super.key});
@@ -318,28 +319,61 @@ class _StoreTagsPageState extends State<StoreTagsPage> {
                 ),
               ),
               const Spacer(),
-              if (canChange)
-                GestureDetector(
-                  onTap: _changeRecommendTags,
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.refresh,
-                        size: 16.sp,
-                        color: const Color(0xFFFFA000),
+              Row(
+                children: [
+                  if (canChange) ...[
+                    GestureDetector(
+                      onTap: _changeRecommendTags,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.refresh,
+                            size: 16.sp,
+                            color: const Color(0xFFFFA000),
+                          ),
+                          SizedBox(width: 4.w),
+                          Text(
+                            '换一换',
+                            style: TextStyle(
+                              fontSize: 14.sp,
+                              color: const Color(0xFFFFA000),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
-                      SizedBox(width: 4.w),
-                      Text(
-                        '换一换',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          color: const Color(0xFFFFA000),
-                          fontWeight: FontWeight.w500,
+                    ),
+                    SizedBox(width: 16.w),
+                  ],
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (context) => const ApplyNewTagPage(),
                         ),
-                      ),
-                    ],
+                      );
+                    },
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.add_circle_outline,
+                          size: 16.sp,
+                          color: const Color(0xFFFFA000),
+                        ),
+                        SizedBox(width: 4.w),
+                        Text(
+                          '推荐新标签',
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: const Color(0xFFFFA000),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
+              ),
             ],
           ),
           SizedBox(height: 20.h),

@@ -60,6 +60,13 @@ class MerchantWebSocketService {
   Stream<Map<String, dynamic>> get complaint5minWarningStream =>
       _complaint5minWarningController.stream;
 
+  // 标签审核结果事件流
+  final StreamController<Map<String, dynamic>> _tagAuditNotificationController =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  Stream<Map<String, dynamic>> get tagAuditNotificationStream =>
+      _tagAuditNotificationController.stream;
+
   /// 连接到商家 WebSocket
   /// [restaurantId] 餐厅 ID
   Future<void> connect(int restaurantId) async {
@@ -156,6 +163,9 @@ class MerchantWebSocketService {
       } else if (eventType == 'complaint_5min_warning_event') {
         print('⚠️ [商家WS] 收到投诉5分钟截止警告');
         _complaint5minWarningController.add(data);
+      } else if (eventType == 'tag_audit_notification') {
+        print('🎉 [商家WS] 收到标签申请审核结果通知: $data');
+        _tagAuditNotificationController.add(data);
       }
     } catch (e) {
       print('❌ [商家WS] 处理消息失败: $e');
@@ -253,5 +263,6 @@ class MerchantWebSocketService {
     _fullPaymentCompleteController.close();
     _complaintController.close();
     _complaint5minWarningController.close();
+    _tagAuditNotificationController.close();
   }
 }

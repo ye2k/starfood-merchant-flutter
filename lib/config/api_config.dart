@@ -1,12 +1,12 @@
 class ApiConfig {
   // 基础URL - 根据环境切换
   // static const String baseUrl = 'http://127.0.0.1:8000';
-  static const baseUrl = 'http://192.168.1.12:8002/api/v1';
-  // static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+  static const baseUrl = 'http://192.168.1.104:8002/api/v1';
+  // static const baseUrl = 'http://192.168.1.104:8002/api/v1';
 
   // WebSocket URL - 商家端订单通知
-  // static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
-  static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
+  // static const String websocketUrl = 'ws://192.168.1.104:8002/ws';
+  static const String websocketUrl = 'ws://192.168.1.104:8002/ws';
   // 认证相关API - 复用用户端接口
   static const String merchantLogin = '/user/login/'; // 密码登录
   static const String merchantPhoneLogin = '/user/login/'; // 手机验证码登录（复用登录接口）
@@ -46,6 +46,7 @@ class ApiConfig {
   static const String violationRulesPreview =
       '/merchant/violation-rule/preview/'; // 违约规则预览
   static const String storeTags = '/merchant/store-tags/'; // 店铺搜索标签
+  static const String applyStoreTags = '/merchant/store-tags/apply/'; // 申请新店铺标签
 
   // 投诉管理相关
   static const String merchantComplaints =
