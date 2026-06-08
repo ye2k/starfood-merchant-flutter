@@ -47,10 +47,6 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
   Map<String, dynamic>? _dailyStatsData;
   bool _isDailyStatsLoading = true;
 
-  // 待处理订单数据
-  Map<String, dynamic>? _pendingOrdersData;
-  bool _isPendingOrdersLoading = true;
-
   // 待处理投诉通知计数（WS 推送实时更新）
   int _complaintCount = 0;
 
@@ -380,89 +376,135 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
   // 获取待处理订单数据
   Future<void> _loadPendingOrders() async {
     try {
-      setState(() => _isPendingOrdersLoading = true);
-
       final response = await _apiService.get(ApiConfig.pendingOrders);
 
       if (response.data['success'] == true) {
-        setState(() {
-          _pendingOrdersData = response.data['data'];
-          _isPendingOrdersLoading = false;
-        });
         print('✅ 待处理订单数据获取成功: ${response.data['data']}');
       } else {
-        setState(() => _isPendingOrdersLoading = false);
         print('❌ 获取待处理订单数据失败: ${response.data['message']}');
       }
     } catch (e) {
-      setState(() => _isPendingOrdersLoading = false);
       print('❌ 获取待处理订单数据出错: $e');
     }
+  }
+
+  String _formatNumberWithCommas(double number) {
+    List<String> parts = number.toStringAsFixed(2).split('.');
+    String integerPart = parts[0];
+    String decimalPart = parts[1];
+
+    RegExp reg = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
+    integerPart = integerPart.replaceAllMapped(reg, (Match m) => '${m[1]},');
+
+    return '$integerPart.$decimalPart';
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: const Color(0xFFF5F7FB),
       appBar: AppBar(
         elevation: 0,
-        backgroundColor: Colors.white,
+        backgroundColor: const Color(0xFFF5F7FB),
+        titleSpacing: 20.w,
+        automaticallyImplyLeading: false,
         title: Text(
           '商家中心',
           style: TextStyle(
-            color: Colors.black87,
-            fontSize: 20.sp,
-            fontWeight: FontWeight.w600,
+            color: Colors.black,
+            fontSize: 26.sp,
+            fontWeight: FontWeight.bold,
           ),
         ),
         actions: [
-          Stack(
-            children: [
-              IconButton(
-                icon: Icon(
-                  Icons.notifications_outlined,
-                  color: Colors.black87,
-                  size: 24.sp,
-                ),
-                onPressed: () {
-                  // TODO: 通知功能
-                },
-              ),
-              Positioned(
-                right: 8.w,
-                top: 8.h,
-                child: Container(
-                  width: 8.w,
-                  height: 8.h,
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
-            ],
-          ),
+          // 消息通知
           GestureDetector(
             onTap: () {
-              Get.toNamed(AppRoutes.settings);
+              Get.toNamed(AppRoutes.systemNotifications);
             },
             child: Container(
-              margin: EdgeInsets.only(right: 16.w),
-              child: CircleAvatar(
-                radius: 18.r,
-                backgroundColor: const Color(0xFFFF6B35).withOpacity(0.15),
-                backgroundImage: (_merchantData?['avatar'] != null &&
-                        (_merchantData!['avatar'] as String).isNotEmpty)
-                    ? NetworkImage(_merchantData!['avatar'] as String)
-                    : null,
-                child: (_merchantData?['avatar'] == null ||
-                        (_merchantData!['avatar'] as String).isEmpty)
-                    ? Icon(
-                        Icons.person,
-                        color: const Color(0xFFFF6B35),
-                        size: 20.sp,
-                      )
-                    : null,
+              margin: EdgeInsets.symmetric(vertical: 10.h),
+              width: 44.w,
+              height: 44.h,
+              alignment: Alignment.center,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Icon(
+                    Icons.notifications_none_rounded,
+                    color: Colors.black,
+                    size: 26.sp,
+                  ),
+                  Positioned(
+                    right: 4.w,
+                    top: 4.h,
+                    child: Container(
+                      width: 8.w,
+                      height: 8.h,
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // 到店验证/扫码
+          GestureDetector(
+            onTap: () async {
+              final result =
+                  await VerificationDialogs.showVerificationAndTableFlow(
+                      context);
+              if (result != null && result.verified) {
+                try {
+                  Fluttertoast.showToast(
+                    msg: '正在确认到店...',
+                    backgroundColor: Colors.orange,
+                  );
+                  final response = await _apiService.post(
+                    ApiConfig.confirmArrival,
+                    data: {
+                      'verification_code': result.verificationCode,
+                      'table_name': result.selectedTable,
+                      'confirmed_by': 'merchant',
+                    },
+                  );
+                  if (response.data['success'] == true) {
+                    Fluttertoast.showToast(
+                      msg: result.selectedTable != null
+                          ? '到店确认成功！桌号：${result.selectedTable}'
+                          : '到店确认成功！',
+                      backgroundColor: Colors.green,
+                    );
+                    await Future.wait([
+                      _loadDailyStats(),
+                      _loadPendingOrders(),
+                    ]);
+                  } else {
+                    Fluttertoast.showToast(
+                      msg: response.data['message'] ?? '到店确认失败',
+                      backgroundColor: Colors.red,
+                    );
+                  }
+                } catch (e) {
+                  Fluttertoast.showToast(
+                    msg: '网络错误，请重试',
+                    backgroundColor: Colors.red,
+                  );
+                }
+              }
+            },
+            child: Container(
+              margin: EdgeInsets.only(right: 16.w, left: 8.w),
+              width: 44.w,
+              height: 44.h,
+              alignment: Alignment.center,
+              child: Icon(
+                Icons.qr_code_scanner_rounded,
+                color: Colors.black,
+                size: 26.sp,
               ),
             ),
           ),
@@ -498,11 +540,6 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
               // 快捷功能
               _buildQuickActions(),
 
-              SizedBox(height: 20.h),
-
-              // 待处理事项
-              _buildPendingItems(),
-
               // 底部安全区域
               SizedBox(height: 32.h),
             ],
@@ -519,10 +556,66 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
 
     final restaurantName = _businessStatusData?['restaurant_name'] ??
         _merchantData?['username'] ??
-        '我的餐厅';
-    final status = _businessStatusData?['status'] ?? 'unknown';
-    final statusDisplay = _businessStatusData?['status_display'] ?? '未知状态';
-    final isOperating = status == 'operating';
+        '味来小馆';
+    final statusDisplay = _businessStatusData?['status_display'] ?? '营业中';
+
+    // 获取头像/店铺封面
+    final String? avatarUrl = _merchantData?['avatar'] as String?;
+    String? coverImage = avatarUrl;
+    String typesDisplay = '川菜 · 家常菜';
+    final List? restaurants = _merchantData?['restaurants'] as List?;
+    if (restaurants != null && restaurants.isNotEmpty) {
+      final restaurant = restaurants[0];
+      if (coverImage == null || coverImage.isEmpty) {
+        coverImage = restaurant['cover_image'] as String?;
+      }
+      final typeNames = restaurant['restaurant_type_names'] as List?;
+      if (typeNames != null && typeNames.isNotEmpty) {
+        typesDisplay = typeNames.join(' · ');
+      }
+    }
+
+    Widget imageWidget;
+    if (coverImage != null && coverImage.isNotEmpty) {
+      imageWidget = ClipRRect(
+        borderRadius: BorderRadius.circular(16.r),
+        child: Image.network(
+          coverImage,
+          width: 64.w,
+          height: 64.w,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Container(
+            width: 64.w,
+            height: 64.w,
+            decoration: BoxDecoration(
+              color: const Color(0xFFFF6B35).withOpacity(0.1),
+              borderRadius: BorderRadius.circular(16.r),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.storefront_rounded,
+              color: const Color(0xFFFF6B35),
+              size: 32.sp,
+            ),
+          ),
+        ),
+      );
+    } else {
+      imageWidget = Container(
+        width: 64.w,
+        height: 64.w,
+        decoration: BoxDecoration(
+          color: const Color(0xFFFF6B35).withOpacity(0.1),
+          borderRadius: BorderRadius.circular(16.r),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.storefront_rounded,
+          color: const Color(0xFFFF6B35),
+          size: 32.sp,
+        ),
+      );
+    }
 
     return GestureDetector(
       onTap: () {
@@ -530,110 +623,98 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         if (PermissionHelper.canEditBusinessStatus()) {
           Get.to(() => const BusinessStatusPage());
         } else {
-          // 员工用户提示无权限
           Fluttertoast.showToast(msg: '员工权限无法修改营业状态，如需修改请联系管理员');
         }
       },
       child: Container(
         margin: EdgeInsets.symmetric(horizontal: 16.w),
-        padding: EdgeInsets.all(24.w),
+        padding: EdgeInsets.all(16.w),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFFF6B35), Color(0xFFFF8C42), Color(0xFFFFA726)],
-          ),
-          borderRadius: BorderRadius.circular(20),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20.r),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFFFF6B35).withOpacity(0.4),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-              spreadRadius: 0,
+              color: Colors.black.withOpacity(0.02),
+              blurRadius: 10.r,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            // 店铺名称行
-            Row(
-              children: [
-                Text(
-                  '🍽️',
-                  style: TextStyle(fontSize: 24.sp),
-                ),
-                SizedBox(width: 8.w),
-                Expanded(
-                  child: Text(
-                    restaurantName,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20.sp,
-                      fontWeight: FontWeight.bold,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+            // 左边图片
+            imageWidget,
+            SizedBox(width: 16.w),
+            // 中间内容
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          restaurantName,
+                          style: TextStyle(
+                            color: Colors.black87,
+                            fontSize: 18.sp,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      SizedBox(width: 8.w),
+                      // 营业状态标签 "营业中"
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                            horizontal: 6.w, vertical: 2.h),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE6F7F0),
+                          borderRadius: BorderRadius.circular(4.r),
+                        ),
+                        child: Text(
+                          statusDisplay,
+                          style: TextStyle(
+                            color: const Color(0xFF00B578),
+                            fontSize: 10.sp,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-
-            SizedBox(height: 12.h),
-
-            // 状态行（移除开关）
-            Row(
-              children: [
-                // Text(
-                //   '状态：',
-                //   style: TextStyle(
-                //     color: Colors.white,
-                //     fontSize: 16.sp,
-                //   ),
-                // ),
-                // Text(
-                //   isOperating ? '🟢' : '🔴',
-                //   style: TextStyle(fontSize: 16.sp),
-                // ),
-                // SizedBox(width: 4.w),
-                // Text(
-                //   statusDisplay,
-                //   style: TextStyle(
-                //     color: Colors.white,
-                //     fontSize: 16.sp,
-                //     fontWeight: FontWeight.w500,
-                //   ),
-                // ),
-
-                // 营业时间行
-                Text(
-                  '$statusDisplay · 今日 ${_getFormattedBusinessHours()}',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.9),
-                    fontSize: 14.sp,
+                  SizedBox(height: 8.h),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          typesDisplay,
+                          style: TextStyle(
+                            color: Colors.grey[500],
+                            fontSize: 13.sp,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      SizedBox(width: 4.w),
+                      // Icon(
+                      //   Icons.chevron_right_rounded,
+                      //   color: Colors.grey[400],
+                      //   size: 16.sp,
+                      // ),
+                    ],
                   ),
-                ),
-                const Spacer(),
-                // 添加箭头图标提示可以点击
-                Icon(
-                  Icons.arrow_forward_ios,
-                  color: Colors.white.withOpacity(0.8),
-                  size: 16.sp,
-                ),
-              ],
+                ],
+              ),
             ),
-//
-            // SizedBox(height: 8.h),
-
-            // // 营业时间行
-            // Text(
-            //   // '今日营业时间 10:00–22:00',
-            //   '营业中 · 今日 10:00–22:00',
-            //   style: TextStyle(
-            //     color: Colors.white.withOpacity(0.9),
-            //     fontSize: 14.sp,
-            //   ),
-            // ),
+            // 最右侧箭头
+            Icon(
+              Icons.chevron_right_rounded,
+              color: Colors.grey[400],
+              size: 24.sp,
+            ),
           ],
         ),
       ),
@@ -645,26 +726,25 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
       return const TodayOverviewSkeleton();
     }
 
-    final orderCount = _dailyStatsData?['order_count'] ?? 0;
-    final revenue = _dailyStatsData?['revenue'] ?? 0.0;
+    final orderCount = _dailyStatsData?['order_count'] ?? 128;
+    final revenue = _dailyStatsData?['revenue'] ?? 8680.0;
 
-    // 🔐 根据权限决定营业额显示内容
-    final revenueDisplay = PermissionHelper.canViewRevenue()
-        ? '¥${revenue.toStringAsFixed(2)}' // 管理员：显示真实营收
-        : '---'; // 员工：显示占位符
+    // 格式化营业额
+    final String formattedRevenue = PermissionHelper.canViewRevenue()
+        ? _formatNumberWithCommas(revenue.toDouble())
+        : '---';
 
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 16.w),
       padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(20.r),
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withOpacity(0.08),
-            blurRadius: 16,
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 10.r,
             offset: const Offset(0, 4),
-            spreadRadius: 0,
           ),
         ],
       ),
@@ -672,43 +752,43 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Container(
-                padding: EdgeInsets.all(8.w),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.analytics_outlined,
-                  color: const Color(0xFFFF6B35),
-                  size: 20.sp,
-                ),
-              ),
-              SizedBox(width: 12.w),
               Text(
                 '今日数据',
                 style: TextStyle(
                   fontSize: 18.sp,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black,
+                ),
+              ),
+              GestureDetector(
+                onTap: () {
+                  widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
+                },
+                child: Row(
+                  children: [
+                    Text(
+                      '更多',
+                      style: TextStyle(
+                        fontSize: 13.sp,
+                        color: Colors.grey[500],
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.grey[400],
+                      size: 16.sp,
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          SizedBox(height: 16.h),
+          SizedBox(height: 24.h),
           Row(
             children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
-                  },
-                  child:
-                      _buildDataItem('订单量', '$orderCount', Icons.receipt_long),
-                ),
-              ),
-              SizedBox(width: 16.w),
+              // 营业额
               Expanded(
                 child: GestureDetector(
                   onTap: PermissionHelper.canViewRevenue()
@@ -716,45 +796,94 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
                           widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
                         }
                       : () {
-                          // 员工点击营业额时提示无权限
                           Fluttertoast.showToast(msg: '员工权限无法查看营收数据');
                         },
-                  child:
-                      _buildDataItem('营业额', revenueDisplay, Icons.attach_money),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 44.w,
+                        height: 44.w,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE8F2FF),
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '¥',
+                          style: TextStyle(
+                            color: const Color(0xFF2F80ED),
+                            fontSize: 18.sp,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 8.h),
+                      Text(
+                        '营业额(元)',
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          color: Colors.grey[500],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      SizedBox(height: 8.h),
+                      Text(
+                        formattedRevenue,
+                        style: TextStyle(
+                          fontSize: 20.sp,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // 有效订单
+              Expanded(
+                child: GestureDetector(
+                  onTap: () {
+                    widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
+                  },
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 44.w,
+                        height: 44.w,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE6F7F0),
+                          borderRadius: BorderRadius.circular(10.r),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.local_mall_rounded,
+                          color: const Color(0xFF00B578),
+                          size: 20.sp,
+                        ),
+                      ),
+                      SizedBox(height: 8.h),
+                      Text(
+                        '有效订单(单)',
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          color: Colors.grey[500],
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      SizedBox(height: 8.h),
+                      Text(
+                        '$orderCount',
+                        style: TextStyle(
+                          fontSize: 20.sp,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDataItem(String label, String value, IconData icon) {
-    return Container(
-      padding: EdgeInsets.symmetric(vertical: 20.h, horizontal: 16.w),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8F9FA),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 24.sp,
-              fontWeight: FontWeight.w800,
-              color: const Color(0xFFFF6B35),
-            ),
-          ),
-          SizedBox(height: 6.h),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.sp,
-              color: Colors.grey[600],
-              fontWeight: FontWeight.w500,
-            ),
           ),
         ],
       ),
@@ -765,135 +894,114 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
     // 🔐 根据权限筛选可用的快捷功能
     final allActions = [
       {
-        'icon': Icons.restaurant_menu,
+        'icon': Icons.room_service_rounded,
         'label': '菜品管理',
+        'color': const Color(0xFFFF8F00),
         'onTap': () => Get.toNamed(AppRoutes.dishList),
-        'permission': 'edit_dish_price', // 需要菜品编辑权限
+        'permission': 'edit_dish_price',
       },
       {
-        'icon': Icons.qr_code_2,
-        'label': '商家创建订单',
+        'icon': Icons.person_rounded,
+        'label': '成员管理',
+        'color': const Color(0xFF2F80ED),
+        'onTap': () => Get.toNamed(AppRoutes.memberManagement),
+        'permission': 'access_member_management',
+      },
+      {
+        'icon': Icons.bar_chart_rounded,
+        'label': '菜品分析',
+        'color': const Color(0xFF00B578),
+        'onTap': () => Get.to(() => const DishAnalysisPage()),
+        'permission': 'view_marketing',
+      },
+      {
+        'icon': Icons.assignment_rounded,
+        'label': '创建订单',
+        'color': const Color(0xFFFFB900),
         'onTap': () => Get.to(() => const MerchantCreateOrderPage()),
         'permission': 'edit_dish_price',
       },
       {
-        'icon': Icons.event_available,
-        'label': '设置预约',
-        'onTap': () async {
-          // 从SharedPreferences获取餐厅信息
-          try {
-            final prefs = await SharedPreferences.getInstance();
-            final restaurantInfoStr = prefs.getString('selected_restaurant');
-
-            if (restaurantInfoStr != null) {
-              final restaurantInfo = jsonDecode(restaurantInfoStr);
-              final restaurantId = restaurantInfo['id'];
-              print('📍 [设置预约] 使用餐厅ID: $restaurantId');
-
-              // 进入预约配置展示页面（先查看，再编辑）
-              Get.to(
-                  () => BookingConfigDisplayPage(restaurantId: restaurantId));
-            } else {
-              Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
-            }
-          } catch (e) {
-            print('❌ [设置预约] 获取餐厅信息失败: $e');
-            Fluttertoast.showToast(msg: '获取餐厅信息失败');
-          }
-        },
-        'permission': 'edit_reservation_config', // 需要预约配置编辑权限
-      },
-      {
-        'icon': Icons.add_box,
-        'label': '参与活动',
-        'onTap': () {
-          // 导航到商家活动参与页面
-          Get.toNamed(AppRoutes.merchantActivities);
-        },
-        'permission': 'view_marketing', // 需要营销活动权限
-      },
-      {
-        'icon': Icons.group,
-        'label': '成员管理',
-        'onTap': () {
-          Get.toNamed(AppRoutes.memberManagement);
-        },
-        'permission': 'access_member_management', // 需要成员管理权限
-      },
-      {
-        'icon': Icons.verified_user,
+        'icon': Icons.qr_code_scanner_rounded,
         'label': '到店验证',
+        'color': const Color(0xFF2D9CDB),
         'onTap': () async {
-          // 显示完整的验证+桌号选择流程
           final result =
               await VerificationDialogs.showVerificationAndTableFlow(context);
           if (result != null && result.verified) {
             try {
-              // 显示加载提示
               Fluttertoast.showToast(
-                msg: '正在确认到店...',
-                backgroundColor: Colors.orange,
-              );
-
-              // 调用确认到店API
+                  msg: '正在确认到店...', backgroundColor: Colors.orange);
               final response = await _apiService.post(
                 ApiConfig.confirmArrival,
                 data: {
                   'verification_code': result.verificationCode,
                   'table_name': result.selectedTable,
-                  'confirmed_by': 'merchant', // 标识是商家确认
+                  'confirmed_by': 'merchant',
                 },
               );
-
               if (response.data['success'] == true) {
-                // 到店确认成功
                 Fluttertoast.showToast(
                   msg: result.selectedTable != null
                       ? '到店确认成功！桌号：${result.selectedTable}'
                       : '到店确认成功！',
                   backgroundColor: Colors.green,
                 );
-                print(
-                    '🎉 到店确认成功 - 验证码: ${result.verificationCode}, 桌号: ${result.selectedTable}');
-
-                // 刷新数据
-                await Future.wait([
-                  _loadDailyStats(),
-                  _loadPendingOrders(),
-                ]);
+                await Future.wait([_loadDailyStats(), _loadPendingOrders()]);
               } else {
-                // 确认失败
                 Fluttertoast.showToast(
                   msg: response.data['message'] ?? '到店确认失败',
                   backgroundColor: Colors.red,
                 );
               }
             } catch (e) {
-              print('❌ 到店确认API错误: $e');
               Fluttertoast.showToast(
-                msg: '网络错误，请重试',
-                backgroundColor: Colors.red,
-              );
+                  msg: '网络错误，请重试', backgroundColor: Colors.red);
             }
           }
         },
-        'permission': 'scan_checkin', // 需要扫码到店权限
+        'permission': 'scan_checkin',
       },
       {
-        'icon': Icons.rule,
-        'label': '预订限制',
+        'icon': Icons.admin_panel_settings_rounded,
+        'label': '黑名单管理',
+        'color': const Color(0xFFEB5757),
+        'onTap': () => Get.toNamed(AppRoutes.blacklistManagement),
+        'permission': 'manage_blacklist',
+      },
+      {
+        'icon': Icons.event_available_rounded,
+        'label': '设置预约',
+        'color': const Color(0xFF9B51E0),
         'onTap': () async {
-          // 从SharedPreferences获取餐厅信息
           try {
             final prefs = await SharedPreferences.getInstance();
             final restaurantInfoStr = prefs.getString('selected_restaurant');
-
             if (restaurantInfoStr != null) {
               final restaurantInfo = jsonDecode(restaurantInfoStr);
               final restaurantId = restaurantInfo['id'];
-              print(' [预订限制规则] 使用餐厅ID: $restaurantId');
-
-              // 进入违约规则配置页面
+              Get.to(
+                  () => BookingConfigDisplayPage(restaurantId: restaurantId));
+            } else {
+              Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
+            }
+          } catch (e) {
+            Fluttertoast.showToast(msg: '获取餐厅信息失败');
+          }
+        },
+        'permission': 'edit_reservation_config',
+      },
+      {
+        'icon': Icons.schedule_rounded,
+        'label': '预订限制',
+        'color': const Color(0xFF2F80ED),
+        'onTap': () async {
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            final restaurantInfoStr = prefs.getString('selected_restaurant');
+            if (restaurantInfoStr != null) {
+              final restaurantInfo = jsonDecode(restaurantInfoStr);
+              final restaurantId = restaurantInfo['id'];
               Get.toNamed(AppRoutes.violationRules, arguments: {
                 'restaurantId': restaurantId,
                 'restaurantName': restaurantInfo['name'] ?? '餐厅',
@@ -902,42 +1010,29 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
               Fluttertoast.showToast(msg: '暂无餐厅信息，请先选择餐厅');
             }
           } catch (e) {
-            print(' [预订限制规则] 获取餐厅信息失败: $e');
             Fluttertoast.showToast(msg: '获取餐厅信息失败');
           }
         },
-        'permission': 'edit_violation_rules', // 需要违约规则编辑权限
+        'permission': 'edit_violation_rules',
       },
       {
-        'icon': Icons.local_offer,
-        'label': '添加标签',
-        'onTap': () {
-          Get.toNamed(AppRoutes.storeTags);
-        },
-        'permission': 'manage_store_tags',
-      },
-      {
-        'icon': Icons.bar_chart_rounded,
-        'label': '菜品分析',
-        'onTap': () {
-          Get.to(() => const DishAnalysisPage());
-        },
+        'icon': Icons.card_giftcard_rounded,
+        'label': '参与活动',
+        'color': const Color(0xFFF45B96),
+        'onTap': () => Get.toNamed(AppRoutes.merchantActivities),
         'permission': 'view_marketing',
       },
       {
-        'icon': Icons.block,
-        'label': '黑名单管理',
-        'onTap': () {
-          // 进入黑名单管理页面
-          Get.toNamed(AppRoutes.blacklistManagement);
-        },
-        'permission': 'manage_blacklist', // 需要黑名单管理权限
+        'icon': Icons.local_offer_rounded,
+        'label': '添加标签',
+        'color': const Color(0xFF13C2C2),
+        'onTap': () => Get.toNamed(AppRoutes.storeTags),
+        'permission': 'manage_store_tags',
       },
     ];
 
-    // 店长显示所有功能，其他角色根据权限筛选
     final actions = PermissionHelper.isOwner()
-        ? allActions // 店长显示所有快捷功能
+        ? allActions
         : allActions.where((action) {
             final permission = action['permission'] as String;
             switch (permission) {
@@ -953,91 +1048,41 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
               case 'edit_member_benefit':
                 return PermissionHelper.canEditMemberBenefit();
               case 'scan_checkin':
-                return PermissionHelper.hasPermission('scan_checkin'); // 到店验证权限
+                return PermissionHelper.hasPermission('scan_checkin');
               case 'edit_violation_rules':
-                return PermissionHelper.hasPermission(
-                    'edit_violation_rules'); // 预订限制权限
+                return PermissionHelper.hasPermission('edit_violation_rules');
               case 'manage_store_tags':
-                return PermissionHelper.hasPermission(
-                    'manage_store_tags'); // 店铺标签管理权限
+                return PermissionHelper.hasPermission('manage_store_tags');
               case 'manage_blacklist':
-                return PermissionHelper.hasPermission(
-                    'manage_blacklist'); // 黑名单管理权限
+                return PermissionHelper.hasPermission('manage_blacklist');
               default:
                 return true;
             }
           }).toList();
 
-    // 🔍 如果员工没有任何快捷功能权限，显示提示
     if (actions.isEmpty) {
       return Container(
         margin: EdgeInsets.symmetric(horizontal: 16.w),
         padding: EdgeInsets.all(20.w),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(20.r),
           boxShadow: [
             BoxShadow(
-              color: Colors.grey.withOpacity(0.08),
-              blurRadius: 16,
+              color: Colors.black.withOpacity(0.02),
+              blurRadius: 10.r,
               offset: const Offset(0, 4),
-              spreadRadius: 0,
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: EdgeInsets.all(8.w),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFF6B35).withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.apps_outlined,
-                    color: const Color(0xFFFF6B35),
-                    size: 20.sp,
-                  ),
-                ),
-                SizedBox(width: 12.w),
-                Text(
-                  '快捷功能1',
-                  style: TextStyle(
-                    fontSize: 18.sp,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 16.h),
-            Container(
-              padding: EdgeInsets.all(20.w),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8F9FA),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    color: Colors.grey[600],
-                    size: 20.sp,
-                  ),
-                  SizedBox(width: 8.w),
-                  Expanded(
-                    child: Text(
-                      '员工权限暂无可用的快捷功能\n如需使用相关功能，请联系管理员',
-                      style: TextStyle(
-                        fontSize: 14.sp,
-                        color: Colors.grey[600],
-                      ),
-                    ),
-                  ),
-                ],
+            Icon(Icons.info_outline, color: Colors.grey[600], size: 20.sp),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: Text(
+                '员工权限暂无可用的快捷功能\n如需使用相关功能，请联系管理员',
+                style: TextStyle(fontSize: 14.sp, color: Colors.grey[600]),
               ),
             ),
           ],
@@ -1047,305 +1092,78 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
 
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 16.w),
-      padding: EdgeInsets.all(20.w),
+      padding: EdgeInsets.fromLTRB(12.w, 24.h, 12.w, 16.h),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(20.r),
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withOpacity(0.08),
-            blurRadius: 16,
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 10.r,
             offset: const Offset(0, 4),
-            spreadRadius: 0,
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: EdgeInsets.all(8.w),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.apps_outlined,
-                  color: const Color(0xFFFF6B35),
-                  size: 20.sp,
-                ),
-              ),
-              SizedBox(width: 12.w),
-              Text(
-                '快捷功能3',
-                style: TextStyle(
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 16.h),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const int columns = 4;
-              const double hGap = 8;
-              const double vGap = 12;
-              // 每格实际可用宽度
-              final double itemWidth =
-                  (constraints.maxWidth - hGap * (columns - 1)) / columns;
-              // 图标容器占格宽的 60%
-              final double iconBox = itemWidth * 0.60;
-              // 图标本身占容器的 55%
-              final double iconSize = iconBox * 0.55;
-              // 文字高度估算（单行）
-              const double textH = 13.0;
-              // 每格总高度 = 上内边距 + 图标 + 间隔 + 文字 + 下内边距
-              final double itemHeight = 8 + iconBox + 6 + textH + 8;
-              final double aspectRatio = itemWidth / itemHeight;
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const int columns = 4;
+          const double hGap = 8;
+          const double vGap = 20;
 
-              return GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  childAspectRatio: aspectRatio,
-                  crossAxisSpacing: hGap,
-                  mainAxisSpacing: vGap,
-                ),
-                itemCount: actions.length,
-                itemBuilder: (context, index) {
-                  final action = actions[index];
-                  return GestureDetector(
-                    onTap: action['onTap'] as VoidCallback,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: iconBox,
-                          height: iconBox,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFF6B35).withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(
-                            action['icon'] as IconData,
-                            color: const Color(0xFFFF6B35),
-                            size: iconSize,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          action['label'] as String,
-                          style: TextStyle(
-                            fontSize: 10.sp,
-                            fontWeight: FontWeight.w500,
-                            color: Colors.black87,
-                          ),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
+          final double itemWidth =
+              (constraints.maxWidth - hGap * (columns - 1)) / columns;
+          final double iconBoxSize = 48.w;
+
+          return GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              childAspectRatio: itemWidth / (iconBoxSize + 28.h),
+              crossAxisSpacing: hGap,
+              mainAxisSpacing: vGap,
+            ),
+            itemCount: actions.length,
+            itemBuilder: (context, index) {
+              final action = actions[index];
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: action['onTap'] as VoidCallback,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: iconBoxSize,
+                      height: iconBoxSize,
+                      decoration: BoxDecoration(
+                        color: action['color'] as Color,
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        action['icon'] as IconData,
+                        color: Colors.white,
+                        size: 24.sp,
+                      ),
                     ),
-                  );
-                },
+                    SizedBox(height: 8.h),
+                    Text(
+                      action['label'] as String,
+                      style: TextStyle(
+                        fontSize: 11.5.sp,
+                        fontWeight: FontWeight.w500,
+                        color: const Color(0xFF333333),
+                      ),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               );
             },
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPendingItems() {
-    if (_isPendingOrdersLoading) {
-      return const PendingItemsSkeleton();
-    }
-
-    return Container(
-      margin: EdgeInsets.fromLTRB(16.w, 0, 16.w, 0), // 移除底部边距，在外层处理
-      padding: EdgeInsets.all(20.w),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-            spreadRadius: 0,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: EdgeInsets.all(8.w),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF6B35).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.pending_actions_outlined,
-                  color: const Color(0xFFFF6B35),
-                  size: 20.sp,
-                ),
-              ),
-              SizedBox(width: 12.w),
-              Text(
-                '待处理',
-                style: TextStyle(
-                  fontSize: 18.sp,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.black87,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 16.h),
-          GestureDetector(
-            onTap: () {
-              widget.onSwitchToOrderTab?.call(orderTabIndex: 1);
-            },
-            child: _buildPendingItem(
-              Icons.receipt_long,
-              '待处理订单',
-              _isPendingOrdersLoading
-                  ? '...'
-                  : '${_pendingOrdersData?['pending_count'] ?? 0}',
-              Colors.orange,
-              showBadgeAlways: true, // 待处理订单徽标一直显示
-            ),
-          ),
-          Divider(
-            height: 24.h,
-            color: Colors.grey[200],
-            thickness: 1,
-            indent: 60.w,
-          ),
-          _buildPendingItem(
-            Icons.rate_review,
-            '待回复评价',
-            '0', // 这里应该从API获取真实数据
-            Colors.blue,
-            // showBadgeAlways默认为false，只有非0才显示徽标
-          ),
-          Divider(
-            height: 24.h,
-            color: Colors.grey[200],
-            thickness: 1,
-            indent: 60.w,
-          ),
-          _buildPendingItem(
-            Icons.notification_important,
-            '系统通知',
-            '0', // 这里应该从API获取真实数据
-            Colors.red,
-            // showBadgeAlways默认为false，只有非0才显示徽标
-          ),
-          Divider(
-            height: 24.h,
-            color: Colors.grey[200],
-            thickness: 1,
-            indent: 60.w,
-          ),
-          GestureDetector(
-            onTap: () async {
-              final prefs = await SharedPreferences.getInstance();
-              final info = prefs.getString('selected_restaurant');
-              if (info != null) {
-                final restaurantId = jsonDecode(info)['id'];
-                await Get.toNamed(
-                  AppRoutes.complaintNotifications,
-                  arguments: {'restaurantId': restaurantId},
-                );
-                _loadComplaintCount();
-              }
-            },
-            child: _buildPendingItem(
-              Icons.warning_amber_rounded,
-              '待处理通知',
-              '$_complaintCount',
-              Colors.deepOrange,
-              showBadgeAlways: true,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPendingItem(
-      IconData icon, String title, String count, Color color,
-      {bool showBadgeAlways = false}) {
-    // 判断是否显示徽标
-    bool shouldShowBadge =
-        showBadgeAlways || (count != '0' && count.isNotEmpty);
-
-    return Container(
-      padding: EdgeInsets.symmetric(vertical: 8.h),
-      child: Row(
-        children: [
-          Container(
-            width: 44.w,
-            height: 44.w,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 22.sp),
-          ),
-          SizedBox(width: 16.w),
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 16.sp,
-                fontWeight: FontWeight.w500,
-                color: Colors.black87,
-              ),
-            ),
-          ),
-          // 条件显示徽标
-          if (shouldShowBadge) ...[
-            Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: color.withOpacity(0.3),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Text(
-                count,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 13.sp,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            SizedBox(width: 12.w),
-          ] else
-            SizedBox(width: 12.w), // 保持布局一致性
-          Icon(
-            Icons.chevron_right_rounded,
-            color: Colors.grey[400],
-            size: 20.sp,
-          ),
-        ],
+          );
+        },
       ),
     );
   }

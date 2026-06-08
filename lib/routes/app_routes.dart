@@ -34,6 +34,8 @@ import '../pages/settings/violation_rules_page.dart';
 import '../pages/blacklist/blacklist_management_page.dart';
 import '../pages/complaint/complaint_notifications_page.dart';
 import '../pages/order/pending_orders_page.dart';
+import '../pages/notifications/system_notifications_page.dart';
+import '../pages/notifications/tag_application_detail_page.dart';
 
 class AppRoutes {
   // 路由名称
@@ -72,6 +74,9 @@ class AppRoutes {
   static const String complaintNotifications = '/complaint-notifications';
   static const String pendingOrders = '/pending-orders';
   static const String storeTags = '/store-tags';
+  static const String systemNotifications = '/notifications/system';
+  static const String tagApplicationDetail =
+      '/notifications/tag-application-detail';
 
   // 路由页面
   static final routes = [
@@ -221,6 +226,14 @@ class AppRoutes {
     GetPage(
       name: storeTags,
       page: () => const StoreTagsPage(),
+    ),
+    GetPage(
+      name: systemNotifications,
+      page: () => const SystemNotificationsPage(),
+    ),
+    GetPage(
+      name: tagApplicationDetail,
+      page: () => const TagApplicationDetailPage(),
     ),
   ];
 }
