@@ -405,14 +405,17 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
       backgroundColor: const Color(0xFFF5F7FB),
       appBar: AppBar(
         elevation: 0,
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         backgroundColor: const Color(0xFFF5F7FB),
         titleSpacing: 20.w,
         automaticallyImplyLeading: false,
+        centerTitle: true,
         title: Text(
           '商家中心',
           style: TextStyle(
             color: Colors.black,
-            fontSize: 26.sp,
+            fontSize: 18.sp,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -451,63 +454,7 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
               ),
             ),
           ),
-          // 到店验证/扫码
-          GestureDetector(
-            onTap: () async {
-              final result =
-                  await VerificationDialogs.showVerificationAndTableFlow(
-                      context);
-              if (result != null && result.verified) {
-                try {
-                  Fluttertoast.showToast(
-                    msg: '正在确认到店...',
-                    backgroundColor: Colors.orange,
-                  );
-                  final response = await _apiService.post(
-                    ApiConfig.confirmArrival,
-                    data: {
-                      'verification_code': result.verificationCode,
-                      'table_name': result.selectedTable,
-                      'confirmed_by': 'merchant',
-                    },
-                  );
-                  if (response.data['success'] == true) {
-                    Fluttertoast.showToast(
-                      msg: result.selectedTable != null
-                          ? '到店确认成功！桌号：${result.selectedTable}'
-                          : '到店确认成功！',
-                      backgroundColor: Colors.green,
-                    );
-                    await Future.wait([
-                      _loadDailyStats(),
-                      _loadPendingOrders(),
-                    ]);
-                  } else {
-                    Fluttertoast.showToast(
-                      msg: response.data['message'] ?? '到店确认失败',
-                      backgroundColor: Colors.red,
-                    );
-                  }
-                } catch (e) {
-                  Fluttertoast.showToast(
-                    msg: '网络错误，请重试',
-                    backgroundColor: Colors.red,
-                  );
-                }
-              }
-            },
-            child: Container(
-              margin: EdgeInsets.only(right: 16.w, left: 8.w),
-              width: 44.w,
-              height: 44.h,
-              alignment: Alignment.center,
-              child: Icon(
-                Icons.qr_code_scanner_rounded,
-                color: Colors.black,
-                size: 26.sp,
-              ),
-            ),
-          ),
+          SizedBox(width: 16.w),
         ],
       ),
       body: RefreshIndicator(
@@ -540,10 +487,71 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
               // 快捷功能
               _buildQuickActions(),
 
+              SizedBox(height: 20.h),
+
+              // // 通知栏
+              // _buildNoticeBar(),
+
               // 底部安全区域
               SizedBox(height: 32.h),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoticeBar() {
+    return GestureDetector(
+      onTap: () {
+        // 跳转到通知详情
+      },
+      child: Container(
+        margin: EdgeInsets.symmetric(horizontal: 16.w),
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 16.h),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16.r),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.02),
+              blurRadius: 10.r,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.campaign_outlined,
+              color: const Color(0xFFFF4D4F),
+              size: 24.sp,
+            ),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: Text(
+                '平台规则更新通知',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
+                ),
+              ),
+            ),
+            Text(
+              '查看详情',
+              style: TextStyle(
+                fontSize: 13.sp,
+                color: Colors.grey[500],
+              ),
+            ),
+            SizedBox(width: 2.w),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: Colors.grey[400],
+              size: 16.sp,
+            ),
+          ],
         ),
       ),
     );
@@ -562,57 +570,42 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
     // 获取头像/店铺封面
     final String? avatarUrl = _merchantData?['avatar'] as String?;
     String? coverImage = avatarUrl;
-    String typesDisplay = '川菜 · 家常菜';
     final List? restaurants = _merchantData?['restaurants'] as List?;
     if (restaurants != null && restaurants.isNotEmpty) {
       final restaurant = restaurants[0];
       if (coverImage == null || coverImage.isEmpty) {
         coverImage = restaurant['cover_image'] as String?;
       }
-      final typeNames = restaurant['restaurant_type_names'] as List?;
-      if (typeNames != null && typeNames.isNotEmpty) {
-        typesDisplay = typeNames.join(' · ');
-      }
     }
 
     Widget imageWidget;
     if (coverImage != null && coverImage.isNotEmpty) {
-      imageWidget = ClipRRect(
-        borderRadius: BorderRadius.circular(16.r),
-        child: Image.network(
-          coverImage,
-          width: 64.w,
-          height: 64.w,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => Container(
-            width: 64.w,
-            height: 64.w,
-            decoration: BoxDecoration(
-              color: const Color(0xFFFF6B35).withOpacity(0.1),
-              borderRadius: BorderRadius.circular(16.r),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.storefront_rounded,
-              color: const Color(0xFFFF6B35),
-              size: 32.sp,
-            ),
+      imageWidget = Container(
+        width: 80.w,
+        height: 80.w,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          image: DecorationImage(
+            image: NetworkImage(coverImage),
+            fit: BoxFit.cover,
           ),
+          border: Border.all(color: Colors.grey.withOpacity(0.2), width: 1),
         ),
       );
     } else {
       imageWidget = Container(
-        width: 64.w,
-        height: 64.w,
+        width: 80.w,
+        height: 80.w,
         decoration: BoxDecoration(
-          color: const Color(0xFFFF6B35).withOpacity(0.1),
-          borderRadius: BorderRadius.circular(16.r),
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.grey.withOpacity(0.2), width: 1),
         ),
         alignment: Alignment.center,
         child: Icon(
           Icons.storefront_rounded,
           color: const Color(0xFFFF6B35),
-          size: 32.sp,
+          size: 40.sp,
         ),
       );
     }
@@ -627,24 +620,13 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         }
       },
       child: Container(
-        margin: EdgeInsets.symmetric(horizontal: 16.w),
-        padding: EdgeInsets.all(16.w),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20.r),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.02),
-              blurRadius: 10.r,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
+        padding: EdgeInsets.symmetric(horizontal: 20.w, vertical: 10.h),
+        color: Colors.transparent,
         child: Row(
           children: [
             // 左边图片
             imageWidget,
-            SizedBox(width: 16.w),
+            SizedBox(width: 20.w),
             // 中间内容
             Expanded(
               child: Column(
@@ -656,64 +638,56 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
                         child: Text(
                           restaurantName,
                           style: TextStyle(
-                            color: Colors.black87,
-                            fontSize: 18.sp,
+                            color: Colors.black,
+                            fontSize: 22.sp,
                             fontWeight: FontWeight.bold,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      SizedBox(width: 8.w),
-                      // 营业状态标签 "营业中"
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: 6.w, vertical: 2.h),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE6F7F0),
-                          borderRadius: BorderRadius.circular(4.r),
-                        ),
-                        child: Text(
-                          statusDisplay,
-                          style: TextStyle(
-                            color: const Color(0xFF00B578),
-                            fontSize: 10.sp,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: 8.h),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          typesDisplay,
-                          style: TextStyle(
-                            color: Colors.grey[500],
-                            fontSize: 13.sp,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       SizedBox(width: 4.w),
-                      // Icon(
-                      //   Icons.chevron_right_rounded,
-                      //   color: Colors.grey[400],
-                      //   size: 16.sp,
-                      // ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.black,
+                        size: 24.sp,
+                      ),
                     ],
+                  ),
+                  SizedBox(height: 12.h),
+                  // 营业状态标签 "营业中"
+                  Container(
+                    padding:
+                        EdgeInsets.symmetric(horizontal: 10.w, vertical: 4.h),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEAEA),
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 6.w,
+                          height: 6.w,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFFF4D4F),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        SizedBox(width: 4.w),
+                        Text(
+                          statusDisplay,
+                          style: TextStyle(
+                            color: const Color(0xFFFF4D4F),
+                            fontSize: 12.sp,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ),
-            // 最右侧箭头
-            Icon(
-              Icons.chevron_right_rounded,
-              color: Colors.grey[400],
-              size: 24.sp,
             ),
           ],
         ),
@@ -727,7 +701,8 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
     }
 
     final orderCount = _dailyStatsData?['order_count'] ?? 128;
-    final revenue = _dailyStatsData?['revenue'] ?? 8680.0;
+    final revenue = _dailyStatsData?['revenue'] ?? 3210.0;
+    final avgPrice = _dailyStatsData?['avg_price'] ?? 98;
 
     // 格式化营业额
     final String formattedRevenue = PermissionHelper.canViewRevenue()
@@ -739,7 +714,7 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
       padding: EdgeInsets.all(20.w),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
+        borderRadius: BorderRadius.circular(16.r),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.02),
@@ -769,12 +744,13 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
                 child: Row(
                   children: [
                     Text(
-                      '更多',
+                      '查看更多',
                       style: TextStyle(
                         fontSize: 13.sp,
                         color: Colors.grey[500],
                       ),
                     ),
+                    SizedBox(width: 2.w),
                     Icon(
                       Icons.chevron_right_rounded,
                       color: Colors.grey[400],
@@ -787,103 +763,92 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
           ),
           SizedBox(height: 24.h),
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               // 营业额
-              Expanded(
-                child: GestureDetector(
-                  onTap: PermissionHelper.canViewRevenue()
-                      ? () {
-                          widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
-                        }
-                      : () {
-                          Fluttertoast.showToast(msg: '员工权限无法查看营收数据');
-                        },
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 44.w,
-                        height: 44.w,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE8F2FF),
-                          borderRadius: BorderRadius.circular(10.r),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '¥',
-                          style: TextStyle(
-                            color: const Color(0xFF2F80ED),
-                            fontSize: 18.sp,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
-                        '营业额(元)',
-                        style: TextStyle(
-                          fontSize: 12.sp,
-                          color: Colors.grey[500],
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
-                        formattedRevenue,
-                        style: TextStyle(
-                          fontSize: 20.sp,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildDataColumn(
+                icon: Icons.currency_yuan_rounded,
+                value: formattedRevenue,
+                label: '营业额(元)',
+                onTap: PermissionHelper.canViewRevenue()
+                    ? () {
+                        widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
+                      }
+                    : () {
+                        Fluttertoast.showToast(msg: '员工权限无法查看营收数据');
+                      },
               ),
-              // 有效订单
-              Expanded(
-                child: GestureDetector(
-                  onTap: () {
-                    widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
-                  },
-                  child: Column(
-                    children: [
-                      Container(
-                        width: 44.w,
-                        height: 44.w,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE6F7F0),
-                          borderRadius: BorderRadius.circular(10.r),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.local_mall_rounded,
-                          color: const Color(0xFF00B578),
-                          size: 20.sp,
-                        ),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
-                        '有效订单(单)',
-                        style: TextStyle(
-                          fontSize: 12.sp,
-                          color: Colors.grey[500],
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      SizedBox(height: 8.h),
-                      Text(
-                        '$orderCount',
-                        style: TextStyle(
-                          fontSize: 20.sp,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              // 订单数
+              _buildDataColumn(
+                icon: Icons.assignment_rounded,
+                value: '$orderCount',
+                label: '订单数',
+                onTap: () {
+                  widget.onSwitchToOrderTab?.call(orderTabIndex: 0);
+                },
+              ),
+              // 客单价
+              _buildDataColumn(
+                icon: Icons.trending_up_rounded,
+                value: '$avgPrice',
+                label: '客单价(元)',
               ),
             ],
+          ),
+          SizedBox(height: 20.h),
+          Center(
+            child: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: Colors.grey[400],
+              size: 24.sp,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDataColumn({
+    required IconData icon,
+    required String value,
+    required String label,
+    VoidCallback? onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        children: [
+          Container(
+            width: 40.w,
+            height: 40.w,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.grey.withOpacity(0.2), width: 1),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              icon,
+              color: const Color(0xFFFF4D4F),
+              size: 20.sp,
+            ),
+          ),
+          SizedBox(height: 12.h),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 18.sp,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+          SizedBox(height: 6.h),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: Colors.grey[500],
+            ),
           ),
         ],
       ),
@@ -894,37 +859,32 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
     // 🔐 根据权限筛选可用的快捷功能
     final allActions = [
       {
-        'icon': Icons.room_service_rounded,
+        'icon': Icons.room_service_outlined,
         'label': '菜品管理',
-        'color': const Color(0xFFFF8F00),
         'onTap': () => Get.toNamed(AppRoutes.dishList),
         'permission': 'edit_dish_price',
       },
       {
-        'icon': Icons.person_rounded,
+        'icon': Icons.people_outline_rounded,
         'label': '成员管理',
-        'color': const Color(0xFF2F80ED),
         'onTap': () => Get.toNamed(AppRoutes.memberManagement),
         'permission': 'access_member_management',
       },
       {
-        'icon': Icons.bar_chart_rounded,
+        'icon': Icons.pie_chart_outline_rounded,
         'label': '菜品分析',
-        'color': const Color(0xFF00B578),
         'onTap': () => Get.to(() => const DishAnalysisPage()),
         'permission': 'view_marketing',
       },
       {
-        'icon': Icons.assignment_rounded,
-        'label': '创建订单',
-        'color': const Color(0xFFFFB900),
+        'icon': Icons.assignment_outlined,
+        'label': '商家创建订单',
         'onTap': () => Get.to(() => const MerchantCreateOrderPage()),
         'permission': 'edit_dish_price',
       },
       {
         'icon': Icons.qr_code_scanner_rounded,
         'label': '到店验证',
-        'color': const Color(0xFF2D9CDB),
         'onTap': () async {
           final result =
               await VerificationDialogs.showVerificationAndTableFlow(context);
@@ -963,16 +923,14 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         'permission': 'scan_checkin',
       },
       {
-        'icon': Icons.admin_panel_settings_rounded,
+        'icon': Icons.person_off_outlined,
         'label': '黑名单管理',
-        'color': const Color(0xFFEB5757),
         'onTap': () => Get.toNamed(AppRoutes.blacklistManagement),
         'permission': 'manage_blacklist',
       },
       {
-        'icon': Icons.event_available_rounded,
+        'icon': Icons.event_available_outlined,
         'label': '设置预约',
-        'color': const Color(0xFF9B51E0),
         'onTap': () async {
           try {
             final prefs = await SharedPreferences.getInstance();
@@ -992,9 +950,8 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         'permission': 'edit_reservation_config',
       },
       {
-        'icon': Icons.schedule_rounded,
+        'icon': Icons.lock_outline_rounded,
         'label': '预订限制',
-        'color': const Color(0xFF2F80ED),
         'onTap': () async {
           try {
             final prefs = await SharedPreferences.getInstance();
@@ -1016,16 +973,14 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         'permission': 'edit_violation_rules',
       },
       {
-        'icon': Icons.card_giftcard_rounded,
+        'icon': Icons.card_giftcard_outlined,
         'label': '参与活动',
-        'color': const Color(0xFFF45B96),
         'onTap': () => Get.toNamed(AppRoutes.merchantActivities),
         'permission': 'view_marketing',
       },
       {
-        'icon': Icons.local_offer_rounded,
+        'icon': Icons.local_offer_outlined,
         'label': '添加标签',
-        'color': const Color(0xFF13C2C2),
         'onTap': () => Get.toNamed(AppRoutes.storeTags),
         'permission': 'manage_store_tags',
       },
@@ -1066,7 +1021,7 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
         padding: EdgeInsets.all(20.w),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(20.r),
+          borderRadius: BorderRadius.circular(16.r),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.02),
@@ -1090,12 +1045,15 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
       );
     }
 
+    // 补齐 4 的倍数以便画网格线
+    final int emptyCells = (4 - actions.length % 4) % 4;
+    final int totalCells = actions.length + emptyCells;
+
     return Container(
       margin: EdgeInsets.symmetric(horizontal: 16.w),
-      padding: EdgeInsets.fromLTRB(12.w, 24.h, 12.w, 16.h),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20.r),
+        borderRadius: BorderRadius.circular(16.r),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.02),
@@ -1104,66 +1062,97 @@ class _HomeTabPageState extends State<HomeTabPage> with WidgetsBindingObserver {
           ),
         ],
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const int columns = 4;
-          const double hGap = 8;
-          const double vGap = 20;
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16.r),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const int columns = 4;
+            final double itemWidth = constraints.maxWidth / columns;
+            // 设定一个固定的高宽比
+            final double itemHeight = itemWidth * 1.1;
 
-          final double itemWidth =
-              (constraints.maxWidth - hGap * (columns - 1)) / columns;
-          final double iconBoxSize = 48.w;
-
-          return GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              childAspectRatio: itemWidth / (iconBoxSize + 28.h),
-              crossAxisSpacing: hGap,
-              mainAxisSpacing: vGap,
-            ),
-            itemCount: actions.length,
-            itemBuilder: (context, index) {
-              final action = actions[index];
-              return GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: action['onTap'] as VoidCallback,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: iconBoxSize,
-                      height: iconBoxSize,
-                      decoration: BoxDecoration(
-                        color: action['color'] as Color,
-                        borderRadius: BorderRadius.circular(14.r),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        action['icon'] as IconData,
-                        color: Colors.white,
-                        size: 24.sp,
+            return GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                childAspectRatio: itemWidth / itemHeight,
+                crossAxisSpacing: 0,
+                mainAxisSpacing: 0,
+              ),
+              itemCount: totalCells,
+              itemBuilder: (context, index) {
+                // 如果是空白占位单元格
+                if (index >= actions.length) {
+                  return Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        right: BorderSide(
+                          color: index % columns == columns - 1
+                              ? Colors.transparent
+                              : Colors.grey.withOpacity(0.1),
+                          width: 1,
+                        ),
+                        bottom: BorderSide(
+                          color: index >= totalCells - columns
+                              ? Colors.transparent
+                              : Colors.grey.withOpacity(0.1),
+                          width: 1,
+                        ),
                       ),
                     ),
-                    SizedBox(height: 8.h),
-                    Text(
-                      action['label'] as String,
-                      style: TextStyle(
-                        fontSize: 11.5.sp,
-                        fontWeight: FontWeight.w500,
-                        color: const Color(0xFF333333),
+                  );
+                }
+
+                final action = actions[index];
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: action['onTap'] as VoidCallback,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        right: BorderSide(
+                          color: index % columns == columns - 1
+                              ? Colors.transparent
+                              : Colors.grey.withOpacity(0.1),
+                          width: 1,
+                        ),
+                        bottom: BorderSide(
+                          color: index >= totalCells - columns
+                              ? Colors.transparent
+                              : Colors.grey.withOpacity(0.1),
+                          width: 1,
+                        ),
                       ),
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                  ],
-                ),
-              );
-            },
-          );
-        },
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          action['icon'] as IconData,
+                          color: Colors.black87,
+                          size: 32.sp,
+                        ),
+                        SizedBox(height: 12.h),
+                        Text(
+                          action['label'] as String,
+                          style: TextStyle(
+                            fontSize: 12.sp,
+                            fontWeight: FontWeight.w400,
+                            color: const Color(0xFF333333),
+                          ),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

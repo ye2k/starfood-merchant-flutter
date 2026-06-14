@@ -1,12 +1,12 @@
 class ApiConfig {
   // 基础URL - 根据环境切换
   // static const String baseUrl = 'http://127.0.0.1:8000';
-  static const baseUrl = 'http://192.168.1.12:8002/api/v1';
-  // static const baseUrl = 'http://192.168.1.12:8002/api/v1';
+  static const baseUrl = 'http://192.168.1.101:8002/api/v1';
+  // static const baseUrl = 'http://192.168.1.101:8002/api/v1';
 
   // WebSocket URL - 商家端订单通知
-  // static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
-  static const String websocketUrl = 'ws://192.168.1.12:8002/ws';
+  // static const String websocketUrl = 'ws://192.168.1.101:8002/ws';
+  static const String websocketUrl = 'ws://192.168.1.101:8002/ws';
   // 认证相关API - 复用用户端接口
   static const String merchantLogin = '/user/login/'; // 密码登录
   static const String merchantPhoneLogin = '/user/login/'; // 手机验证码登录（复用登录接口）
@@ -32,6 +32,8 @@ class ApiConfig {
   static const String switchRole = '/user/roles/switch/'; // 切换角色获取商家信息
   static const String businessHours = '/merchant/business-hours/'; // 营业时间管理
   static const String businessStatus = '/merchant/business-status/'; // 营业状态管理
+  static const String updateMerchantBasicInfo =
+      '/merchant/update-basic-info/'; // 更新门店基础信息
   static const String dailyStats = '/merchant/daily-stats/'; // 今日统计数据
   static const String pendingOrders = '/merchant/pending-orders/'; // 待处理订单
   static const String autoAccept = '/merchant/auto-accept/'; // 预约自动确认设置

@@ -5023,547 +5023,871 @@ class _OrderListPageState extends State<OrderListPage>
   /// 查看订单详情
   void _viewOrderDetail(Map<String, dynamic> order) {
     final statusInfo = _getStatusInfo(order['status'] ?? 'pending');
+    final status = (order['status'] ?? 'pending').toString();
+    final dishes = order['dishes'] is List ? order['dishes'] as List : const [];
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        height: MediaQuery.of(context).size.height * 0.85,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+    String getStatusMessage() {
+      switch (status) {
+        case 'dine_in_pending':
+          return '请提醒顾客到店后前往收银台核销';
+        case 'pending':
+          return '请尽快确认订单并安排顾客到店用餐';
+        case 'confirmed':
+          return '订单已确认，请按预约时间做好接待准备';
+        case 'verifying':
+          return '顾客已到店，请提醒顾客完成账单支付';
+        case 'paid':
+          return '顾客已完成支付，确认用餐无误后可完成订单';
+        case 'completed':
+          return '订单已完成，本次交易已处理完毕';
+        case 'cancelled_by_user':
+        case 'cancelled_by_merchant':
+        case 'cancelled_by_system':
+          return '该订单已取消，请关注取消原因及后续处理';
+        default:
+          return '请核对订单详情并按当前状态进行处理';
+      }
+    }
+
+    Widget buildInfoRow({
+      required IconData icon,
+      required String label,
+      required String value,
+      GestureTapCallback? onTap,
+      Color? valueColor,
+      FontWeight valueWeight = FontWeight.w500,
+      TextDecoration? decoration,
+    }) {
+      final valueWidget = Text(
+        value,
+        textAlign: TextAlign.right,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 14.sp,
+          height: 1.35,
+          color: valueColor ?? const Color(0xFF2F2F33),
+          fontWeight: valueWeight,
+          decoration: decoration,
         ),
-        child: Column(
+      );
+
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: 10.h),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            // 顶部指示条
-            Container(
-              margin: EdgeInsets.only(top: 12.h),
-              width: 40.w,
-              height: 4.h,
-              decoration: BoxDecoration(
-                color: Colors.grey[300],
-                borderRadius: BorderRadius.circular(2.r),
+            SizedBox(
+              width: 18.w,
+              child: Icon(
+                icon,
+                size: 17.sp,
+                color: const Color(0xFF8C8C92),
               ),
             ),
-
-            // 顶部标题栏
-            Container(
-              padding: EdgeInsets.fromLTRB(20.w, 16.h, 12.w, 16.h),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: Colors.grey[200]!, width: 1),
+            SizedBox(width: 10.w),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: const Color(0xFF3A3A40),
+                  fontWeight: FontWeight.w500,
                 ),
               ),
+            ),
+            SizedBox(width: 12.w),
+            Flexible(
+              flex: 2,
+              child: onTap == null
+                  ? valueWidget
+                  : GestureDetector(onTap: onTap, child: valueWidget),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget buildAmountRow({
+      required String label,
+      required String value,
+      Color? labelColor,
+      Color? valueColor,
+      FontWeight valueWeight = FontWeight.w500,
+      double top = 0,
+      double bottom = 8,
+      bool showInfoIcon = false,
+      double valueFontSize = 14,
+    }) {
+      return Padding(
+        padding: EdgeInsets.only(top: top.h, bottom: bottom.h),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '订单详情',
-                    style: TextStyle(
-                      fontSize: 20.sp,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: labelColor ?? const Color(0xFF3A3A40),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(context),
+                  if (showInfoIcon) ...[
+                    SizedBox(width: 6.w),
+                    Icon(
+                      Icons.info_outline,
+                      size: 15.sp,
+                      color: const Color(0xFF9B9BA1),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            SizedBox(width: 12.w),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: valueFontSize.sp,
+                color: valueColor ?? const Color(0xFF2F2F33),
+                fontWeight: valueWeight,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget buildDishItem(Map<String, dynamic> dish, {required bool isLast}) {
+      final imageUrl = _parseImageUrl(dish['image_url']);
+      final dishAmount = dish['total_price'] ??
+          dish['subtotal'] ??
+          dish['amount'] ??
+          dish['unit_price'] ??
+          0;
+      final amountText =
+          dishAmount is num ? '¥${dishAmount.toStringAsFixed(2)}' : '¥0.00';
+
+      return Container(
+        padding: EdgeInsets.symmetric(vertical: 12.h),
+        decoration: BoxDecoration(
+          border: isLast
+              ? null
+              : Border(
+                  bottom: BorderSide(
+                    color: const Color(0xFFF0F0F3),
+                    width: 1,
+                  ),
+                ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              flex: 7,
+              child: Row(
+                children: [
+                  Container(
+                    width: 42.w,
+                    height: 42.w,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F1F3),
+                      borderRadius: BorderRadius.circular(8.r),
+                      image: imageUrl != null
+                          ? DecorationImage(
+                              image: NetworkImage(imageUrl),
+                              fit: BoxFit.cover,
+                              onError: (_, __) {},
+                            )
+                          : null,
+                    ),
+                    child: imageUrl == null
+                        ? Icon(
+                            Icons.restaurant,
+                            size: 20.sp,
+                            color: const Color(0xFFB0B0B6),
+                          )
+                        : null,
+                  ),
+                  SizedBox(width: 10.w),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          dish['dish_name'] ?? '未知菜品',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            height: 1.25,
+                            fontWeight: FontWeight.w600,
+                            color: const Color(0xFF2F2F33),
+                          ),
+                        ),
+                        if ((dish['specifications'] ?? '')
+                                .toString()
+                                .isNotEmpty ||
+                            (dish['remarks'] ?? '').toString().isNotEmpty) ...[
+                          SizedBox(height: 3.h),
+                          Text(
+                            [
+                              if ((dish['specifications'] ?? '')
+                                  .toString()
+                                  .isNotEmpty)
+                                dish['specifications'],
+                              if ((dish['remarks'] ?? '').toString().isNotEmpty)
+                                dish['remarks'],
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.sp,
+                              color: const Color(0xFF9B9BA1),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
+            SizedBox(width: 8.w),
+            SizedBox(
+              width: 40.w,
+              child: Text(
+                '× ${(dish['quantity'] ?? 1).toString()}',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.sp,
+                  color: const Color(0xFF5A5A61),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            SizedBox(width: 8.w),
+            SizedBox(
+              width: 74.w,
+              child: Text(
+                amountText,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  color: const Color(0xFF2F2F33),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
-            // 详情内容
-            Expanded(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(20.w),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        final mediaQuery = MediaQuery.of(context);
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: mediaQuery.size.height * 0.88,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFDFDFD),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 24,
+                offset: const Offset(0, -8),
+              ),
+            ],
+          ),
+          child: Column(
+            children: [
+              Container(
+                margin: EdgeInsets.only(top: 10.h),
+                width: 38.w,
+                height: 4.h,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE3E3E7),
+                  borderRadius: BorderRadius.circular(999.r),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(16.w, 14.h, 10.w, 12.h),
+                child: Row(
                   children: [
-                    // 订单状态 - 醒目卡片
-                    Container(
-                      width: double.infinity,
-                      padding: EdgeInsets.all(16.w),
-                      decoration: BoxDecoration(
-                        color: statusInfo['color'].withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12.r),
-                        border: Border.all(
-                          color: statusInfo['color'].withOpacity(0.3),
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: EdgeInsets.all(8.w),
-                            decoration: BoxDecoration(
-                              color: statusInfo['color'].withOpacity(0.2),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              _getStatusIcon(order['status'] ?? 'pending'),
-                              color: statusInfo['color'],
-                              size: 24.sp,
-                            ),
-                          ),
-                          SizedBox(width: 12.w),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '订单状态',
-                                style: TextStyle(
-                                  fontSize: 12.sp,
-                                  color: Colors.grey[600],
-                                ),
-                              ),
-                              SizedBox(height: 2.h),
-                              Text(
-                                statusInfo['text'],
-                                style: TextStyle(
-                                  fontSize: 18.sp,
-                                  fontWeight: FontWeight.bold,
-                                  color: statusInfo['color'],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    SizedBox(height: 20.h),
-
-                    // 订单编号
-                    _buildDetailRow('订单编号', order['order_id'] ?? ''),
-
-                    // 顾客姓名（带尾号）
-                    _buildDetailRow(
-                      '顾客姓名',
-                      // '${order['customer_name'] ?? '匿名用户'} (尾号 ${(order['customer_phone'] ?? '').length >= 4 ? (order['customer_phone'] ?? '').substring((order['customer_phone'] ?? '').length - 4) : '****'})',
-                      '${order['customer_name'] ?? '匿名用户'} ',
-                    ),
-
-                    // 联系电话（可点击）
-                    _buildPhoneRow('联系电话', order['customer_phone'] ?? ''),
-
-                    // 预约时间（合并日期和时间）
-                    _buildDetailRow(
-                      '预约时间',
-                      '${order['booking_date'] ?? ''} ${order['booking_time'] ?? ''}',
-                    ),
-
-                    // 用餐人数
-                    _buildDetailRow('用餐人数', '${order['guest_count'] ?? 0}人'),
-
-                    // 下单时间（移到用餐人数下方）
-                    _buildDetailRow('下单时间', order['create_time'] ?? ''),
-
-                    // 菜品列表
-                    if (order['dishes'] != null &&
-                        (order['dishes'] as List).isNotEmpty) ...[
-                      SizedBox(height: 12.h),
-                      Text(
-                        '预定菜品',
+                    Expanded(
+                      child: Text(
+                        '订单详情',
                         style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black87,
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF1F1F24),
                         ),
                       ),
-                      SizedBox(height: 12.h),
-                      ...((order['dishes'] as List)
-                          .map((dish) => _buildDishItemSimple(dish))
-                          .toList()),
-
-                      // 总金额
-                      Divider(height: 24.h),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '菜品总额',
-                            style: TextStyle(
-                              fontSize: 15.sp,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '¥${order['total_amount']?.toStringAsFixed(2) ?? '0.00'}',
-                            style: TextStyle(
-                              fontSize: 18.sp,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFFFF6B35),
-                            ),
-                          ),
-                        ],
+                    ),
+                    IconButton(
+                      splashRadius: 18.r,
+                      onPressed: () => Navigator.pop(context),
+                      icon: Icon(
+                        Icons.close,
+                        size: 22.sp,
+                        color: const Color(0xFF2F2F33),
                       ),
-                      // 优惠总额（可点击查看明细）
-                      if (_hasDiscount(order)) ...[
-                        SizedBox(height: 8.h),
-                        GestureDetector(
-                          onTap: () => _showDiscountDetailDialog(order),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(16.w, 0, 16.w, 16.h),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: double.infinity,
+                        padding: EdgeInsets.fromLTRB(14.w, 14.h, 14.w, 14.h),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFAF6),
+                          borderRadius: BorderRadius.circular(14.r),
+                          border: Border.all(
+                            color: const Color(0xFFF2E6DA),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 26.w,
+                              height: 26.w,
+                              decoration: BoxDecoration(
+                                color: (statusInfo['color'] as Color)
+                                    .withOpacity(0.12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                _getStatusIcon(status),
+                                size: 15.sp,
+                                color: statusInfo['color'],
+                              ),
+                            ),
+                            SizedBox(width: 10.w),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '优惠总额',
+                                    statusInfo['text'],
                                     style: TextStyle(
-                                      fontSize: 14.sp,
-                                      color: Colors.grey[600],
+                                      fontSize: 16.sp,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFF2F2F33),
                                     ),
                                   ),
-                                  SizedBox(width: 4.w),
-                                  Icon(
-                                    Icons.info_outline,
-                                    size: 16.sp,
-                                    color: const Color(0xFFFF6B35),
+                                  SizedBox(height: 4.h),
+                                  Text(
+                                    getStatusMessage(),
+                                    style: TextStyle(
+                                      fontSize: 12.sp,
+                                      height: 1.35,
+                                      color: const Color(0xFF8C8C92),
+                                    ),
                                   ),
                                 ],
                               ),
-                              Text(
-                                '-¥${_getTotalSavings(order).toStringAsFixed(2)}',
-                                style: TextStyle(
-                                  fontSize: 16.sp,
-                                  fontWeight: FontWeight.w600,
-                                  color: const Color(0xFFFF6B35),
+                            ),
+                            SizedBox(width: 10.w),
+                            Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 10.w,
+                                vertical: 6.h,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(999.r),
+                                border: Border.all(
+                                  color: const Color(0xFFE8DED2),
+                                  width: 1,
                                 ),
                               ),
-                            ],
+                              child: Text(
+                                statusInfo['text'],
+                                style: TextStyle(
+                                  fontSize: 12.sp,
+                                  color: const Color(0xFF3A3A40),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: 14.h),
+                      Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14.r),
+                          border: Border.all(
+                            color: const Color(0xFFF0F0F3),
+                            width: 1,
                           ),
                         ),
-                      ],
-                      // 应实付合计（有折扣时显示）
-                      if (_hasDiscount(order) &&
-                          order['final_amount'] != null) ...[
-                        SizedBox(height: 8.h),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        child: Column(
                           children: [
-                            Text(
-                              '应实付合计',
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFF2C3E50),
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                14.w,
+                                10.h,
+                                14.w,
+                                8.h,
                               ),
-                            ),
-                            Text(
-                              '¥${(order['final_amount'] ?? 0).toDouble().toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.bold,
-                                color: const Color(0xFF2C3E50),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      // 佣金（平台收取3%）
-                      if (order['final_amount'] != null &&
-                          order['final_amount'] > 0) ...[
-                        SizedBox(height: 8.h),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  '平台佣金',
-                                  style: TextStyle(
-                                    fontSize: 14.sp,
-                                    color: Colors.grey[600],
+                              child: Column(
+                                children: [
+                                  buildInfoRow(
+                                    icon: Icons.receipt_long_outlined,
+                                    label: '订单编号',
+                                    value: '${order['order_id'] ?? ''}',
                                   ),
+                                  buildInfoRow(
+                                    icon: Icons.person_outline,
+                                    label: '顾客姓名',
+                                    value:
+                                        '${order['customer_name'] ?? '匿名用户'}',
+                                  ),
+                                  buildInfoRow(
+                                    icon: Icons.phone_outlined,
+                                    label: '联系电话',
+                                    value: '${order['customer_phone'] ?? ''}',
+                                    onTap: () => _makePhoneCall(
+                                      order['customer_phone'] ?? '',
+                                    ),
+                                  ),
+                                  buildInfoRow(
+                                    icon: Icons.alarm_outlined,
+                                    label: '预约时间',
+                                    value:
+                                        '${order['booking_date'] ?? ''} ${order['booking_time'] ?? ''}'
+                                            .trim(),
+                                  ),
+                                  buildInfoRow(
+                                    icon: Icons.group_outlined,
+                                    label: '用餐人数',
+                                    value: '${order['guest_count'] ?? 0}人',
+                                  ),
+                                  buildInfoRow(
+                                    icon: Icons.access_time_outlined,
+                                    label: '下单时间',
+                                    value: '${order['create_time'] ?? ''}',
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (dishes.isNotEmpty) ...[
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: const Color(0xFFF0F0F3),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  14.w,
+                                  12.h,
+                                  14.w,
+                                  6.h,
                                 ),
-                              ],
-                            ),
-                            Text(
-                              '-¥${_calculateCommission(order).toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.orange,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      // 代理费（千分之三）
-                      if (order['final_amount'] != null &&
-                          order['final_amount'] > 0) ...[
-                        SizedBox(height: 8.h),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '代理费 (0.3%)',
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                            Text(
-                              '-¥${_calculateAgentCommission(order).toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.orange[800],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      if (order['paid_amount'] != null &&
-                          order['paid_amount'] > 0) ...[
-                        SizedBox(height: 8.h),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '已支付',
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                color: Colors.grey[600],
-                              ),
-                            ),
-                            Text(
-                              '¥${order['paid_amount']?.toStringAsFixed(2) ?? '0.00'}',
-                              style: TextStyle(
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.green,
-                              ),
-                            ),
-                          ],
-                        ),
-                        // 未支付金额
-                        Builder(builder: (context) {
-                          final totalAmount =
-                              (order['total_amount'] ?? 0).toDouble();
-                          final totalSavings = _getTotalSavings(order);
-                          final paidAmount =
-                              (order['paid_amount'] ?? 0).toDouble();
-                          final unpaidAmount =
-                              totalAmount - totalSavings - paidAmount;
-                          if (unpaidAmount > 0) {
-                            return Column(
-                              children: [
-                                SizedBox(height: 8.h),
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                child: Row(
                                   children: [
-                                    Text(
-                                      '未支付',
-                                      style: TextStyle(
-                                        fontSize: 14.sp,
-                                        color: Colors.grey[600],
+                                    Expanded(
+                                      flex: 7,
+                                      child: Text(
+                                        '菜品信息',
+                                        style: TextStyle(
+                                          fontSize: 13.sp,
+                                          color: const Color(0xFF8C8C92),
+                                          fontWeight: FontWeight.w500,
+                                        ),
                                       ),
                                     ),
-                                    Text(
-                                      '¥${unpaidAmount.toStringAsFixed(2)}',
-                                      style: TextStyle(
-                                        fontSize: 16.sp,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.red,
+                                    SizedBox(
+                                      width: 40.w,
+                                      child: Text(
+                                        '数量',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 13.sp,
+                                          color: const Color(0xFF8C8C92),
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(width: 8.w),
+                                    SizedBox(
+                                      width: 74.w,
+                                      child: Text(
+                                        '小计',
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          fontSize: 13.sp,
+                                          color: const Color(0xFF8C8C92),
+                                          fontWeight: FontWeight.w500,
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ],
-                            );
-                          }
-                          return const SizedBox.shrink();
-                        }),
-                      ],
-                      // 支付平台佣金（0.6%，基于已支付金额）
-                      if (order['paid_amount'] != null &&
-                          order['paid_amount'] > 0) ...[
-                        SizedBox(height: 8.h),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              '支付平台0.6%',
-                              style: TextStyle(
-                                fontSize: 14.sp,
-                                color: Colors.grey[600],
                               ),
-                            ),
-                            Text(
-                              '-¥${_calculatePaymentPlatformFee(order).toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontSize: 16.sp,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.orange[700],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      // 预计收入（扣除佣金后）
-                      if (order['final_amount'] != null &&
-                          order['final_amount'] > 0) ...[
-                        SizedBox(height: 8.h),
-                        Container(
-                          padding: EdgeInsets.all(12.w),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE8F5E9),
-                            borderRadius: BorderRadius.circular(8.r),
-                            border: Border.all(color: const Color(0xFF81C784)),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.account_balance_wallet,
-                                    size: 18.sp,
-                                    color: const Color(0xFF2E7D32),
-                                  ),
-                                  SizedBox(width: 8.w),
-                                  Text(
-                                    '预计收入',
-                                    style: TextStyle(
-                                      fontSize: 14.sp,
-                                      fontWeight: FontWeight.w600,
-                                      color: const Color(0xFF2E7D32),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                '¥${_calculateExpectedIncome(order).toStringAsFixed(2)}',
-                                style: TextStyle(
-                                  fontSize: 18.sp,
-                                  fontWeight: FontWeight.bold,
-                                  color: const Color(0xFF2E7D32),
+                              Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 14.w),
+                                child: Column(
+                                  children:
+                                      List.generate(dishes.length, (index) {
+                                    return buildDishItem(
+                                      (dishes[index] as Map)
+                                          .cast<String, dynamic>(),
+                                      isLast: index == dishes.length - 1,
+                                    );
+                                  }),
                                 ),
                               ),
+                              Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: const Color(0xFFF0F0F3),
+                              ),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  14.w,
+                                  12.h,
+                                  14.w,
+                                  12.h,
+                                ),
+                                child: Column(
+                                  children: [
+                                    // 1. 第一组：菜品金额相关
+                                    buildAmountRow(
+                                      label: '菜品总额',
+                                      value:
+                                          '¥${order['total_amount']?.toStringAsFixed(2) ?? '0.00'}',
+                                      labelColor: const Color(0xFF3A3A40),
+                                      valueColor: const Color(0xFF2F2F33),
+                                    ),
+                                    if (_hasDiscount(order))
+                                      GestureDetector(
+                                        onTap: () =>
+                                            _showDiscountDetailDialog(order),
+                                        child: buildAmountRow(
+                                          label: '优惠总额',
+                                          value:
+                                              '- ¥${_getTotalSavings(order).toStringAsFixed(2)}',
+                                          labelColor: const Color(0xFF3A3A40),
+                                          valueColor: const Color(0xFF2F2F33),
+                                          showInfoIcon: true,
+                                        ),
+                                      ),
+                                    if (_hasDiscount(order) &&
+                                        order['final_amount'] != null)
+                                      buildAmountRow(
+                                        label: '应实付合计',
+                                        value:
+                                            '¥${(order['final_amount'] ?? 0).toDouble().toStringAsFixed(2)}',
+                                        labelColor: const Color(0xFF3A3A40),
+                                        valueColor: const Color(0xFF2F2F33),
+                                      ),
+
+                                    // 分割线
+                                    if (order['final_amount'] != null &&
+                                        order['final_amount'] > 0)
+                                      Padding(
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 8.h),
+                                        child: Divider(
+                                          height: 1,
+                                          thickness: 1,
+                                          color: const Color(0xFFF0F0F3),
+                                        ),
+                                      ),
+
+                                    // 2. 第二组：佣金与费率
+                                    if (order['final_amount'] != null &&
+                                        order['final_amount'] > 0)
+                                      buildAmountRow(
+                                        label: '平台佣金',
+                                        value:
+                                            '- ¥${_calculateCommission(order).toStringAsFixed(2)}',
+                                        labelColor: const Color(0xFF3A3A40),
+                                        valueColor: const Color(0xFF2F2F33),
+                                      ),
+                                    if (order['final_amount'] != null &&
+                                        order['final_amount'] > 0)
+                                      buildAmountRow(
+                                        label: '代理费 (0.3%)',
+                                        value:
+                                            '- ¥${_calculateAgentCommission(order).toStringAsFixed(2)}',
+                                        labelColor: const Color(0xFF3A3A40),
+                                        valueColor: const Color(0xFF2F2F33),
+                                      ),
+                                    if (order['paid_amount'] != null &&
+                                        order['paid_amount'] > 0)
+                                      buildAmountRow(
+                                        label: '支付平台 (0.6%)',
+                                        value:
+                                            '- ¥${_calculatePaymentPlatformFee(order).toStringAsFixed(2)}',
+                                        labelColor: const Color(0xFF3A3A40),
+                                        valueColor: const Color(0xFF2F2F33),
+                                      ),
+
+                                    // 分割线
+                                    Padding(
+                                      padding:
+                                          EdgeInsets.symmetric(vertical: 8.h),
+                                      child: Divider(
+                                        height: 1,
+                                        thickness: 1,
+                                        color: const Color(0xFFF0F0F3),
+                                      ),
+                                    ),
+
+                                    // 3. 第三组：支付状态
+                                    if (order['paid_amount'] != null &&
+                                        order['paid_amount'] > 0)
+                                      buildAmountRow(
+                                        label: '已支付',
+                                        value:
+                                            '- ¥${order['paid_amount']?.toStringAsFixed(2) ?? '0.00'}',
+                                        labelColor: const Color(0xFF3A3A40),
+                                        valueWeight: FontWeight.w600,
+                                        valueColor: const Color(0xFF2F2F33),
+                                      ),
+                                    Builder(builder: (context) {
+                                      final totalAmount =
+                                          (order['total_amount'] ?? 0)
+                                              .toDouble();
+                                      final totalSavings =
+                                          _getTotalSavings(order);
+                                      final paidAmount =
+                                          (order['paid_amount'] ?? 0)
+                                              .toDouble();
+                                      final unpaidAmount = totalAmount -
+                                          totalSavings -
+                                          paidAmount;
+                                      if (unpaidAmount > 0) {
+                                        return buildAmountRow(
+                                          label: '未支付',
+                                          value:
+                                              '¥${unpaidAmount.toStringAsFixed(2)}',
+                                          labelColor: const Color(0xFF3A3A40),
+                                          valueWeight: FontWeight.w600,
+                                          valueColor: const Color(0xFF2F2F33),
+                                        );
+                                      }
+                                      return const SizedBox.shrink();
+                                    }),
+
+                                    // 分割线
+                                    if (order['final_amount'] != null &&
+                                        order['final_amount'] > 0) ...[
+                                      Padding(
+                                        padding:
+                                            EdgeInsets.symmetric(vertical: 8.h),
+                                        child: Divider(
+                                          height: 1,
+                                          thickness: 1,
+                                          color: const Color(0xFFF0F0F3),
+                                        ),
+                                      ),
+                                      // 4. 第四组：预计收入
+                                      buildAmountRow(
+                                        label: '预计收入',
+                                        value:
+                                            '¥${_calculateExpectedIncome(order).toStringAsFixed(2)}',
+                                        showInfoIcon: true,
+                                        labelColor: const Color(0xFF3A3A40),
+                                        valueColor: const Color(0xFF2F2F33),
+                                        valueWeight: FontWeight.w700,
+                                        valueFontSize: 16,
+                                        bottom: 0,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if ((order['note'] ?? '').toString().isNotEmpty ||
+                          (order['user_remark'] ?? '').toString().isNotEmpty ||
+                          (order['merchant_remark'] ?? '')
+                              .toString()
+                              .isNotEmpty) ...[
+                        SizedBox(height: 12.h),
+                        Container(
+                          width: double.infinity,
+                          padding: EdgeInsets.fromLTRB(14.w, 12.h, 14.w, 10.h),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14.r),
+                            border: Border.all(
+                              color: const Color(0xFFF0F0F3),
+                              width: 1,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              if ((order['note'] ?? '').toString().isNotEmpty)
+                                buildInfoRow(
+                                  icon: Icons.sticky_note_2_outlined,
+                                  label: '备注信息',
+                                  value: '${order['note'] ?? ''}',
+                                ),
+                              if ((order['user_remark'] ?? '')
+                                  .toString()
+                                  .isNotEmpty)
+                                buildInfoRow(
+                                  icon: Icons.edit_note_outlined,
+                                  label: '用户备注',
+                                  value: '${order['user_remark'] ?? ''}',
+                                ),
+                              if ((order['merchant_remark'] ?? '')
+                                  .toString()
+                                  .isNotEmpty)
+                                buildInfoRow(
+                                  icon: Icons.storefront_outlined,
+                                  label: '商家备注',
+                                  value: '${order['merchant_remark'] ?? ''}',
+                                ),
                             ],
                           ),
                         ),
                       ],
-                      SizedBox(height: 16.h),
-                    ],
-
-                    if ((order['note'] ?? '').toString().isNotEmpty)
-                      _buildDetailRow('备注信息', order['note'] ?? ''),
-
-                    if ((order['user_remark'] ?? '').toString().isNotEmpty)
-                      _buildDetailRow('用户备注', order['user_remark'] ?? ''),
-
-                    if ((order['merchant_remark'] ?? '').toString().isNotEmpty)
-                      _buildDetailRow('商家备注', order['merchant_remark'] ?? ''),
-
-                    // 退款信息显示
-                    if (order['pending_refund'] != null) ...[
-                      SizedBox(height: 16.h),
-                      Container(
-                        width: double.infinity,
-                        padding: EdgeInsets.all(12.w),
-                        decoration: BoxDecoration(
-                          color: Colors.orange[50],
-                          borderRadius: BorderRadius.circular(8.r),
-                          border: Border.all(color: Colors.orange[200]!),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(Icons.warning_amber_rounded,
-                                    color: Colors.orange[700], size: 18.sp),
-                                SizedBox(width: 6.w),
-                                Text(
-                                  '退款申请',
-                                  style: TextStyle(
-                                    fontSize: 14.sp,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.orange[800],
-                                  ),
-                                ),
-                              ],
+                      if (order['pending_refund'] != null) ...[
+                        SizedBox(height: 12.h),
+                        Container(
+                          width: double.infinity,
+                          padding: EdgeInsets.all(14.w),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFAF5),
+                            borderRadius: BorderRadius.circular(14.r),
+                            border: Border.all(
+                              color: const Color(0xFFF3DFC9),
+                              width: 1,
                             ),
-                            SizedBox(height: 8.h),
-                            _buildRefundDetailRow('退款金额',
-                                '¥${order['pending_refund']['refund_amount']?.toStringAsFixed(2) ?? '0.00'}'),
-                            _buildRefundDetailRow('申请时间',
-                                order['pending_refund']['created_at'] ?? ''),
-                            if ((order['pending_refund']['apply_reason'] ?? '')
-                                .toString()
-                                .isNotEmpty)
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.warning_amber_rounded,
+                                    color: const Color(0xFFCC7A1A),
+                                    size: 18.sp,
+                                  ),
+                                  SizedBox(width: 6.w),
+                                  Text(
+                                    '退款申请',
+                                    style: TextStyle(
+                                      fontSize: 14.sp,
+                                      fontWeight: FontWeight.w700,
+                                      color: const Color(0xFF8B5A18),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 10.h),
                               _buildRefundDetailRow(
+                                '退款金额',
+                                '¥${order['pending_refund']['refund_amount']?.toStringAsFixed(2) ?? '0.00'}',
+                              ),
+                              _buildRefundDetailRow(
+                                '申请时间',
+                                order['pending_refund']['created_at'] ?? '',
+                              ),
+                              if ((order['pending_refund']['apply_reason'] ??
+                                      '')
+                                  .toString()
+                                  .isNotEmpty)
+                                _buildRefundDetailRow(
                                   '退款原因',
-                                  order['pending_refund']['apply_reason'] ??
-                                      ''),
-                            if (order['pending_refund']['refund_dishes'] !=
-                                    null &&
-                                (order['pending_refund']['refund_dishes']
-                                        as List)
-                                    .isNotEmpty)
-                              _buildRefundDishesBlock(
-                                  order['pending_refund']['refund_dishes']),
-                          ],
+                                  order['pending_refund']['apply_reason'] ?? '',
+                                ),
+                              if (order['pending_refund']['refund_dishes'] !=
+                                      null &&
+                                  (order['pending_refund']['refund_dishes']
+                                          as List)
+                                      .isNotEmpty)
+                                _buildRefundDishesBlock(
+                                  order['pending_refund']['refund_dishes'],
+                                ),
+                            ],
+                          ),
                         ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (order['status'] == 'verifying')
+                Container(
+                  padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 16.h),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border(
+                      top: BorderSide(
+                        color: const Color(0xFFF0F0F3),
+                        width: 1,
+                      ),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 14,
+                        offset: const Offset(0, -4),
                       ),
                     ],
-                  ],
-                ),
-              ),
-            ),
-
-            // 底部操作按钮区域（仅 verifying 状态显示）
-            if (order['status'] == 'verifying')
-              Container(
-                padding: EdgeInsets.all(20.w),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border(
-                    top: BorderSide(color: Colors.grey[200]!, width: 1),
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, -2),
-                    ),
-                  ],
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      _resendBillNotification(order);
-                    },
-                    icon: const Icon(Icons.send, color: Colors.white),
-                    label: Text(
-                      '发送账单',
-                      style: TextStyle(
-                        fontSize: 16.sp,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                  child: SafeArea(
+                    top: false,
+                    child: ElevatedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _resendBillNotification(order);
+                      },
+                      icon: Icon(Icons.send, size: 18.sp, color: Colors.white),
+                      label: Text(
+                        '发送账单',
+                        style: TextStyle(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFF6B35),
-                      minimumSize: Size(double.infinity, 48.h),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12.r),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFFF6B35),
+                        minimumSize: Size(double.infinity, 48.h),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        elevation: 0,
                       ),
-                      elevation: 0,
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -5585,52 +5909,6 @@ class _OrderListPageState extends State<OrderListPage>
       default:
         return Icons.info_outline;
     }
-  }
-
-  /// 构建电话行（可点击）
-  Widget _buildPhoneRow(String label, String phoneNumber) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: 16.h),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 80.w,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: Colors.grey[600],
-              ),
-            ),
-          ),
-          Expanded(
-            child: GestureDetector(
-              onTap: () => _makePhoneCall(phoneNumber),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.phone_outlined,
-                    size: 18.sp,
-                    color: const Color(0xFF4CAF50),
-                  ),
-                  SizedBox(width: 6.w),
-                  Text(
-                    phoneNumber,
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: const Color(0xFF4CAF50),
-                      fontWeight: FontWeight.w500,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   /// 检查订单是否有优惠
@@ -5810,78 +6088,100 @@ class _OrderListPageState extends State<OrderListPage>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(context).size.height * 0.7,
-        ),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(20.r),
-            topRight: Radius.circular(20.r),
+      builder: (context) {
+        final mediaQuery = MediaQuery.of(context);
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: mediaQuery.size.height * 0.7,
           ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 顶部拖动条
-            Container(
-              margin: EdgeInsets.symmetric(vertical: 12.h),
-              width: 40.w,
-              height: 4.h,
-              decoration: BoxDecoration(
-                color: Colors.grey[300],
-                borderRadius: BorderRadius.circular(2.r),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFDFDFD),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.08),
+                blurRadius: 24,
+                offset: const Offset(0, -8),
               ),
-            ),
-            // 标题
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20.w),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '优惠明细',
-                    style: TextStyle(
-                      fontSize: 18.sp,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: Icon(Icons.close, color: Colors.grey[600]),
-                  ),
-                ],
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 顶部拖动条
+              Container(
+                margin: EdgeInsets.only(top: 10.h),
+                width: 38.w,
+                height: 4.h,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE3E3E7),
+                  borderRadius: BorderRadius.circular(999.r),
+                ),
               ),
-            ),
-            Divider(height: 1, color: Colors.grey[200]),
-            // 优惠内容
-            Flexible(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(20.w),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              // 标题
+              Padding(
+                padding: EdgeInsets.fromLTRB(16.w, 14.h, 10.w, 12.h),
+                child: Row(
                   children: [
-                    // 优惠规则列表
-                    ..._buildDiscountRulesList(discountDetail),
-
-                    // 分隔线
-                    Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16.h),
-                      child: Divider(color: Colors.grey[200]),
+                    Expanded(
+                      child: Text(
+                        '优惠明细',
+                        style: TextStyle(
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF1F1F24),
+                        ),
+                      ),
                     ),
-
-                    // 优惠汇总
-                    _buildDiscountSummary(order, discountDetail),
+                    IconButton(
+                      splashRadius: 18.r,
+                      onPressed: () => Navigator.pop(context),
+                      icon: Icon(
+                        Icons.close,
+                        size: 22.sp,
+                        color: const Color(0xFF2F2F33),
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ),
-          ],
-        ),
-      ),
+              Divider(
+                height: 1,
+                thickness: 1,
+                color: const Color(0xFFF0F0F3),
+              ),
+              // 优惠内容
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.all(20.w),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 优惠规则列表
+                      ..._buildDiscountRulesList(discountDetail),
+
+                      // 分隔线
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16.h),
+                        child: Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: const Color(0xFFF0F0F3),
+                        ),
+                      ),
+
+                      // 优惠汇总
+                      _buildDiscountSummary(order, discountDetail),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -6442,37 +6742,6 @@ class _OrderListPageState extends State<OrderListPage>
     return null;
   }
 
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: 16.h),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 80.w,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: Colors.grey[600],
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: Colors.black87,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// 构建退款详情行（用于退款信息卡片内）
   Widget _buildRefundDetailRow(String label, String value) {
     return Padding(
@@ -6499,100 +6768,6 @@ class _OrderListPageState extends State<OrderListPage>
                 fontWeight: FontWeight.w500,
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDishItemSimple(Map<String, dynamic> dish) {
-    return Container(
-      margin: EdgeInsets.only(bottom: 8.h),
-      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8.r),
-        border: Border.all(color: Colors.grey[200]!),
-      ),
-      child: Row(
-        children: [
-          // 菜品图片
-          Container(
-            width: 50.w,
-            height: 50.w,
-            decoration: BoxDecoration(
-              color: Colors.grey[300],
-              borderRadius: BorderRadius.circular(6.r),
-            ),
-            child: Icon(
-              Icons.restaurant,
-              size: 24.sp,
-              color: Colors.grey[600],
-            ),
-          ),
-          SizedBox(width: 12.w),
-
-          // 菜品信息
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  dish['dish_name'] ?? '未知菜品',
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.black87,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                if ((dish['specifications'] ?? '').toString().isNotEmpty ||
-                    (dish['remarks'] ?? '').toString().isNotEmpty) ...[
-                  SizedBox(height: 2.h),
-                  Text(
-                    [
-                      if ((dish['specifications'] ?? '').toString().isNotEmpty)
-                        dish['specifications'],
-                      if ((dish['remarks'] ?? '').toString().isNotEmpty)
-                        dish['remarks'],
-                    ].join(' · '),
-                    style: TextStyle(
-                      fontSize: 12.sp,
-                      color: Colors.grey[600],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          SizedBox(width: 12.w),
-
-          // 数量和价格
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                'x${dish['quantity'] ?? 1}',
-                style: TextStyle(
-                  fontSize: 13.sp,
-                  color: Colors.grey[700],
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              SizedBox(height: 2.h),
-              Text(
-                '¥${(dish['unit_price'] ?? 0).toStringAsFixed(2)}',
-                style: TextStyle(
-                  fontSize: 14.sp,
-                  color: const Color(0xFFFF6B35),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
           ),
         ],
       ),

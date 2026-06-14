@@ -33,17 +33,23 @@ class _DishListPageState extends State<DishListPage>
 
   // 菜品数据
   List<Map<String, dynamic>> _allDishes = [];
-  Map<String, dynamic>? _summary;
   bool _loadingDishes = true;
   String? _searchKeyword; // 搜索关键词
 
   // 套餐数据
   List<Map<String, dynamic>> _allMealSets = [];
   bool _loadingMealSets = true;
+  late final List<GlobalKey> _dishStatusTabKeys;
+  late final List<GlobalKey> _mealSetStatusTabKeys;
+  int _lastDishStatusIndex = 0;
+  int _lastMealSetStatusIndex = 0;
 
   @override
   void initState() {
     super.initState();
+    _dishStatusTabKeys = List.generate(6, (_) => GlobalKey());
+    _mealSetStatusTabKeys = List.generate(4, (_) => GlobalKey());
+
     // 一级Tab（菜品/套餐）
     _mainTabController = TabController(length: 2, vsync: this);
     _mainTabController.addListener(() {
@@ -60,6 +66,12 @@ class _DishListPageState extends State<DishListPage>
     _dishStatusTabController = TabController(length: 6, vsync: this);
     _dishStatusTabController.addListener(() {
       if (mounted) {
+        _handleSecondaryTabChange(
+          controller: _dishStatusTabController,
+          keys: _dishStatusTabKeys,
+          currentIndex: _lastDishStatusIndex,
+          onIndexUpdated: (value) => _lastDishStatusIndex = value,
+        );
         setState(() {});
       }
     });
@@ -68,6 +80,12 @@ class _DishListPageState extends State<DishListPage>
     _mealSetStatusTabController = TabController(length: 4, vsync: this);
     _mealSetStatusTabController.addListener(() {
       if (mounted) {
+        _handleSecondaryTabChange(
+          controller: _mealSetStatusTabController,
+          keys: _mealSetStatusTabKeys,
+          currentIndex: _lastMealSetStatusIndex,
+          onIndexUpdated: (value) => _lastMealSetStatusIndex = value,
+        );
         setState(() {});
       }
     });
@@ -100,19 +118,18 @@ class _DishListPageState extends State<DishListPage>
       setState(() {
         _categories = List<Map<String, dynamic>>.from(data['categories'] ?? []);
         _allDishes = List<Map<String, dynamic>>.from(data['dishes'] ?? []);
-        _summary = data['summary'];
         _loadingCategories = false;
         _loadingDishes = false;
       });
 
-      print('✅ 加载成功：${_categories.length} 个分类，${_allDishes.length} 个菜品');
+      debugPrint('✅ 加载成功：${_categories.length} 个分类，${_allDishes.length} 个菜品');
     } catch (e) {
       setState(() {
         _loadingCategories = false;
         _loadingDishes = false;
       });
       Fluttertoast.showToast(msg: '加载失败：$e');
-      print('❌ 加载失败：$e');
+      debugPrint('❌ 加载失败：$e');
     }
   }
 
@@ -130,49 +147,233 @@ class _DishListPageState extends State<DishListPage>
         _loadingMealSets = false;
       });
 
-      print('✅ 套餐加载成功：${_allMealSets.length} 个套餐');
+      debugPrint('✅ 套餐加载成功：${_allMealSets.length} 个套餐');
     } catch (e) {
       setState(() {
         _loadingMealSets = false;
       });
       Fluttertoast.showToast(msg: '套餐加载失败：$e');
-      print('❌ 套餐加载失败：$e');
+      debugPrint('❌ 套餐加载失败：$e');
     }
   }
 
-  /// 构建菜品状态Tab
-  Widget _buildDishStatusTabs() {
-    return TabBar(
-      controller: _dishStatusTabController,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
-      padding: EdgeInsets.zero,
-      labelPadding: EdgeInsets.symmetric(horizontal: 16.w),
-      tabs: [
-        Tab(text: '全部 ${_getTabCount("all")}'),
-        Tab(text: '售卖中 ${_getTabCount("selling")}'),
-        Tab(text: '已售罄 ${_getTabCount("sold_out")}'),
-        Tab(text: '已下架 ${_getTabCount("offline")}'),
-        Tab(text: '审核中 ${_getTabCount("pending")}'),
-        Tab(text: '审核不通过 ${_getTabCount("rejected")}'),
-      ],
+  void _handleSecondaryTabChange({
+    required TabController controller,
+    required List<GlobalKey> keys,
+    required int currentIndex,
+    required ValueChanged<int> onIndexUpdated,
+  }) {
+    if (controller.index == currentIndex) {
+      return;
+    }
+    onIndexUpdated(controller.index);
+    _scrollStatusTabIntoView(keys[controller.index]);
+  }
+
+  void _scrollStatusTabIntoView(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final tabContext = key.currentContext;
+      if (tabContext == null) {
+        return;
+      }
+      Scrollable.ensureVisible(
+        tabContext,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: 0.5,
+      );
+    });
+  }
+
+  List<_StatusFilterItem> _getDishStatusItems() {
+    return [
+      _StatusFilterItem(label: '全部', count: _getTabCount('all')),
+      _StatusFilterItem(label: '售卖中', count: _getTabCount('selling')),
+      _StatusFilterItem(label: '已售罄', count: _getTabCount('sold_out')),
+      _StatusFilterItem(label: '已下架', count: _getTabCount('offline')),
+      _StatusFilterItem(label: '审核中', count: _getTabCount('pending')),
+      _StatusFilterItem(label: '审核不通过', count: _getTabCount('rejected')),
+    ];
+  }
+
+  List<_StatusFilterItem> _getMealSetStatusItems() {
+    return [
+      _StatusFilterItem(label: '全部', count: _getMealSetTabCount('all')),
+      _StatusFilterItem(label: '待审核', count: _getMealSetTabCount('pending')),
+      _StatusFilterItem(label: '已上架', count: _getMealSetTabCount('active')),
+      _StatusFilterItem(label: '已下架', count: _getMealSetTabCount('inactive')),
+    ];
+  }
+
+  Widget _buildSecondaryStatusTabs({
+    required TabController controller,
+    required List<_StatusFilterItem> items,
+    required List<GlobalKey> keys,
+  }) {
+    return SizedBox(
+      height: 76.h,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(horizontal: 14.w),
+        itemCount: items.length,
+        separatorBuilder: (_, __) => SizedBox(width: 8.w),
+        itemBuilder: (context, index) {
+          final item = items[index];
+          final isSelected = controller.index == index;
+          return GestureDetector(
+            key: keys[index],
+            onTap: () {
+              controller.animateTo(index);
+              _scrollStatusTabIntoView(keys[index]);
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              width: 58.w,
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 10.h),
+              decoration: BoxDecoration(
+                color: isSelected ? Colors.white : const Color(0xFFF7F7F7),
+                borderRadius: BorderRadius.circular(10.r),
+                border: Border.all(
+                  color: isSelected
+                      ? const Color(0xFFFF6B35).withOpacity(0.18)
+                      : const Color(0xFFEAEAEA),
+                ),
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: const Color(0xFFFF6B35).withOpacity(0.08),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.sp,
+                      color: isSelected
+                          ? const Color(0xFFFF4D3A)
+                          : const Color(0xFF666666),
+                      fontWeight:
+                          isSelected ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                  SizedBox(height: 6.h),
+                  Text(
+                    '${item.count}',
+                    style: TextStyle(
+                      fontSize: 21.sp,
+                      height: 1,
+                      color: isSelected
+                          ? const Color(0xFFFF4D3A)
+                          : const Color(0xFF333333),
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
-  /// 构建套餐状态Tab
-  Widget _buildMealSetStatusTabs() {
-    return TabBar(
-      controller: _mealSetStatusTabController,
-      isScrollable: true,
-      tabAlignment: TabAlignment.start,
-      padding: EdgeInsets.zero,
-      labelPadding: EdgeInsets.symmetric(horizontal: 16.w),
-      tabs: [
-        Tab(text: '全部 ${_getMealSetTabCount("all")}'),
-        Tab(text: '待审核 ${_getMealSetTabCount("pending")}'),
-        Tab(text: '已上架 ${_getMealSetTabCount("active")}'),
-        Tab(text: '已下架 ${_getMealSetTabCount("inactive")}'),
-      ],
+  Widget _buildMainTabs() {
+    return SizedBox(
+      height: 50.h,
+      child: TabBar(
+        controller: _mainTabController,
+        indicatorColor: const Color(0xFFFF4D3A),
+        indicatorWeight: 3,
+        indicatorSize: TabBarIndicatorSize.label,
+        labelColor: const Color(0xFFFF4D3A),
+        unselectedLabelColor: const Color(0xFF8A8A8A),
+        labelStyle: TextStyle(
+          fontSize: 18.sp,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontSize: 16.sp,
+          fontWeight: FontWeight.w500,
+        ),
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: WidgetStateProperty.all(Colors.transparent),
+        tabs: const [
+          Tab(text: '菜品'),
+          Tab(text: '套餐'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchKeywordBanner() {
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.fromLTRB(12.w, 8.h, 12.w, 8.h),
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 10.h),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF6F3),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: const Color(0xFFFFE0D7)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.search, size: 16.sp, color: const Color(0xFFFF6B35)),
+          SizedBox(width: 6.w),
+          Text(
+            '搜索',
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: const Color(0xFFFF6B35),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          SizedBox(width: 6.w),
+          Expanded(
+            child: Text(
+              _searchKeyword!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13.sp,
+                color: const Color(0xFF333333),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+          GestureDetector(
+            onTap: () {
+              setState(() {
+                _searchKeyword = null;
+              });
+              _loadData();
+            },
+            child: Container(
+              width: 20.w,
+              height: 20.w,
+              decoration: const BoxDecoration(
+                color: Color(0xFFFFE6DE),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.close,
+                size: 14.sp,
+                color: const Color(0xFFFF6B35),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -200,9 +401,20 @@ class _DishListPageState extends State<DishListPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
+      backgroundColor: const Color(0xFFF7F7F7),
       appBar: AppBar(
-        title: const Text('商品管理'),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        title: Text(
+          '商品管理',
+          style: TextStyle(
+            fontSize: 20.sp,
+            fontWeight: FontWeight.w700,
+            color: const Color(0xFF1F1F1F),
+          ),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
@@ -217,52 +429,55 @@ class _DishListPageState extends State<DishListPage>
               }
             },
           ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: Size.fromHeight(90.h),
-          child: Column(
-            children: [
-              // 一级Tab: 菜品/套餐
-              TabBar(
-                controller: _mainTabController,
-                indicatorColor: const Color(0xFFFF6B35),
-                labelColor: const Color(0xFFFF6B35),
-                unselectedLabelColor: Colors.black54,
-                labelStyle: TextStyle(
-                  fontSize: 16.sp,
-                  fontWeight: FontWeight.w600,
-                ),
-                tabs: const [
-                  Tab(text: '菜品'),
-                  Tab(text: '套餐'),
-                ],
-              ),
-              // 二级Tab: 状态筛选
-              _mainTabController.index == 0
-                  ? _buildDishStatusTabs()
-                  : _buildMealSetStatusTabs(),
-            ],
+          IconButton(
+            icon: const Icon(Icons.more_vert),
+            onPressed: _showCreateOptions,
           ),
-        ),
+        ],
       ),
-      body: TabBarView(
-        controller: _mainTabController,
+      body: Column(
         children: [
-          // 菜品Tab内容
-          _buildDishTabContent(),
-          // 套餐Tab内容
-          _buildMealSetTabContent(),
+          Container(
+            color: Colors.white,
+            child: Column(
+              children: [
+                _buildMainTabs(),
+                SizedBox(height: 8.h),
+                _mainTabController.index == 0
+                    ? _buildSecondaryStatusTabs(
+                        controller: _dishStatusTabController,
+                        items: _getDishStatusItems(),
+                        keys: _dishStatusTabKeys,
+                      )
+                    : _buildSecondaryStatusTabs(
+                        controller: _mealSetStatusTabController,
+                        items: _getMealSetStatusItems(),
+                        keys: _mealSetStatusTabKeys,
+                      ),
+                SizedBox(height: 10.h),
+              ],
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _mainTabController,
+              children: [
+                _buildDishTabContent(),
+                _buildMealSetTabContent(),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: Container(
-        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
+        padding: EdgeInsets.fromLTRB(10.w, 8.h, 10.w, 10.h),
         decoration: BoxDecoration(
           color: Colors.white,
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
+              blurRadius: 18,
+              offset: const Offset(0, -6),
             ),
           ],
         ),
@@ -324,60 +539,12 @@ class _DishListPageState extends State<DishListPage>
   Widget _buildDishTabContent() {
     return Row(
       children: [
-        // 左侧分类列表
         _buildLeftCategoryList(),
-
-        // 右侧菜品列表
         Expanded(
           child: Column(
             children: [
-              // 搜索关键词标签
               if (_searchKeyword != null && _searchKeyword!.isNotEmpty)
-                Container(
-                  width: double.infinity,
-                  padding:
-                      EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-                  color: Colors.blue[50],
-                  child: Row(
-                    children: [
-                      Icon(Icons.search, size: 16.sp, color: Colors.blue[700]),
-                      SizedBox(width: 4.w),
-                      Text(
-                        '搜索: ',
-                        style: TextStyle(
-                          fontSize: 13.sp,
-                          color: Colors.blue[700],
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          _searchKeyword!,
-                          style: TextStyle(
-                            fontSize: 13.sp,
-                            color: Colors.blue[900],
-                            fontWeight: FontWeight.w500,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _searchKeyword = null;
-                          });
-                          _loadData();
-                        },
-                        child: Icon(
-                          Icons.close,
-                          size: 18.sp,
-                          color: Colors.blue[700],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              // 菜品列表TabBarView
+                _buildSearchKeywordBanner(),
               Expanded(
                 child: TabBarView(
                   controller: _dishStatusTabController,
@@ -400,14 +567,28 @@ class _DishListPageState extends State<DishListPage>
 
   /// 构建套餐Tab的完整内容
   Widget _buildMealSetTabContent() {
-    return TabBarView(
-      controller: _mealSetStatusTabController,
-      children: [
-        _buildMealSetList('all'), // 全部
-        _buildMealSetList('pending'), // 待审核
-        _buildMealSetList('active'), // 已上架
-        _buildMealSetList('inactive'), // 已下架
-      ],
+    return Padding(
+      padding: EdgeInsets.fromLTRB(10.w, 10.h, 10.w, 0),
+      child: TabBarView(
+        controller: _mealSetStatusTabController,
+        children: [
+          _buildMealSetList('all'),
+          _buildMealSetList('pending'),
+          _buildMealSetList('active'),
+          _buildMealSetList('inactive'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryCountText(int count, {bool selected = false}) {
+    return Text(
+      '$count',
+      style: TextStyle(
+        fontSize: 12.sp,
+        color: selected ? const Color(0xFFFF4D3A) : const Color(0xFF9A9A9A),
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+      ),
     );
   }
 
@@ -415,8 +596,8 @@ class _DishListPageState extends State<DishListPage>
   int _getDishCountForCategory(String categoryId, String tabType) {
     // 筛选出符合分类和Tab条件的菜品
     final dishes = _allDishes.where((dish) {
-      // 分类筛选（'all'或null表示全部）
-      if (categoryId != 'all' && categoryId != null) {
+      // 分类筛选（'all'表示全部）
+      if (categoryId != 'all') {
         if (dish['category_id']?.toString() != categoryId) {
           return false;
         }
@@ -451,8 +632,12 @@ class _DishListPageState extends State<DishListPage>
   Widget _buildLeftCategoryList() {
     if (_loadingCategories) {
       return Container(
-        width: 100.w,
-        color: Colors.grey[100],
+        width: 92.w,
+        margin: EdgeInsets.fromLTRB(10.w, 10.h, 8.w, 0),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16.r),
+        ),
         child: const Center(
           child: CircularProgressIndicator(),
         ),
@@ -468,18 +653,15 @@ class _DishListPageState extends State<DishListPage>
     ];
 
     return Container(
-      width: 100.w,
+      width: 92.w,
+      margin: EdgeInsets.fromLTRB(10.w, 10.h, 8.w, 0),
+      padding: EdgeInsets.symmetric(vertical: 8.h),
       decoration: BoxDecoration(
-        color: Colors.grey[50],
-        border: Border(
-          right: BorderSide(
-            color: Colors.grey[200]!,
-            width: 1,
-          ),
-        ),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
       ),
       child: ListView.builder(
-        padding: EdgeInsets.symmetric(vertical: 8.h),
+        padding: EdgeInsets.symmetric(vertical: 2.h),
         itemCount: allCategories.length,
         itemBuilder: (context, index) {
           final category = allCategories[index];
@@ -507,55 +689,42 @@ class _DishListPageState extends State<DishListPage>
               }
             },
             child: Container(
-              margin: EdgeInsets.symmetric(vertical: 2.h),
-              padding: EdgeInsets.only(
-                left: isSelected ? 16.w : 12.w, // 选中时左侧padding更大
-                right: 12.w,
-                top: 12.h,
-                bottom: 12.h,
-              ),
+              margin: EdgeInsets.symmetric(horizontal: 8.w, vertical: 3.h),
+              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 12.h),
               decoration: BoxDecoration(
-                color: isSelected ? Colors.white : Colors.transparent,
+                color:
+                    isSelected ? const Color(0xFFFFF3EE) : Colors.transparent,
+                borderRadius: BorderRadius.circular(12.r),
               ),
-              child: Stack(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 左侧橙色竖条（居中显示，靠左放置）
-                  // if (isSelected)
-                  //   Positioned(
-                  //     left: 0.w, // 相对于padding后的内容区域，往左偏移
-                  //     top: 0,
-                  //     bottom: 0,
-                  //     child: Center(
-                  //       child: Container(
-                  //         width: 2.w,
-                  //         height: 15.h, // 缩小高度
-                  //         decoration: BoxDecoration(
-                  //           color: const Color(0xFFFF6B35),
-                  //           borderRadius: BorderRadius.circular(2),
-                  //         ),
-                  //       ),
-                  //     ),
-                  //   ),
-                  // 分类文字
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Text(
-                        category['name'],
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          color: isSelected
-                              ? const Color(0xFFFF6B35)
-                              : Colors.black87,
-                          fontWeight:
-                              isSelected ? FontWeight.bold : FontWeight.normal,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                  if (isSelected)
+                    Container(
+                      width: 12.w,
+                      height: 3.h,
+                      margin: EdgeInsets.only(bottom: 8.h),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF4D3A),
+                        borderRadius: BorderRadius.circular(999.r),
                       ),
-                    ],
+                    ),
+                  Text(
+                    category['name'],
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 14.sp,
+                      height: 1.25,
+                      color: isSelected
+                          ? const Color(0xFFFF4D3A)
+                          : const Color(0xFF222222),
+                      fontWeight:
+                          isSelected ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
+                  SizedBox(height: 4.h),
+                  _buildCategoryCountText(dishCount, selected: isSelected),
                 ],
               ),
             ),
@@ -575,22 +744,35 @@ class _DishListPageState extends State<DishListPage>
     return Expanded(
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(14.r),
         child: Container(
-          padding: EdgeInsets.symmetric(vertical: 12.h),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          padding: EdgeInsets.symmetric(vertical: 8.h),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                icon,
-                size: 16.sp,
-                color: isHighlight ? const Color(0xFFFF6B35) : Colors.black87,
+              Container(
+                width: 26.w,
+                height: 26.w,
+                decoration: BoxDecoration(
+                  color: isHighlight
+                      ? const Color(0xFFFFF0EB)
+                      : const Color(0xFFF5F5F5),
+                  borderRadius: BorderRadius.circular(8.r),
+                ),
+                child: Icon(
+                  icon,
+                  size: 16.sp,
+                  color: isHighlight ? const Color(0xFFFF4D3A) : Colors.black87,
+                ),
               ),
-              SizedBox(width: 4.w),
+              SizedBox(height: 4.h),
               Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 13.sp,
-                  color: isHighlight ? const Color(0xFFFF6B35) : Colors.black87,
+                  fontSize: 11.sp,
+                  color: isHighlight ? const Color(0xFFFF4D3A) : Colors.black87,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -605,17 +787,14 @@ class _DishListPageState extends State<DishListPage>
   Widget _buildDishBottomBar() {
     return Row(
       children: [
-        // 管理分类
         _buildBottomTextButton(
-          icon: Icons.menu,
+          icon: Icons.layers_outlined,
           label: '管理分类',
           onTap: () async {
             await Get.to(() => const CategoryManagementPage());
             _loadData();
           },
         ),
-        Container(width: 1, height: 30.h, color: Colors.grey[300]),
-        // 商品排序
         _buildBottomTextButton(
           icon: Icons.swap_vert,
           label: '商品排序',
@@ -623,8 +802,6 @@ class _DishListPageState extends State<DishListPage>
             Fluttertoast.showToast(msg: '商品排序功能开发中');
           },
         ),
-        Container(width: 1, height: 30.h, color: Colors.grey[300]),
-        // 批量修改
         _buildBottomTextButton(
           icon: Icons.edit_note,
           label: '批量修改',
@@ -632,15 +809,33 @@ class _DishListPageState extends State<DishListPage>
             Fluttertoast.showToast(msg: '批量修改功能开发中');
           },
         ),
-        Container(width: 1, height: 30.h, color: Colors.grey[300]),
-        // 新建菜品
-        _buildBottomTextButton(
-          icon: Icons.add,
-          label: '新建菜品',
-          isHighlight: true,
-          onTap: () {
-            Get.toNamed(AppRoutes.dishAdd);
-          },
+        SizedBox(width: 10.w),
+        Expanded(
+          flex: 2,
+          child: SizedBox(
+            height: 42.h,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                Get.toNamed(AppRoutes.dishAdd);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFFF2D20),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24.r),
+                ),
+              ),
+              icon: Icon(Icons.add, size: 18.sp),
+              label: Text(
+                '新建菜品',
+                style: TextStyle(
+                  fontSize: 15.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -650,7 +845,6 @@ class _DishListPageState extends State<DishListPage>
   Widget _buildMealSetBottomBar() {
     return Row(
       children: [
-        // 套餐排序
         _buildBottomTextButton(
           icon: Icons.swap_vert,
           label: '套餐排序',
@@ -658,8 +852,6 @@ class _DishListPageState extends State<DishListPage>
             Fluttertoast.showToast(msg: '套餐排序功能开发中');
           },
         ),
-        Container(width: 1, height: 30.h, color: Colors.grey[300]),
-        // 批量上下架
         _buildBottomTextButton(
           icon: Icons.toggle_on_outlined,
           label: '批量上下架',
@@ -667,46 +859,68 @@ class _DishListPageState extends State<DishListPage>
             Fluttertoast.showToast(msg: '批量上下架功能开发中');
           },
         ),
-        Container(width: 1, height: 30.h, color: Colors.grey[300]),
-        // 新建套餐
-        _buildBottomTextButton(
-          icon: Icons.add,
-          label: '新建套餐',
-          isHighlight: true,
-          onTap: () async {
-            if (_allMealSets.isNotEmpty) {
-              // 自动拉取选中的配置直接进入
-              showDialog(
-                context: context,
-                barrierDismissible: false,
-                builder: (context) => const Center(
-                  child: CircularProgressIndicator(color: Color(0xFFFF6B35)),
-                ),
-              );
-              try {
-                final typeConfigs = await _dishService.getMealSetTypeConfigs();
-                if (mounted) Navigator.pop(context); // 关掉 Loading
-
-                final List<String> selectedNames = typeConfigs
-                    .where((cfg) => cfg['is_enabled'] == true)
-                    .map((cfg) => cfg['name'].toString())
-                    .toList();
-
-                if (selectedNames.isNotEmpty) {
-                  Get.toNamed(
-                    AppRoutes.mealSetAdd,
-                    arguments: {'selected_types': selectedNames},
+        SizedBox(width: 10.w),
+        Expanded(
+          flex: 2,
+          child: SizedBox(
+            height: 42.h,
+            child: ElevatedButton.icon(
+              onPressed: () async {
+                if (_allMealSets.isNotEmpty) {
+                  showDialog(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (context) => const Center(
+                      child:
+                          CircularProgressIndicator(color: Color(0xFFFF6B35)),
+                    ),
                   );
+                  try {
+                    final typeConfigs =
+                        await _dishService.getMealSetTypeConfigs();
+                    if (mounted) Navigator.pop(context);
+
+                    final List<String> selectedNames = typeConfigs
+                        .where((cfg) => cfg['is_enabled'] == true)
+                        .map((cfg) => cfg['name'].toString())
+                        .toList();
+
+                    if (selectedNames.isNotEmpty) {
+                      Get.toNamed(
+                        AppRoutes.mealSetAdd,
+                        arguments: {'selected_types': selectedNames},
+                      );
+                      return;
+                    }
+                  } catch (e) {
+                    if (mounted) Navigator.pop(context);
+                    debugPrint('自动加载套餐配置异常: $e');
+                  }
+                }
+
+                if (!mounted) {
                   return;
                 }
-              } catch (e) {
-                if (mounted) Navigator.pop(context); // 关掉 Loading
-                print('自动加载套餐配置异常: $e');
-              }
-            }
-
-            _showMealSetTypeSelectionDialog(context);
-          },
+                _showMealSetTypeSelectionDialog(context);
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFFF2D20),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24.r),
+                ),
+              ),
+              icon: Icon(Icons.add, size: 18.sp),
+              label: Text(
+                '新建套餐',
+                style: TextStyle(
+                  fontSize: 15.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -773,9 +987,9 @@ class _DishListPageState extends State<DishListPage>
     }
 
     return Container(
-      color: Colors.white,
+      color: Colors.transparent,
       child: ListView.builder(
-        padding: EdgeInsets.zero,
+        padding: EdgeInsets.fromLTRB(0, 10.h, 10.w, 96.h),
         itemCount: dishes.length,
         itemBuilder: (context, index) {
           final dish = dishes[index];
@@ -843,9 +1057,9 @@ class _DishListPageState extends State<DishListPage>
     }
 
     return Container(
-      color: Colors.white,
+      color: Colors.transparent,
       child: ListView.builder(
-        padding: EdgeInsets.all(12.w),
+        padding: EdgeInsets.only(bottom: 96.h),
         itemCount: mealSets.length,
         itemBuilder: (context, index) {
           final mealSet = mealSets[index];
@@ -862,11 +1076,11 @@ class _DishListPageState extends State<DishListPage>
 
     return Container(
       margin: EdgeInsets.only(bottom: 12.h),
-      padding: EdgeInsets.all(12.w),
+      padding: EdgeInsets.all(14.w),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey[200]!),
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: const Color(0xFFF0F0F0)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1270,10 +1484,10 @@ class _DishListPageState extends State<DishListPage>
     }
   }
 
-  void _showMealSetTypeSelectionDialog(BuildContext context) async {
+  void _showMealSetTypeSelectionDialog(BuildContext rootContext) async {
     // 显示加载 Loading 的 Dialog
     showDialog(
-      context: context,
+      context: rootContext,
       barrierDismissible: false,
       builder: (context) => const Center(
         child: CircularProgressIndicator(color: Color(0xFFFF6B35)),
@@ -1283,9 +1497,13 @@ class _DishListPageState extends State<DishListPage>
     List<Map<String, dynamic>> typeConfigs = [];
     try {
       typeConfigs = await _dishService.getMealSetTypeConfigs();
-      if (mounted) Navigator.pop(context); // 关掉 Loading
+      if (rootContext.mounted) {
+        Navigator.pop(rootContext); // 关掉 Loading
+      }
     } catch (e) {
-      if (mounted) Navigator.pop(context); // 关掉 Loading
+      if (rootContext.mounted) {
+        Navigator.pop(rootContext); // 关掉 Loading
+      }
       Fluttertoast.showToast(msg: '加载套餐分类配置失败: $e');
       return;
     }
@@ -1301,13 +1519,13 @@ class _DishListPageState extends State<DishListPage>
         .map((cfg) => int.parse(cfg['id'].toString()))
         .toList();
 
-    if (!mounted) return;
+    if (!mounted || !rootContext.mounted) return;
 
     showDialog(
-      context: context,
-      builder: (BuildContext context) {
+      context: rootContext,
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (statefulContext, setDialogState) {
             return AlertDialog(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -1435,7 +1653,7 @@ class _DishListPageState extends State<DishListPage>
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: () => Navigator.pop(dialogContext),
                   child: const Text('取消', style: TextStyle(color: Colors.grey)),
                 ),
                 ElevatedButton(
@@ -1454,9 +1672,9 @@ class _DishListPageState extends State<DishListPage>
                       : () async {
                           // 显示提交 Loading
                           showDialog(
-                            context: context,
+                            context: dialogContext,
                             barrierDismissible: false,
-                            builder: (context) => const Center(
+                            builder: (loadingContext) => const Center(
                               child: CircularProgressIndicator(
                                   color: Color(0xFFFF6B35)),
                             ),
@@ -1476,10 +1694,11 @@ class _DishListPageState extends State<DishListPage>
                             await _dishService
                                 .saveMealSetTypeConfigs(submitConfigs);
 
-                            if (context.mounted) {
-                              Navigator.pop(context); // 关掉提交 Loading
-                              Navigator.pop(context); // 关掉选择 Dialog
+                            if (!dialogContext.mounted) {
+                              return;
                             }
+                            Navigator.pop(dialogContext); // 关掉提交 Loading
+                            Navigator.pop(dialogContext); // 关掉选择 Dialog
 
                             // 找出被选中的那些类型的名称，传递给新建套餐页面
                             List<String> selectedNames = typeConfigs
@@ -1493,8 +1712,9 @@ class _DishListPageState extends State<DishListPage>
                               arguments: {'selected_types': selectedNames},
                             );
                           } catch (e) {
-                            if (context.mounted)
-                              Navigator.pop(context); // 关掉提交 Loading
+                            if (dialogContext.mounted) {
+                              Navigator.pop(dialogContext); // 关掉提交 Loading
+                            }
                             Fluttertoast.showToast(msg: '保存选择失败：$e');
                           }
                         },
@@ -1543,6 +1763,53 @@ class _DishListPageState extends State<DishListPage>
     return '';
   }
 
+  Widget _buildDishStateBadge(String label) {
+    if (label.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    Color backgroundColor = const Color(0xFFF5F5F5);
+    Color textColor = const Color(0xFF666666);
+
+    switch (label) {
+      case '审核中':
+        backgroundColor = const Color(0xFFFFF4E8);
+        textColor = const Color(0xFFB7791F);
+        break;
+      case '审核不通过':
+        backgroundColor = const Color(0xFFFFEFEF);
+        textColor = const Color(0xFFC53030);
+        break;
+      case '已售罄':
+      case '已下架':
+        backgroundColor = const Color(0xFFF3F3F3);
+        textColor = const Color(0xFF666666);
+        break;
+      case '昙花一现':
+        backgroundColor = const Color(0xFFFFF0EB);
+        textColor = const Color(0xFFFF4D3A);
+        break;
+      default:
+        break;
+    }
+
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(6.r),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.sp,
+          color: textColor,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   Widget _buildDishCard(Map<String, dynamic> dish) {
     final saleStatus = dish['sale_status'] ?? 'off_shelf';
     final isAvailable = saleStatus == 'on_sale';
@@ -1552,28 +1819,27 @@ class _DishListPageState extends State<DishListPage>
         '🌸 [昙花一现] dish=${dish['name']}, id=${dish['id']}, is_ephemeral_ended=${dish['is_ephemeral_ended']}, isEphemeralEnded=$isEphemeralEnded');
 
     return Container(
-      margin: EdgeInsets.only(bottom: 4.h),
+      margin: EdgeInsets.only(bottom: 12.h),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(16.r),
+        border: Border.all(color: const Color(0xFFF0F0F0)),
       ),
       child: Padding(
         padding: EdgeInsets.all(12.w),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 上半部分：图片 + 信息
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 菜品图片（带下架遮罩）
                 Stack(
                   children: [
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(12.r),
                       child: Container(
-                        width: 70.w,
-                        height: 70.w,
+                        width: 92.w,
+                        height: 92.w,
                         color: Colors.grey[200],
                         child: dish['thumbnail_image'] != null
                             ? Image.network(
@@ -1603,11 +1869,11 @@ class _DishListPageState extends State<DishListPage>
                         bottom: 0,
                         left: 0,
                         right: 0,
-                        height: 70.w * 0.25, // 图片高度的四分之一
+                        height: 24.h,
                         child: ClipRRect(
-                          borderRadius: const BorderRadius.only(
-                            bottomLeft: Radius.circular(4),
-                            bottomRight: Radius.circular(4),
+                          borderRadius: BorderRadius.only(
+                            bottomLeft: Radius.circular(12.r),
+                            bottomRight: Radius.circular(12.r),
                           ),
                           child: Container(
                             color: Colors.black.withOpacity(0.6),
@@ -1616,7 +1882,7 @@ class _DishListPageState extends State<DishListPage>
                               _getStatusLabel(auditStatus, saleStatus),
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: 11.sp,
+                                fontSize: 10.sp,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -1626,51 +1892,47 @@ class _DishListPageState extends State<DishListPage>
                   ],
                 ),
                 SizedBox(width: 12.w),
-                // 菜品信息
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 菜品名称
-                      Text(
-                        dish['name'] ?? '未命名菜品',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.black87,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      SizedBox(height: 6.h),
-                      // 昙花一现标签
-                      if (isEphemeralEnded) ...[
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 6.w, vertical: 2.h),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFF0E6),
-                            borderRadius: BorderRadius.circular(4.r),
-                            border: Border.all(
-                                color:
-                                    const Color(0xFFFF6B35).withOpacity(0.5)),
-                          ),
-                          child: Text(
-                            '昙花一现',
-                            style: TextStyle(
-                              fontSize: 10.sp,
-                              color: const Color(0xFFFF6B35),
-                              fontWeight: FontWeight.w500,
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              dish['name'] ?? '未命名菜品',
+                              style: TextStyle(
+                                fontSize: 16.sp,
+                                fontWeight: FontWeight.w700,
+                                color: const Color(0xFF222222),
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                        ),
-                        SizedBox(height: 4.h),
+                          SizedBox(width: 8.w),
+                          Wrap(
+                            spacing: 6.w,
+                            runSpacing: 6.h,
+                            children: [
+                              _buildDishStateBadge(
+                                _getStatusLabel(auditStatus, saleStatus),
+                              ),
+                              if (isEphemeralEnded)
+                                _buildDishStateBadge('昙花一现'),
+                            ].whereType<Widget>().toList(),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 8.h),
+                      if (isEphemeralEnded) ...[
+                        const SizedBox.shrink(),
                       ],
-                      // 驳回原因（审核不通过时显示）
                       if (auditStatus == 'rejected' &&
                           dish['rejection_info'] != null)
                         Padding(
-                          padding: EdgeInsets.only(bottom: 6.h),
+                          padding: EdgeInsets.only(bottom: 8.h),
                           child: Text(
                             '❌ ${dish['rejection_info']['reason'] ?? '审核不通过'}',
                             style: TextStyle(
@@ -1681,101 +1943,88 @@ class _DishListPageState extends State<DishListPage>
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      // 月售
                       Text(
-                        '月售${dish['monthly_sales'] ?? 0}',
+                        '销量 ${dish['monthly_sales'] ?? 0}',
                         style: TextStyle(
                           fontSize: 12.sp,
-                          color: Colors.grey[500],
+                          color: const Color(0xFF7A7A7A),
                         ),
                       ),
                       SizedBox(height: 8.h),
-                      // 价格 + 克数
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            '¥${dish['price'] ?? '0'}',
-                            style: TextStyle(
-                              fontSize: 16.sp,
-                              fontWeight: FontWeight.bold,
-                              color: const Color(0xFFFF6B35),
+                      Text(
+                        '¥${dish['price'] ?? '0'}',
+                        style: TextStyle(
+                          fontSize: 18.sp,
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFFFF3D2E),
+                        ),
+                      ),
+                      SizedBox(height: 8.h),
+                      Builder(builder: (ctx) {
+                        final items = dish['weight_items'] as List?;
+                        String? weightLabel;
+                        if (items != null && items.isNotEmpty) {
+                          num total = 0;
+                          final allMl = items.every((e) => e['unit'] == 'ml');
+                          for (final e in items) {
+                            total +=
+                                num.tryParse(e['value']?.toString() ?? '') ?? 0;
+                          }
+                          weightLabel = '总克数：$total${allMl ? 'ml' : 'g'}';
+                        } else if (dish['weight_grams'] != null) {
+                          weightLabel = '总克数：${dish['weight_grams']}g';
+                        }
+                        if (weightLabel == null) {
+                          return const SizedBox.shrink();
+                        }
+                        final hasDetail = items != null && items.isNotEmpty;
+                        return GestureDetector(
+                          onTap: hasDetail
+                              ? () => showWeightItemsDialog(ctx, items)
+                              : null,
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 8.w, vertical: 4.h),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF5F5F5),
+                              borderRadius: BorderRadius.circular(999.r),
                             ),
-                          ),
-                          Builder(builder: (ctx) {
-                            final items = dish['weight_items'] as List?;
-                            String? weightLabel;
-                            if (items != null && items.isNotEmpty) {
-                              num total = 0;
-                              final allMl =
-                                  items.every((e) => e['unit'] == 'ml');
-                              for (final e in items) {
-                                total += num.tryParse(
-                                        e['value']?.toString() ?? '') ??
-                                    0;
-                              }
-                              weightLabel = '总克数：$total${allMl ? 'ml' : 'g'}';
-                            } else if (dish['weight_grams'] != null) {
-                              weightLabel = '总克数：${dish['weight_grams']}g';
-                            }
-                            if (weightLabel == null)
-                              return const SizedBox.shrink();
-                            final hasDetail = items != null && items.isNotEmpty;
-                            return Row(
+                            child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                SizedBox(width: 6.w),
-                                GestureDetector(
-                                  onTap: hasDetail
-                                      ? () => showWeightItemsDialog(ctx, items)
-                                      : null,
-                                  child: Container(
-                                    padding: EdgeInsets.symmetric(
-                                        horizontal: 5.w, vertical: 1.h),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF0F9F4),
-                                      borderRadius: BorderRadius.circular(4.r),
-                                      border: Border.all(
-                                          color: const Color(0xFF16A34A)
-                                              .withOpacity(0.3)),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(weightLabel,
-                                            style: TextStyle(
-                                                fontSize: 11.sp,
-                                                color:
-                                                    const Color(0xFF15803D))),
-                                        if (hasDetail) ...[
-                                          SizedBox(width: 2.w),
-                                          Icon(Icons.info_outline,
-                                              size: 10.sp,
-                                              color: const Color(0xFF15803D)),
-                                        ],
-                                      ],
+                                Flexible(
+                                  child: Text(
+                                    weightLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.sp,
+                                      color: const Color(0xFF666666),
                                     ),
                                   ),
                                 ),
+                                if (hasDetail) ...[
+                                  SizedBox(width: 4.w),
+                                  Icon(
+                                    Icons.info_outline,
+                                    size: 11.sp,
+                                    color: const Color(0xFF888888),
+                                  ),
+                                ],
                               ],
-                            );
-                          }),
-                        ],
-                      ),
+                            ),
+                          ),
+                        );
+                      }),
                     ],
                   ),
                 ),
               ],
             ),
-            SizedBox(height: 10.h),
-            // 操作按钮
+            SizedBox(height: 12.h),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                // 审核中和审核不通过的菜品不显示上架/下架/售罄按钮
                 if (auditStatus == 'approved') ...[
-                  // 上架/下架按钮（售罄状态不显示）
                   if (saleStatus != 'sold_out')
                     isEphemeralEnded && !isAvailable
                         ? _buildActionButton(
@@ -1789,7 +2038,6 @@ class _DishListPageState extends State<DishListPage>
                             onTap: () => _toggleDishAvailability(dish),
                           ),
                   if (saleStatus != 'sold_out') SizedBox(width: 8.w),
-                  // 售罄/取消售罄按钮
                   _buildActionButton(
                     saleStatus == 'sold_out' ? '取消售罄' : '售罄',
                     onTap: () {
@@ -1798,7 +2046,6 @@ class _DishListPageState extends State<DishListPage>
                   ),
                   SizedBox(width: 8.w),
                 ],
-                // 编辑按钮（所有状态都显示）
                 _buildActionButton(
                   '编辑',
                   onTap: () {
@@ -1819,18 +2066,21 @@ class _DishListPageState extends State<DishListPage>
     final widget = GestureDetector(
       onTap: disabled ? null : onTap,
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
+        constraints: BoxConstraints(minWidth: 52.w),
+        padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 7.h),
         decoration: BoxDecoration(
           border: Border.all(
-              color: disabled ? Colors.grey[200]! : Colors.grey[300]!),
-          borderRadius: BorderRadius.circular(4),
-          color: disabled ? Colors.grey[100] : null,
+              color: disabled ? Colors.grey[200]! : const Color(0xFFE3E3E3)),
+          borderRadius: BorderRadius.circular(8.r),
+          color: disabled ? Colors.grey[100] : Colors.white,
         ),
         child: Text(
           label,
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12.sp,
-            color: disabled ? Colors.grey[400] : Colors.black87,
+            color: disabled ? Colors.grey[400] : const Color(0xFF333333),
+            fontWeight: FontWeight.w500,
           ),
         ),
       ),
@@ -2296,6 +2546,7 @@ class _DishListPageState extends State<DishListPage>
     );
   }
 
+  // ignore: unused_element
   void _confirmDeleteDish(Map<String, dynamic> dish) {
     final dishName = dish['name'] ?? '未命名菜品';
     final dishImage = dish['thumbnail_image'] ?? dish['cover_image'];
@@ -2643,4 +2894,14 @@ class _DishListPageState extends State<DishListPage>
       Fluttertoast.showToast(msg: '删除失败：$e');
     }
   }
+}
+
+class _StatusFilterItem {
+  const _StatusFilterItem({
+    required this.label,
+    required this.count,
+  });
+
+  final String label;
+  final int count;
 }
