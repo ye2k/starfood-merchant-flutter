@@ -61,14 +61,53 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: const Color(0xFFF8F9FD),
       appBar: AppBar(
-        title: const Text('门店设置'),
-        backgroundColor: Colors.white,
-        elevation: 0.5,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        title: Text(
+          '门店设置',
+          style: TextStyle(
+            fontSize: 18.sp,
+            fontWeight: FontWeight.w600,
+            color: Colors.black,
+          ),
+        ),
+        centerTitle: true,
+        backgroundColor: const Color(0xFFF8F9FD),
+        elevation: 0,
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new,
+            size: 22.sp,
+            color: Colors.black,
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Fluttertoast.showToast(msg: '已保存'),
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFFF3B30),
+              minimumSize: Size(56.w, 44.h),
+              padding: EdgeInsets.only(right: 16.w),
+            ),
+            child: Text(
+              '保存',
+              style: TextStyle(
+                fontSize: 16.sp,
+                color: const Color(0xFFFF3B30),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: CircularProgressIndicator(
+                color: Color(0xFFFF3B30),
+              ),
+            )
           : _merchantData == null
               ? Center(
                   child: Column(
@@ -87,92 +126,16 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
                   ),
                 )
               : RefreshIndicator(
+                  color: const Color(0xFFFF3B30),
                   onRefresh: _loadMerchantInfo,
                   child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    padding: EdgeInsets.fromLTRB(16.w, 16.h, 16.w, 28.h),
                     children: [
-                      // 商家基本信息卡片
-                      Container(
-                        color: Colors.white,
-                        child: Column(
-                          children: [
-                            _buildListTileInCard(
-                              title: '门店名称',
-                              trailing: _merchantData!['username'] ?? '-',
-                              onTap: () {
-                                _navigateToStoreNameEditPage();
-                              },
-                            ),
-                            _buildListTileInCard(
-                              title: '餐厅类型',
-                              trailing: _getRestaurantTypesDisplay(),
-                              onTap: () {
-                                _navigateToRestaurantTypePage();
-                              },
-                            ),
-                            _buildListTileInCard(
-                              title: '店铺头像',
-                              trailing: null,
-                              showImage: true,
-                              imageUrl: _getShopAvatar(),
-                              onTap: () {
-                                // 点击行的其他区域，跳转到修改头像页面
-                                Get.to(() => AvatarEditPage(
-                                      currentAvatarUrl: _getShopAvatar(),
-                                      onAvatarUpdated: _loadMerchantInfo,
-                                    ));
-                              },
-                              onImageTap: () {
-                                // 点击头像图片，预览大图
-                                final imageUrl = _getShopAvatar();
-                                // 如果没有真实图片，使用随机占位图
-                                final displayUrl = (imageUrl != null &&
-                                        imageUrl.isNotEmpty)
-                                    ? imageUrl
-                                    : 'https://picsum.photos/1004/1004?random=1';
-                                _showImagePreview(displayUrl);
-                              },
-                            ),
-                            _buildListTileInCard(
-                              title: '营业状态',
-                              trailing:
-                                  _getStatusText(_merchantData!['status']),
-                              trailingColor:
-                                  _getStatusColor(_merchantData!['status']),
-                              showDot: true,
-                              isLast: true,
-                              onTap: () {},
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      SizedBox(height: 12.h),
-
-                      // 餐厅详细信息卡片（如果有餐厅）
-                      if (_merchantData!['restaurants'] != null &&
-                          (_merchantData!['restaurants'] as List).isNotEmpty)
-                        _buildRestaurantInfoCard(),
-
-                      SizedBox(height: 12.h),
-
-                      // 营业资质卡片（入口）
-                      Container(
-                        color: Colors.white,
-                        child: _buildListTileInCard(
-                          title: '营业资质',
-                          trailing:
-                              _merchantData!['is_verified'] ? '已认证' : '未认证',
-                          trailingColor: _merchantData!['is_verified']
-                              ? Colors.green
-                              : Colors.orange,
-                          showDot: true,
-                          isLast: true,
-                          onTap: () {
-                            Get.to(() => BusinessQualificationPage(
-                                  merchantData: _merchantData!,
-                                ));
-                          },
-                        ),
+                      _buildSettingsCard(
+                        children: _buildSettingItems(),
                       ),
                     ],
                   ),
@@ -180,117 +143,218 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
     );
   }
 
-  /// 构建卡片内的列表项（无边距）
+  Widget _buildSettingsCard({required List<Widget> children}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16.r),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.035),
+            blurRadius: 22,
+            offset: Offset(0, 8.h),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16.r),
+        child: Column(children: children),
+      ),
+    );
+  }
+
+  List<Widget> _buildSettingItems() {
+    final restaurants = _merchantData!['restaurants'] as List? ?? [];
+    final hasRestaurant = restaurants.isNotEmpty;
+
+    return [
+      _buildListTileInCard(
+        icon: Icons.storefront,
+        title: '门店名称',
+        trailing: _merchantData!['username'] ?? '-',
+        onTap: () {
+          _navigateToStoreNameEditPage();
+        },
+      ),
+      _buildListTileInCard(
+        icon: Icons.room_service,
+        title: '餐厅类型',
+        trailing: _getRestaurantTypesDisplay(),
+        onTap: () {
+          _navigateToRestaurantTypePage();
+        },
+      ),
+      _buildListTileInCard(
+        icon: Icons.store,
+        title: '店铺头像',
+        showImage: true,
+        imageUrl: _getShopAvatar(),
+        onTap: () {
+          Get.to(() => AvatarEditPage(
+                currentAvatarUrl: _getShopAvatar(),
+                onAvatarUpdated: _loadMerchantInfo,
+              ));
+        },
+        onImageTap: () {
+          final imageUrl = _getShopAvatar();
+          final displayUrl = (imageUrl != null && imageUrl.isNotEmpty)
+              ? imageUrl
+              : 'https://picsum.photos/1004/1004?random=1';
+          _showImagePreview(displayUrl);
+        },
+      ),
+      _buildListTileInCard(
+        icon: Icons.storefront,
+        title: '营业状态',
+        trailing: _getStatusText(_merchantData!['status']),
+        onTap: () {},
+      ),
+      if (hasRestaurant) ..._buildRestaurantInfoItems(restaurants[0]),
+      _buildListTileInCard(
+        icon: Icons.verified_user,
+        title: '营业资质',
+        trailing: _merchantData!['is_verified'] ? '已认证' : '未认证',
+        isLast: true,
+        onTap: () {
+          Get.to(() => BusinessQualificationPage(
+                merchantData: _merchantData!,
+              ));
+        },
+      ),
+    ];
+  }
+
+  /// 构建卡片内的列表项
   Widget _buildListTileInCard({
+    IconData icon = Icons.storefront,
     required String title,
     String? trailing,
     Color? trailingColor,
-    bool showDot = false,
     bool showImage = false,
     String? imageUrl,
     bool isLast = false,
+    bool showArrow = true,
     VoidCallback? onTap,
-    VoidCallback? onImageTap, // 新增：图片单独点击回调
+    VoidCallback? onImageTap,
   }) {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+    return Material(
+      color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        child: Row(
-          children: [
-            // 左侧标题，固定宽度不换行
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 15.sp,
-                color: Colors.black87,
-              ),
-            ),
-            SizedBox(width: 16.w),
-            // 右侧内容区域，使用Expanded占据剩余空间
-            Expanded(
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  if (showDot && trailingColor != null) ...[
-                    Container(
-                      width: 8.w,
-                      height: 8.w,
-                      decoration: BoxDecoration(
-                        color: trailingColor,
-                        shape: BoxShape.circle,
-                      ),
+        child: Container(
+          constraints: BoxConstraints(minHeight: 58.h),
+          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+          decoration: BoxDecoration(
+            border: isLast
+                ? null
+                : Border(
+                    bottom: BorderSide(
+                      color: const Color(0xFFF1F1F1),
+                      width: 1.w,
                     ),
-                    SizedBox(width: 6.w),
-                  ],
-                  if (showImage) ...[
-                    GestureDetector(
-                      onTap: onImageTap, // 图片单独点击事件
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: CachedNetworkImage(
-                          imageUrl: imageUrl ??
-                              'https://picsum.photos/1004/1004?random=1',
-                          width: 50.w,
-                          height: 50.w,
-                          fit: BoxFit.cover,
-                          placeholder: (context, url) => Container(
-                            width: 50.w,
-                            height: 50.w,
-                            decoration: BoxDecoration(
-                              color: Colors.grey[200],
-                              borderRadius: BorderRadius.circular(6),
+                  ),
+          ),
+          child: Row(
+            children: [
+              _buildItemIcon(icon),
+              SizedBox(width: 14.w),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 15.sp,
+                  fontWeight: FontWeight.w500,
+                  color: const Color(0xFF1F1F1F),
+                ),
+              ),
+              SizedBox(width: 12.w),
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (showImage) ...[
+                      GestureDetector(
+                        onTap: onImageTap,
+                        child: ClipOval(
+                          child: CachedNetworkImage(
+                            imageUrl: imageUrl ??
+                                'https://picsum.photos/1004/1004?random=1',
+                            width: 42.w,
+                            height: 42.w,
+                            fit: BoxFit.cover,
+                            placeholder: (context, url) => Container(
+                              width: 42.w,
+                              height: 42.w,
+                              color: const Color(0xFFF2F2F2),
+                              child: Center(
+                                child: SizedBox(
+                                  width: 16.w,
+                                  height: 16.w,
+                                  child: const CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFFFF3B30),
+                                  ),
+                                ),
+                              ),
                             ),
-                            child: const Center(
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                            errorWidget: (context, url, error) => Container(
+                              width: 42.w,
+                              height: 42.w,
+                              color: const Color(0xFFF2F2F2),
+                              child: Icon(
+                                Icons.restaurant,
+                                color: Colors.grey[400],
+                                size: 20.sp,
+                              ),
                             ),
                           ),
-                          errorWidget: (context, url, error) {
-                            // 如果原图加载失败，尝试加载随机占位图
-                            return CachedNetworkImage(
-                              imageUrl:
-                                  'https://picsum.photos/1004/1004?random=1',
-                              width: 50.w,
-                              height: 50.w,
-                              fit: BoxFit.cover,
-                              errorWidget: (context, url, error) => Container(
-                                width: 50.w,
-                                height: 50.w,
-                                decoration: BoxDecoration(
-                                  color: Colors.grey[200],
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Icon(Icons.restaurant,
-                                    color: Colors.grey[400], size: 24.sp),
-                              ),
-                            );
-                          },
                         ),
                       ),
-                    ),
-                    SizedBox(width: 4.w),
+                      SizedBox(width: 8.w),
+                    ],
+                    if (trailing != null)
+                      Flexible(
+                        child: Text(
+                          trailing,
+                          style: TextStyle(
+                            fontSize: 14.sp,
+                            color: trailingColor ?? const Color(0xFF77777B),
+                            fontWeight: FontWeight.w400,
+                          ),
+                          textAlign: TextAlign.right,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    if (showArrow) ...[
+                      SizedBox(width: 8.w),
+                      Icon(
+                        Icons.chevron_right,
+                        color: const Color(0xFFC8C8CC),
+                        size: 22.sp,
+                      ),
+                    ],
                   ],
-                  if (trailing != null)
-                    Flexible(
-                      child: Text(
-                        trailing,
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          color: trailingColor ?? Colors.grey[600],
-                        ),
-                        textAlign: TextAlign.right,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  SizedBox(width: 4.w),
-                  Icon(Icons.chevron_right,
-                      color: Colors.grey[400], size: 20.sp),
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildItemIcon(IconData icon) {
+    return Container(
+      width: 24.w,
+      height: 24.w,
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFECEC),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        icon,
+        color: const Color(0xFFFF3B30),
+        size: 15.sp,
       ),
     );
   }
@@ -402,73 +466,63 @@ class _AccountInfoPageState extends State<AccountInfoPage> {
     );
   }
 
-  /// 构建餐厅信息卡片
-  Widget _buildRestaurantInfoCard() {
-    final restaurants = _merchantData!['restaurants'] as List? ?? [];
-    if (restaurants.isEmpty) return SizedBox.shrink();
-
-    // 获取第一个餐厅的信息
-    final restaurant = restaurants[0];
-
-    return Container(
-      color: Colors.white,
-      child: Column(
-        children: [
-          _buildListTileInCard(
-            title: '餐厅电话',
-            trailing: restaurant['phone_number'] ?? '未设置',
-            onTap: () {
-              _showPhoneEditDialog(restaurant);
-            },
-          ),
-          _buildListTileInCard(
-            title: '餐厅地址',
-            trailing:
-                '${restaurant['city'] ?? ''} ${restaurant['district'] ?? ''} ${restaurant['address'] ?? ''}',
-            onTap: () {
-              _showAddressEditPage(restaurant);
-            },
-          ),
-          _buildListTileInCard(
-            title: '营业时间',
-            trailing: _formatBusinessHours(restaurant['business_hours']),
-            onTap: () {
-              Get.to(() => const BusinessStatusPage());
-            },
-          ),
-          // 人均消费
-          _buildListTileInCard(
-            title: '人均消费',
-            trailing: restaurant['average_price'] != null
-                ? '¥${restaurant['average_price']}/人'
-                : '未设置',
-            onTap: () {
-              _showAveragePriceDialog(restaurant);
-            },
-          ),
-          // 官方网址
-          _buildListTileInCard(
-            title: '官方网址',
-            trailing: restaurant['website'] != null &&
-                    restaurant['website'].toString().isNotEmpty
-                ? restaurant['website']
-                : '未设置',
-            onTap: () {
-              _showWebsiteEditDialog(restaurant);
-            },
-          ),
-          // 停车信息
-          _buildListTileInCard(
-            title: '停车信息',
-            trailing: _getParkingInfoText(restaurant),
-            isLast: true,
-            onTap: () {
-              _showParkingEditDialog(restaurant);
-            },
-          ),
-        ],
+  List<Widget> _buildRestaurantInfoItems(Map<String, dynamic> restaurant) {
+    return [
+      _buildListTileInCard(
+        icon: Icons.phone,
+        title: '餐厅电话',
+        trailing: restaurant['phone_number'] ?? '未设置',
+        onTap: () {
+          _showPhoneEditDialog(restaurant);
+        },
       ),
-    );
+      _buildListTileInCard(
+        icon: Icons.location_on,
+        title: '餐厅地址',
+        trailing:
+            '${restaurant['city'] ?? ''}${restaurant['district'] ?? ''}${restaurant['address'] ?? ''}',
+        onTap: () {
+          _showAddressEditPage(restaurant);
+        },
+      ),
+      _buildListTileInCard(
+        icon: Icons.access_time,
+        title: '营业时间',
+        trailing: _formatBusinessHours(restaurant['business_hours']),
+        onTap: () {
+          Get.to(() => const BusinessStatusPage());
+        },
+      ),
+      _buildListTileInCard(
+        icon: Icons.people,
+        title: '人均消费',
+        trailing: restaurant['average_price'] != null
+            ? '¥ ${restaurant['average_price']}'
+            : '未设置',
+        onTap: () {
+          _showAveragePriceDialog(restaurant);
+        },
+      ),
+      _buildListTileInCard(
+        icon: Icons.language,
+        title: '官方网址',
+        trailing: restaurant['website'] != null &&
+                restaurant['website'].toString().isNotEmpty
+            ? restaurant['website']
+            : '未设置',
+        onTap: () {
+          _showWebsiteEditDialog(restaurant);
+        },
+      ),
+      _buildListTileInCard(
+        icon: Icons.directions_car,
+        title: '停车信息',
+        trailing: _getParkingInfoText(restaurant),
+        onTap: () {
+          _showParkingEditDialog(restaurant);
+        },
+      ),
+    ];
   }
 
   /// 获取停车信息显示文本
